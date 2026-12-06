@@ -6,12 +6,18 @@ what keeps advising affordable. Prints:
 
   ASK id=<id> model=<m> :: <question typed on the control page>
   BATCH id=<n> model=<m> lines=<k> :: them: ... // me: ...
+  QUESTION id=<n> model=<m> lines=<k> :: <speaker>: <the question> || before: them: ... // me: ...
+  CANCEL lookup=<id>         the user cancelled that lookup on the page: stop it
+
+A line that sounds like a question is sent at once as a QUESTION (with the
+lines before it) instead of waiting for the batch, so the advisor can show an
+"Answering" card while it looks the answer up.
 
 Batches are only printed while the page's Advisor switch is on
 (~/.pika/advisor.json). Questions from the page always go through,
 because the user asked them.
 """
-import argparse, json, os, sys, time
+import argparse, json, os, re, sys, time
 from pathlib import Path
 
 ROOT = Path.home() / ".pika"
@@ -23,6 +29,7 @@ ap.add_argument("--quiet", type=float, default=4.0, help="pause after the last l
 ap.add_argument("--min-gap", type=float, default=30.0, help="minimum seconds between batches")
 ap.add_argument("--max-wait", type=float, default=60.0, help="send anyway once the oldest line is this old")
 ap.add_argument("--max-chars", type=int, default=2400)
+ap.add_argument("--lookups", default=str(ROOT / "lookups.jsonl"))
 args = ap.parse_args()
 
 
@@ -90,8 +97,20 @@ def emit(s):
     sys.stdout.flush()
 
 
+QWORDS = re.compile(r"^(how|what|what's|whats|why|when|where|which|who|can|could|does|do|did|is|are|was|"
+                    r"should|would|will|have|has|any idea|is there|are there|do you know)\b", re.I)
+
+
+def is_question(text):
+    """Cheap first pass; the advisor decides whether it is worth looking up."""
+    t = text.strip()
+    if len(t.split()) < 4:
+        return False
+    return t.endswith("?") or bool(QWORDS.match(t))
+
+
 HEARTBEAT = ROOT / "advisor.heartbeat"   # tells the page a Claude session is attached
-lines, asks = Follower(args.lines), Follower(args.asks)
+lines, asks, lookups = Follower(args.lines), Follower(args.asks), Follower(args.lookups)
 pending, first_at, last_at, last_sent, batch_no = [], 0.0, 0.0, 0.0, 0
 was_on, beat = None, 0.0
 
@@ -111,6 +130,11 @@ while True:
         if text:
             emit(f"ASK id={one_line(q.get('id', '?'))} model={model} :: {text}")
 
+    for lk in lookups.read():
+        if lk.get("state") == "cancelled":
+            emit(f"CANCEL lookup={one_line(lk.get('id', '?'))}")
+
+    question = None
     for ev in lines.read():
         if not on or not ev.get("text"):
             continue
@@ -118,8 +142,20 @@ while True:
             first_at = now
         pending.append(ev)
         last_at = now
+        if is_question(ev["text"]):
+            question = ev
     if not on:
         pending = []
+
+    if question is not None and pending:
+        batch_no += 1
+        q = f"{question.get('speaker', '?')}: {one_line(question['text'])}"
+        before = [f"{e.get('speaker', '?')}: {one_line(e['text'])}" for e in pending if e is not question]
+        while len(" // ".join(before)) > args.max_chars and before:
+            before.pop(0)
+        emit(f"QUESTION id={batch_no} model={model} lines={len(pending)} :: {q}"
+             + (" || before: " + " // ".join(before) if before else ""))
+        pending, last_sent = [], now
 
     ready = pending and (
         (now - last_at >= args.quiet and now - last_sent >= args.min_gap)

@@ -4,6 +4,8 @@
 /*
 !/.gitignore
 !/README.md
+!/VERSION
+!/CHANGELOG.json
 !/bin/
 /bin/*
 !/bin/*.py

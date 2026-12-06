@@ -1,16 +1,76 @@
 #!/usr/bin/env python3
 """Append one advisor card to ~/.pika/cards.jsonl (mode 0600).
 
-    card.py KIND "Title" "Body" [--ref "the line it responds to"] [--model NAME] [--ask ID]
+    card.py KIND "Title" "Body" [--ref "the line it responds to"] [--model NAME] [--ask ID] [--lookup ID]
+
+Lookups: when a question is asked on the call, show at once that Claude is on it.
+
+    card.py lookup "the question" [--ref "the line"] [--model NAME]   prints the lookup id
+    card.py status ID       prints looking, cancelled, done or dropped
+    card.py drop ID         no good answer: take the "Answering" card away
+    card.py answer "Title" "Body" --lookup ID ...   replaces the "Answering" card,
+                            unless the user cancelled it (then nothing is written)
 
 The control page shows cards as they arrive. Cards are display-only: writing
 one never sends, posts or changes anything anywhere else.
 """
-import argparse, datetime, json, os, sys
+import argparse, datetime, json, os, secrets, sys
 from pathlib import Path
 
 KINDS = ("answer", "suggest", "action", "decision", "risk", "term", "reply")
 OUT = Path.home() / ".pika" / "cards.jsonl"
+LOOKUPS = Path.home() / ".pika" / "lookups.jsonl"
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def append(path, obj):
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+
+
+def lookup_state(lid):
+    st = ""
+    try:
+        for raw in LOOKUPS.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(raw)
+            except ValueError:
+                continue
+            if r.get("id") == lid:
+                st = r.get("state", st)
+    except OSError:
+        pass
+    return st
+
+
+def clip(s, n):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+if len(sys.argv) > 1 and sys.argv[1] in ("lookup", "status", "drop"):
+    lp = argparse.ArgumentParser()
+    lp.add_argument("cmd")
+    lp.add_argument("arg")
+    lp.add_argument("--ref", default="")
+    lp.add_argument("--model", default="")
+    la = lp.parse_args()
+    if la.cmd == "lookup":
+        lid = secrets.token_hex(3)
+        append(LOOKUPS, {"id": lid, "state": "looking", "ts": now(), "q": clip(la.arg, 300),
+                         "ref": clip(la.ref, 200), "model": clip(la.model, 30)})
+        print(lid)
+    elif la.cmd == "status":
+        print(lookup_state(la.arg) or "unknown")
+    else:
+        if lookup_state(la.arg) == "looking":
+            append(LOOKUPS, {"id": la.arg, "state": "dropped", "ts": now()})
+        print("dropped", la.arg)
+    sys.exit(0)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("kind", choices=KINDS)
@@ -19,11 +79,12 @@ ap.add_argument("body")
 ap.add_argument("--ref", default="")
 ap.add_argument("--model", default="")
 ap.add_argument("--ask", default="", help="id of the page question this answers")
+ap.add_argument("--lookup", default="", help="id of the lookup this answers")
 a = ap.parse_args()
 
-def clip(s, n):
-    s = " ".join(str(s).split())
-    return s if len(s) <= n else s[: n - 1] + "…"
+if a.lookup and lookup_state(a.lookup) == "cancelled":
+    print("cancelled by the user: card not written")
+    sys.exit(0)
 
 def question(ask_id):
     """The page question this card answers, so the card can show it."""
@@ -42,7 +103,7 @@ def question(ask_id):
     return ""
 
 card = {
-    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    "ts": now(),
     "kind": a.kind,
     "title": clip(a.title, 90),
     "body": clip(a.body, 700),
@@ -51,7 +112,9 @@ card = {
     "ask": clip(a.ask, 20),
     "q": clip(question(a.ask), 300),
 }
-fd = os.open(OUT, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-with os.fdopen(fd, "a") as f:
-    f.write(json.dumps(card, ensure_ascii=False) + "\n")
+if a.lookup:
+    card["lookup"] = clip(a.lookup, 20)
+append(OUT, card)
+if a.lookup and lookup_state(a.lookup) == "looking":
+    append(LOOKUPS, {"id": a.lookup, "state": "done", "ts": now()})
 print("card written:", card["kind"], "-", card["title"])

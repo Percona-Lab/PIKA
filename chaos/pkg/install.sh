@@ -81,6 +81,8 @@ fi
 say "Installing PIKA"
 cp "$SRC"/bin/*.py "$SRC"/bin/*.swift "$SRC"/bin/*.sh "$HOME_DIR/bin/"
 rm -rf "$HOME_DIR/ui"; cp -R "$SRC/ui" "$HOME_DIR/ui"
+cp "$SRC/VERSION" "$SRC/CHANGELOG.json" "$HOME_DIR/"
+rm -f "$HOME_DIR/update.json"                                  # this update is done
 chmod 700 "$HOME_DIR"/bin/*.py "$HOME_DIR"/bin/*.sh
 
 say "Building the system-audio helper"
@@ -101,7 +103,7 @@ if [ "$APP" -eq 1 ]; then
   "$HOME_DIR/bin/install-app.sh" >/dev/null || die "The PIKA app did not install."
   cat <<DONE
 
-PIKA is installed. Open it any time: press Command-Space and type PIKA.
+PIKA $(cat "$HOME_DIR/VERSION") is installed. Open it any time: press Command-Space and type PIKA.
 The first time you press Start listening, click Allow when your Mac asks.
 If it opens System Settings instead, switch PIKA on there.
 DONE
@@ -109,6 +111,6 @@ DONE
 else
   cat <<DONE
 
-PIKA is installed. In Claude Code, say: start PIKA
+PIKA $(cat "$HOME_DIR/VERSION") is installed. In Claude Code, say: start PIKA
 DONE
 fi

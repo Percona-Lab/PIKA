@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Build pika.tar.gz from the live files, then the single-file CHAOS page."""
-import base64, datetime, gzip, hashlib, io, pathlib, re, sys, tarfile
+import base64, datetime, json, gzip, hashlib, io, pathlib, re, sys, tarfile
 HOME = pathlib.Path.home()
 H = HOME / ".pika"
 OUT = H / "chaos/build"; OUT.mkdir(exist_ok=True)
 SKIP = re.compile(r"(\.DS_Store|\.bak\d*|__pycache__|\.pyc)$")
 
 files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pkg/README.md"),
-         ("skill/SKILL.md", H / "skill/SKILL.md")]
+         ("skill/SKILL.md", H / "skill/SKILL.md"),
+         ("VERSION", H / "VERSION"), ("CHANGELOG.json", H / "CHANGELOG.json")]
 for n in ("capture.py", "server.py", "sessions.py", "advise-feed.py", "card.py", "system-audio.swift",
           "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
@@ -29,6 +30,13 @@ logo = (H / "ui/assets/logo/percona-logo.svg").read_text()
 logo = re.sub(r'\swidth="[^"]*"|\sheight="[^"]*"', "", logo, count=2)
 logo = logo.replace("<svg ", '<svg role="img" aria-label="Percona" ', 1)
 sha = hashlib.sha256(pkg.read_bytes()).hexdigest()
+version = (H / "VERSION").read_text().strip()
+changelog = json.loads((H / "CHANGELOG.json").read_text())
+if changelog[0]["version"] != version: sys.exit(f"CHANGELOG.json starts at {changelog[0]['version']}, VERSION is {version}")
+# The PIKA app reads this block to tell people about updates. "</" is escaped
+# so changelog text can never close the <script> element.
+manifest = json.dumps({"latest": version, "sha256": sha, "size": pkg.stat().st_size,
+                       "changelog": changelog}, ensure_ascii=False).replace("</", "<\\/")
 subs = {
     "ARDELA": b64(H / "ui/fonts/ArdelaEdge-Bold.woff2"),
     "POPPINS_LIGHT": b64(H / "ui/fonts/Poppins-Light.ttf"),
@@ -39,6 +47,8 @@ subs = {
     "TOUCH_ICON": b64(H / "ui/icons/apple-touch-icon.png"),
     "PKG": b64(pkg),
     "SHA": sha,
+    "VERSION": version,
+    "MANIFEST": manifest,
     "SIZE": f"{pkg.stat().st_size // 1024} KB",
     "DATE": datetime.date.today().isoformat(),
 }

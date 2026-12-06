@@ -5,6 +5,7 @@
 // macOS asks for Microphone and Screen & System Audio Recording on behalf of this
 // app; the server and capture run as its children, so the grants are PIKA's.
 import AppKit
+import CryptoKit
 import WebKit
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -15,6 +16,12 @@ let agentLabel = "com.percona.pika"
 let agentPlist = home + "/Library/LaunchAgents/\(agentLabel).plist"
 let port = 8765
 let origin = "http://127.0.0.1:\(port)"
+// Where new versions are published. The page carries a JSON list of versions
+// and their features (#pika-versions) and the package itself (#dl).
+let chaosHost = "chaos.percona.com"
+let chaosPage = URL(string: "https://\(chaosHost)/pages/pika/")!
+let updateNote = home + "/.pika/update.json"
+let checkNote = home + "/.pika/update-check.json"     // last check: lets Claude answer "is there an update?"
 
 func startServer(_ args: [String]) -> Process? {
     let p = Process()
@@ -77,6 +84,146 @@ func notice(_ title: String, _ text: String, button: String?) -> String {
     """
 }
 
+
+// ---------------------------------------------------------------- updates
+// Reads the CHAOS page in a hidden web view, with the person's own Percona
+// sign-in (kept in the app's normal website data). Nothing is installed here:
+// "Get update" only downloads the package and checks its SHA-256; the person
+// then asks Claude Code to "update PIKA".
+final class Updates: NSObject, WKNavigationDelegate {
+    var report: (([String: Any]) -> Void)!
+    var probe: WKWebView?
+    var signinWindow: NSWindow?
+    var signinWeb: WKWebView?
+    var manifest: [String: Any]?
+    var lastResult: [String: Any]?
+    var lastCheck = Date.distantPast
+    var checking = false
+    var timeout: Timer?
+
+    func check(force: Bool) {
+        if !force, let r = lastResult, Date().timeIntervalSince(lastCheck) < 30 * 60 { report(r); return }
+        if checking { return }
+        checking = true
+        let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        w.navigationDelegate = self
+        probe = w
+        w.load(URLRequest(url: chaosPage, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
+        timeout?.invalidate()
+        timeout = Timer.scheduledTimer(withTimeInterval: 45, repeats: false) { [weak self] _ in
+            self?.finish(["state": "offline"])
+        }
+    }
+
+    func finish(_ r: [String: Any]) {
+        timeout?.invalidate(); timeout = nil
+        checking = false
+        lastResult = r; lastCheck = Date()
+        var note: [String: Any] = ["state": r["state"] ?? "", "checked": ISO8601DateFormatter().string(from: Date())]
+        if let v = r["latest"] { note["latest"] = v }
+        if let v = r["message"] { note["message"] = v }
+        if let d = try? JSONSerialization.data(withJSONObject: note, options: [.sortedKeys]) {
+            FileManager.default.createFile(atPath: checkNote, contents: d, attributes: [.posixPermissions: 0o600])
+        }
+        report(r)
+    }
+
+    func onPage(_ url: URL?) -> Bool { url?.host == chaosHost && (url?.path ?? "").hasPrefix("/pages/pika") }
+
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        if w === signinWeb {
+            if onPage(w.url) { closeSignin(); check(force: true) }
+            return
+        }
+        guard w === probe, checking else { return }
+        if !onPage(w.url) {
+            // Sent to the sign-in page. Single sign-on may still bounce straight
+            // back, so give it a moment before asking the person to sign in.
+            if w.url?.host != chaosHost {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                    guard let self = self, self.checking, w === self.probe, !self.onPage(w.url) else { return }
+                    self.finish(["state": "signin"])
+                }
+            }
+            return
+        }
+        w.evaluateJavaScript("(function(){var e=document.getElementById('pika-versions');return e?e.textContent:null})()") { v, _ in
+            guard let text = v as? String, let data = text.data(using: .utf8),
+                  let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  m["latest"] is String else {
+                self.finish(["state": "error", "message": "The PIKA page has no version list yet."]); return
+            }
+            self.manifest = m
+            self.finish(["state": "ok", "latest": m["latest"]!, "changelog": m["changelog"] ?? [],
+                         "size": m["size"] ?? 0])
+        }
+    }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { failed(w, e) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { failed(w, e) }
+    func failed(_ w: WKWebView, _ e: Error) {
+        if (e as NSError).code == NSURLErrorCancelled || (e as NSError).code == 102 { return }
+        if w === probe && checking { finish(["state": "offline"]) }
+    }
+
+    // A window for the one-time Percona sign-in. It closes by itself once the
+    // PIKA page loads, and the check runs again.
+    func signin() {
+        if let win = signinWindow { win.makeKeyAndOrderFront(nil); return }
+        let w = WKWebView(frame: .zero)
+        w.navigationDelegate = self
+        signinWeb = w
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
+                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        win.title = "Sign in to Percona"
+        win.isReleasedWhenClosed = false
+        win.contentView = w
+        win.center()
+        win.makeKeyAndOrderFront(nil)
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: win, queue: .main) {
+            [weak self] _ in self?.signinWindow = nil; self?.signinWeb = nil
+        }
+        signinWindow = win
+        w.load(URLRequest(url: chaosPage))
+    }
+    func closeSignin() { signinWindow?.close(); signinWindow = nil; signinWeb = nil }
+
+    // Download the package from the page and check it against the published SHA-256.
+    func download() {
+        guard let w = probe, onPage(w.url), let m = manifest,
+              let ver = m["latest"] as? String, let want = m["sha256"] as? String else {
+            report(["state": "download-failed", "message": "Check for updates first."]); return
+        }
+        report(["state": "downloading"])
+        w.evaluateJavaScript("(function(){var a=document.getElementById('dl');return a?a.getAttribute('href'):null})()") { v, _ in
+            guard let href = v as? String, let comma = href.firstIndex(of: ","),
+                  href.hasPrefix("data:"), href[..<comma].hasSuffix(";base64"),
+                  let data = Data(base64Encoded: String(href[href.index(after: comma)...])) else {
+                self.report(["state": "download-failed", "message": "The download link was not found."]); return
+            }
+            let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard got == want.lowercased() else {
+                self.report(["state": "download-failed", "message": "The download did not match its checksum, so it was thrown away."]); return
+            }
+            let safe = ver.filter { $0.isNumber || $0 == "." }
+            let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            var url = dir.appendingPathComponent("pika-\(safe).tar.gz"), n = 2
+            while FileManager.default.fileExists(atPath: url.path) {
+                url = dir.appendingPathComponent("pika-\(safe) \(n).tar.gz"); n += 1
+            }
+            do {
+                try data.write(to: url, options: .atomic)
+                let note = try JSONSerialization.data(withJSONObject:
+                    ["version": ver, "sha256": got, "file": url.path], options: [.prettyPrinted, .sortedKeys])
+                FileManager.default.createFile(atPath: updateNote, contents: note,
+                                               attributes: [.posixPermissions: 0o600])
+                self.report(["state": "downloaded", "version": ver, "file": url.lastPathComponent])
+            } catch {
+                self.report(["state": "download-failed", "message": "Could not save to Downloads."])
+            }
+        }
+    }
+}
+
 final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                      WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
@@ -84,6 +231,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var ownServer: Process?          // only when there is no login item to run it
     var downloads: [ObjectIdentifier: URL] = [:]
     var connecting = false
+    let updates = Updates()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
@@ -108,6 +256,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         window.setFrameAutosaveName("PIKA")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        updates.report = { [weak self] r in self?.toPage(r) }
         connect()
     }
 
@@ -189,15 +338,31 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { load() }
 
-    // Messages from the page: copy (PIKA's own pages only) and retry.
+    // Messages from the page: retry, and (PIKA's own pages only) copy and updates.
     func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let body = m.body as? [String: Any] else { return }
         if body["retry"] != nil { connect(); return }
-        if let text = body["copy"] as? String, m.frameInfo.isMainFrame,
-           m.frameInfo.securityOrigin.host == "127.0.0.1" {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == "127.0.0.1",
+              m.frameInfo.securityOrigin.port == port else { return }
+        if let text = body["copy"] as? String {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
+        if let force = body["checkUpdates"] { updates.check(force: (force as? Bool) ?? false) }
+        if body["signin"] != nil { updates.signin() }
+        if body["getUpdate"] != nil { updates.download() }
+        if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
+        if body["showDownload"] != nil, let file = body["showDownload"] as? String {
+            let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent((file as NSString).lastPathComponent)
+            if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+    }
+
+    func toPage(_ r: [String: Any]) {
+        guard isPIKA(web.url), let d = try? JSONSerialization.data(withJSONObject: r),
+              let json = String(data: d, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.pikaUpdate && window.pikaUpdate(\(json))", completionHandler: nil)
     }
 
     // Links that ask for a new window open in the browser; alerts and confirms as sheets.

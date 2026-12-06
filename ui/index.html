@@ -354,7 +354,8 @@
     .inputs { order: 4; }
     .lines-card { order: 5; }
     .note { order: 6; }
-    .goat-ground { order: 7; }
+    .ver { order: 7; }
+    .goat-ground { order: 8; }
     .cards { max-height: 65vh; }
   }
   @media (max-width: 640px) {
@@ -372,6 +373,43 @@
     .brand .mark { width: 28px; }
     .acro { letter-spacing: .08em; }
   }
+  /* Lookups: "Answering" while Claude looks up a question from the call */
+  .cards li.lookup { --edge: var(--p-yellow); border-left-color: var(--p-yellow); }
+  .kind.lookup { display: inline-flex; align-items: center; gap: 7px; background: var(--p-yellow); color: var(--p-carbon); box-shadow: none; }
+  .kind.lookup::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(40, 39, 39, .3);
+                         border-top-color: var(--p-carbon); animation: spin .8s linear infinite; }
+  .kind.lookup.ended::before { display: none; }
+  .kind.lookup.ended { background: transparent; color: var(--p-mu); box-shadow: inset 0 0 0 1px var(--p-hair2); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cards .lk-row { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; margin-top: var(--spacing-3); }
+  .cards .lk-row .msg { color: var(--p-mu); font-size: calc(16px * var(--adv-scale)); }
+  .cards li.gone { opacity: 0; transform: translateX(12px); transition: opacity .35s ease, transform .35s var(--p-ease); }
+  @media (prefers-reduced-motion: reduce) { .kind.lookup::before { animation: none; } }
+  /* Updates */
+  .upd { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border: 0; cursor: pointer;
+         border-radius: 999px; background: var(--p-yellow); color: var(--p-carbon); font: 600 13px/1 var(--p-body, inherit);
+         animation: fade .4s var(--p-ease); }
+  .upd svg { width: 15px; height: 15px; }
+  .upd:hover { filter: brightness(.95); }
+  .upd[hidden] { display: none; }
+  .ver { font-size: var(--text-caption); color: var(--p-mu); margin: var(--spacing-4) 0 0; }
+  .ver button { font: inherit; color: var(--p-purt, var(--p-pur)); background: none; border: 0; padding: 0; cursor: pointer;
+                text-decoration: underline; text-underline-offset: 3px; }
+  .ver #ver-state:not(:empty)::before { content: " · "; }
+  .wn-lede { margin: 0 0 var(--spacing-4); font-size: 15px; }
+  .wn-box { background: var(--p-well); border: 1px solid var(--p-hair); border-radius: 8px; padding: 16px;
+            margin-bottom: var(--spacing-6); display: flex; flex-direction: column; gap: 10px; }
+  .wn-box .row2 { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .wn-box .msg { font-size: var(--text-caption); color: var(--p-mu); margin: 0; }
+  .wn-box .say { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+  .wn-box code { background: var(--p-field); padding: 3px 8px; border-radius: 4px; }
+  .wn-ver { margin: 0 0 22px; }
+  .wn-ver h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  .wn-ver h3 .dt { font-size: var(--text-caption); font-weight: 300; color: var(--p-mu); }
+  .wn-ver ul { margin: 0; padding-left: 20px; }
+  .wn-ver li { margin: 3px 0; }
+  .wn-ver.old { opacity: .62; }
+  .pill-new { background: var(--p-pur); color: #fff; }
 </style>
 </head>
 <body>
@@ -385,6 +423,7 @@
       </div>
     </div>
     <div class="hdr-tools">
+      <button class="upd" id="upd" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Update available</span></button>
       <span class="status" id="conn" role="status">connecting</span>
       <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
       <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
@@ -473,6 +512,7 @@
   <p class="note"><strong>Changing an input restarts capture.</strong> A line being spoken at that moment is
   finished and written first, but timings restart from zero and a new session begins. Every finished line is
   appended to <code>~/.pika/lines.jsonl</code> whichever way you start it.</p>
+  <p class="ver" id="ver"><span id="ver-n">PIKA</span> · <button type="button" id="ver-new">What's new</button><span id="ver-state"></span></p>
   <div class="goat-ground" id="goat-ground" aria-hidden="true"></div>
 </main>
 
@@ -563,6 +603,7 @@ function ago(ts) {
 function addCard(c, pending, fresh) {
   $("cards-empty").style.display = "none";
   if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
+  if (c.lookup) { const old = document.querySelector('[data-lookup="' + c.lookup + '"]'); if (old) old.remove(); }
   const ul = $("cards");
   for (const li of ul.children) if (!li.dataset.user) li.firstChild.open = false;
   const li = document.createElement("li");
@@ -602,6 +643,47 @@ function addCard(c, pending, fresh) {
   ul.prepend(li);
   ul.scrollTop = 0;
   while (ul.children.length > 30) ul.lastChild.remove();
+}
+
+
+/* A question from the call that Claude is looking up right now. */
+function addLookup(r) {
+  if (document.querySelector('[data-lookup="' + r.id + '"]')) return;
+  $("cards-empty").style.display = "none";
+  const ul = $("cards");
+  for (const li of ul.children) if (!li.dataset.user) li.firstChild.open = false;
+  const li = el("li", "lookup"); li.dataset.lookup = r.id;
+  const d = el("details"); d.open = true;
+  const s = el("summary");
+  const k = el("span", "kind lookup", "answering");
+  s.append(k, el("span", "title", r.q || "A question from the call"),
+           el("span", "when", (r.model ? r.model + " · " : "") + ago(r.ts)));
+  s.addEventListener("click", () => { li.dataset.user = "1"; });
+  const box = el("div", "detail");
+  if (r.ref && r.ref !== r.q) box.append(el("p", "ref", "\u201C" + r.ref + "\u201D"));
+  const row = el("div", "lk-row");
+  const msg = el("span", "msg", "Claude is looking up the answer.");
+  const c = el("button", "btn btn-ghost btn-sm", "Cancel"); c.type = "button";
+  c.addEventListener("click", async () => {
+    c.disabled = true; msg.textContent = "Cancelling…";
+    const res = await post("/lookups/cancel", {id: r.id});
+    if (!res || !res.ok) { msg.textContent = "Already finished."; }
+  });
+  row.append(msg, c); box.append(row);
+  d.append(s, box); li.append(d);
+  li.classList.add("fresh"); setTimeout(() => li.classList.remove("fresh"), 2500);
+  ul.prepend(li); ul.scrollTop = 0;
+}
+function endLookup(r) {
+  const li = document.querySelector('[data-lookup="' + r.id + '"]');
+  if (!li || li.tagName !== "LI" || !li.classList.contains("lookup")) return;
+  const k = li.querySelector(".kind"), msg = li.querySelector(".lk-row .msg"), b = li.querySelector(".lk-row button");
+  if (r.state === "done") { setTimeout(() => endLookup({id: r.id, state: "dropped", quiet: true}), 3000); return; }
+  k.classList.add("ended");
+  k.textContent = r.state === "cancelled" ? "cancelled" : "no answer";
+  if (msg && !r.quiet) msg.textContent = r.state === "cancelled" ? "Lookup cancelled." : "Claude didn't find a good answer.";
+  if (b) b.remove();
+  setTimeout(() => { li.classList.add("gone"); setTimeout(() => li.remove(), 400); }, r.quiet ? 0 : 1800);
 }
 
 let advScale = Number(localStorage.getItem("pika-adv-scale")) || 1;
@@ -836,6 +918,7 @@ function apply(ev) {
     $("cards").innerHTML = "";
     $("cards-empty").style.display = "";
     (ev.cards || []).forEach((c) => addCard(c));
+    (ev.lookups || []).forEach(addLookup);
     setCurrent(ev.current);
     if (!$("drawer").hidden && drawerView === "list") openHistory();
     return;
@@ -846,6 +929,7 @@ function apply(ev) {
     return;
   }
   if (ev.type === "card") { addCard(ev, null, true); return; }
+  if (ev.type === "lookup") { if (ev.state === "looking") addLookup(ev); else endLookup(ev); return; }
   if (ev.type === "advisor") { setAdvisor(ev); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text,
@@ -886,6 +970,99 @@ function apply(ev) {
     }
   }
 }
+
+
+/* ---- Updates: the PIKA app checks the CHAOS page and calls pikaUpdate(). */
+const appMsg = (m) => { const h = window.webkit && webkit.messageHandlers && webkit.messageHandlers.pika;
+  if (h) { h.postMessage(m); return true; } return false; };
+const verTuple = (v) => String(v || "0").split(".").map((x) => parseInt(x, 10) || 0);
+const newer = (a, b) => { const x = verTuple(a), y = verTuple(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false; };
+const upd = {installed: "", localLog: [], remote: null, state: "", dl: null};
+function updView() {
+  const r = upd.remote;
+  const avail = r && r.state === "ok" && newer(r.latest, upd.installed);
+  $("upd").hidden = !avail;
+  $("upd").title = avail ? "PIKA " + r.latest + " is ready. You have " + upd.installed + "." : "";
+  $("ver-n").textContent = "PIKA " + (upd.installed || "");
+  const st = $("ver-state");
+  st.replaceChildren();
+  if (r && r.state === "signin") {
+    const b = el("button", null, "Sign in to check for updates"); b.type = "button";
+    b.addEventListener("click", () => appMsg({signin: true})); st.append(b);
+  } else if (r && r.state === "ok" && !avail) st.textContent = "up to date";
+  if (drawerView === "whatsnew") openWhatsNew();
+}
+async function loadVersion() {
+  try { const r = await fetch("/version", {cache: "no-store"}); if (r.ok) { const d = await r.json();
+    upd.installed = d.version; upd.localLog = d.changelog || []; } } catch (e) {}
+  updView();
+}
+window.pikaUpdate = (r) => {
+  if (["ok", "signin", "offline", "error"].includes(r.state)) upd.remote = r;
+  else upd.dl = r;
+  updView();
+};
+function versionBlock(v, cls, tag) {
+  const box = el("section", "wn-ver" + (cls ? " " + cls : ""));
+  const h = el("h3", null, "Version " + v.version);
+  if (tag) h.append(el("span", "pill-now" + (tag === "new" ? " pill-new" : ""), tag === "new" ? "new" : "yours"));
+  if (v.date) h.append(el("span", "dt", new Date(v.date + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})));
+  const ul = el("ul"); for (const f of v.features || []) ul.append(el("li", null, f));
+  box.append(h, ul); return box;
+}
+function openWhatsNew() {
+  drawer.hidden = false; drawerView = "whatsnew";
+  $("drawer-title").textContent = "What's new";
+  $("drawer-back").hidden = true;
+  const body = $("drawer-body"), frag = document.createDocumentFragment();
+  const r = upd.remote, avail = r && r.state === "ok" && newer(r.latest, upd.installed);
+  const log = (r && r.state === "ok" && r.changelog && r.changelog.length) ? r.changelog : upd.localLog;
+  if (avail) {
+    const ahead = log.filter((v) => newer(v.version, upd.installed));
+    frag.append(el("p", "wn-lede", "PIKA " + r.latest + " is ready. You have " + upd.installed + ", so you'd get " +
+      (ahead.length === 1 ? "this:" : "everything in these " + ahead.length + " versions:")));
+    const box = el("div", "wn-box"), d = upd.dl;
+    if (d && d.state === "downloaded") {
+      box.append(el("p", "msg", "Downloaded " + d.file + " to your Downloads folder and checked it."));
+      const say = el("div", "say"); say.append("Now, in Claude Code, say", el("code", null, "update PIKA"));
+      const c = el("button", "btn btn-ghost btn-sm", "Copy"); c.type = "button";
+      c.addEventListener("click", () => copyText(Promise.resolve("update PIKA"), c, "Copy"));
+      say.append(c); box.append(say);
+      box.append(el("p", "msg", "Your sessions, transcripts and settings are kept."));
+    } else {
+      const row = el("div", "row2");
+      const g = el("button", "btn btn-primary btn-sm", d && d.state === "downloading" ? "Downloading…" : "Get update");
+      g.type = "button"; g.disabled = !!(d && d.state === "downloading");
+      g.addEventListener("click", () => { upd.dl = {state: "downloading"}; updView(); appMsg({getUpdate: true}); });
+      row.append(g);
+      if (r.size) row.append(el("span", "msg", Math.round(r.size / 1024) + " KB"));
+      box.append(row);
+      if (d && d.state === "download-failed") box.append(el("p", "msg", d.message || "The download failed. Try again."));
+      box.append(el("p", "msg", "Get update downloads the new version and checks it. Then you'll say “update PIKA” in Claude Code to install it."));
+    }
+    frag.append(box);
+    for (const v of ahead) frag.append(versionBlock(v, "", "new"));
+    frag.append(el("p", "det-h", "Already in your version"));
+    for (const v of log.filter((v) => !newer(v.version, upd.installed)))
+      frag.append(versionBlock(v, "old", v.version === upd.installed ? "yours" : ""));
+  } else {
+    const msg = !r ? "" : r.state === "ok" ? "You're up to date." :
+      r.state === "signin" ? "Sign in to Percona so PIKA can check for updates." :
+      r.state === "offline" ? "Couldn't reach Percona to check for updates." : (r.message || "");
+    if (msg) frag.append(el("p", "wn-lede", msg));
+    if (r && r.state === "signin") { const b = el("button", "btn btn-primary btn-sm", "Sign in"); b.type = "button";
+      b.style.marginBottom = "20px"; b.addEventListener("click", () => appMsg({signin: true})); frag.append(b); }
+    for (const v of log) frag.append(versionBlock(v, "", v.version === upd.installed ? "yours" : ""));
+  }
+  body.replaceChildren(frag);
+}
+$("upd").addEventListener("click", openWhatsNew);
+$("ver-new").addEventListener("click", openWhatsNew);
+loadVersion();
+appMsg({checkUpdates: false});
+setInterval(() => appMsg({checkUpdates: false}), 6 * 3600 * 1000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 

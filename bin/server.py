@@ -40,6 +40,8 @@ COOKIE = "pika"
 LINES = ROOT / "lines.jsonl"
 CARDS = ROOT / "cards.jsonl"
 ASKS = ROOT / "asks.jsonl"
+LOOKUPS = ROOT / "lookups.jsonl"
+LOOKUP_TTL = 300          # an "Answering" card older than this is given up on
 ADVISOR = ROOT / "advisor.json"
 HEARTBEAT = ROOT / "advisor.heartbeat"
 MODELS = ("session", "haiku", "sonnet", "opus")
@@ -245,6 +247,7 @@ class Supervisor:
                 "log": list(self.log),
                 "advisor": dict(advisor_state(), linked=advisor_linked()),
                 "cards": cur_cards[-60:],
+                "lookups": open_lookups(),
                 "current": cur,
             }
 
@@ -344,6 +347,58 @@ class Supervisor:
 
 
 SUP = None
+
+
+def open_lookups():
+    """Lookups still being answered (not done, dropped, cancelled or stale)."""
+    state = {}
+    try:
+        for raw in LOOKUPS.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(raw)
+            except ValueError:
+                continue
+            if r.get("state") == "looking":
+                state[r.get("id")] = r
+            else:
+                state.pop(r.get("id"), None)
+    except OSError:
+        return []
+    cutoff = time.time() - LOOKUP_TTL
+    out = []
+    for r in state.values():
+        try:
+            if datetime.datetime.fromisoformat(r["ts"]).timestamp() >= cutoff:
+                out.append(r)
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
+def follow_lookups(sup):
+    """Push lookup changes (answering, cancelled, done, dropped) to the page."""
+    pos = LOOKUPS.stat().st_size if LOOKUPS.exists() else 0
+    buf = ""
+    while True:
+        time.sleep(0.4)
+        try:
+            size = LOOKUPS.stat().st_size
+        except OSError:
+            continue
+        if size < pos:
+            pos = 0
+        if size == pos:
+            continue
+        with open(LOOKUPS, encoding="utf-8", errors="replace") as f:
+            f.seek(pos)
+            buf += f.read()
+            pos = f.tell()
+        *done, buf = buf.split("\n")
+        for raw in done:
+            try:
+                sup.broadcast(dict(json.loads(raw), type="lookup"))
+            except json.JSONDecodeError:
+                pass
 
 
 def follow_cards(sup):
@@ -472,6 +527,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, md.encode(), "text/markdown; charset=utf-8",
                               [("Content-Disposition", f'attachment; filename="{name}"')]
                               if "download" in q else [])
+        if u.path == "/version":
+            try:
+                ver = (ROOT / "VERSION").read_text().strip()
+                log = json.loads((ROOT / "CHANGELOG.json").read_text())
+            except (OSError, ValueError):
+                ver, log = "", []
+            return self._send(200, json.dumps({"version": ver, "changelog": log}).encode(), "application/json")
         if u.path == "/sessions":
             return self._send(200, json.dumps(sessions.listing()).encode(), "application/json")
         if u.path.startswith("/sessions/"):
@@ -524,6 +586,13 @@ class Handler(BaseHTTPRequestHandler):
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")
+        if u.path == "/lookups/cancel":
+            lid = str(body.get("id", ""))[:20]
+            if not any(r.get("id") == lid for r in open_lookups()):
+                return self._send(404, b"no such lookup", "text/plain")
+            append_private(LOOKUPS, {"id": lid, "state": "cancelled",
+                                     "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+            return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/sessions/new":
             entry = sessions.new_session(body.get("name", ""))
             SUP.broadcast(SUP.snapshot())               # every open PIKA window starts fresh
@@ -628,6 +697,7 @@ def main():
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=follow_cards, args=(SUP,), daemon=True).start()
+    threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
     print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
     print(f"[pika] first visit in a browser: {url}", flush=True)

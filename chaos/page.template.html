@@ -105,7 +105,7 @@ th{width:34%}
   <div class="ctas">
     <a class="btn btn-cta" id="dl" href="data:application/gzip;base64,{{PKG}}" download="pika.tar.gz">Download PIKA</a>
   </div>
-  <div class="meta">For Mac · needs the Claude app · {{SIZE}} · built {{DATE}}</div>
+  <div class="meta">Version {{VERSION}} · for Mac · needs the Claude app · {{SIZE}} · built {{DATE}}</div>
 </div></div>
 
 <section><div class="wrap">
@@ -163,5 +163,6 @@ th{width:34%}
   }catch(e){}
 })();
 </script>
+<script type="application/json" id="pika-versions">{{MANIFEST}}</script>
 </body>
 </html>
