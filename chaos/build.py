@@ -37,6 +37,26 @@ if changelog[0]["version"] != version: sys.exit(f"CHANGELOG.json starts at {chan
 # so changelog text can never close the <script> element.
 manifest = json.dumps({"latest": version, "sha256": sha, "size": pkg.stat().st_size,
                        "changelog": changelog}, ensure_ascii=False).replace("</", "<\\/")
+def esc(t):
+    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def nice_date(d):
+    try:
+        return datetime.date.fromisoformat(d).strftime("%b %-d, %Y")
+    except ValueError:
+        return esc(d)
+
+def ver_block(v, new=False):
+    items = "".join(f"<li>{esc(f)}</li>" for f in v.get("features", []))
+    tag = '<span class="tag-new">latest</span>' if new else ""
+    return (f'<div class="ver"><h3>Version {esc(v["version"])} {tag}<span class="dt">{nice_date(v.get("date", ""))}</span></h3>'
+            f"<ul>{items}</ul></div>")
+
+whatsnew = '<div class="versions">' + ver_block(changelog[0], True) + "</div>"
+if len(changelog) > 1:
+    whatsnew += ('<details class="more"><summary>Earlier versions</summary><div class="versions">'
+                 + "".join(ver_block(v) for v in changelog[1:]) + "</div></details>")
+
 subs = {
     "ARDELA": b64(H / "ui/fonts/ArdelaEdge-Bold.woff2"),
     "POPPINS_LIGHT": b64(H / "ui/fonts/Poppins-Light.ttf"),
@@ -49,6 +69,8 @@ subs = {
     "SHA": sha,
     "VERSION": version,
     "MANIFEST": manifest,
+    "WHATSNEW": whatsnew,
+    "MARK": b64(H / "ui/assets/logo/mountain-mark-white.svg"),
     "SIZE": f"{pkg.stat().st_size // 1024} KB",
     "DATE": datetime.date.today().isoformat(),
 }
