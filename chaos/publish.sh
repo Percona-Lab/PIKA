@@ -1,0 +1,36 @@
+#!/bin/bash
+# Publish pika.html to CHAOS Pages. Creates the page the first time, then
+# adds a new version on each run. Token: $CHAOS_TOKEN or ~/.config/chaos/token.
+set -euo pipefail
+SLUG="${CHAOS_SLUG:-pika}"
+TITLE="PIKA: private, in-the-moment knowledge assistant"
+SHARED="${CHAOS_SHARED:-false}"            # true = listed for every signed-in user
+API="https://chaos.percona.com/api/pages"   # create/update work without the VPN
+HERE="$(cd "$(dirname "$0")" && pwd)"
+HTML="$HERE/pika.html"
+
+TOKEN="${CHAOS_TOKEN:-}"
+TOKFILE="$HOME/.config/chaos/token"
+if [ -z "$TOKEN" ] && [ -f "$TOKFILE" ]; then
+  if [ "$(stat -f %Lp "$TOKFILE")" != "600" ]; then echo "refusing: $TOKFILE must be mode 600" >&2; exit 1; fi
+  TOKEN="$(tr -d '[:space:]' < "$TOKFILE")"
+fi
+[ -n "$TOKEN" ] || { echo "no token: set CHAOS_TOKEN or write it to $TOKFILE (chmod 600)" >&2; exit 1; }
+
+python3 "$HERE/build.py"
+
+# Keep the token off the command line (ps can see argv): pass headers via a file.
+HDR="$(mktemp)"; BODY="$(mktemp)"; trap 'rm -f "$HDR" "$BODY"' EXIT
+chmod 600 "$HDR"
+printf 'Authorization: Token %s\nContent-Type: application/json\nAccept: application/json\n' "$TOKEN" > "$HDR"
+
+req() { curl -sS -m 60 -o "$BODY" -w '%{http_code}' -H @"$HDR" "$@"; }
+
+code=$(req -X PATCH "$API/$SLUG/" --data-binary @<(jq -n --rawfile html "$HTML" --arg t "$TITLE" '{html:$html,title:$t}'))
+if [ "$code" = "404" ]; then
+  code=$(req -X POST "$API/" --data-binary @<(jq -n --rawfile html "$HTML" --arg s "$SLUG" --arg t "$TITLE" --argjson sh "$SHARED" '{slug:$s,title:$t,is_shared:$sh,html:$html}'))
+fi
+case "$code" in
+  2*) jq '{slug,url,current_version,is_shared,updated_at}' "$BODY" ;;
+  *)  echo "HTTP $code" >&2; head -c 600 "$BODY" >&2; echo >&2; exit 1 ;;
+esac

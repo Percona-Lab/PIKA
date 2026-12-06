@@ -1,0 +1,47 @@
+/* Percona — Color tokens
+   Primary palette: monotone canvas (white/carbon) + two loud signal colors.
+   Purple and yellow are loud — use sparingly (highlights, headlines, single CTAs). */
+:root {
+  /* Primary */
+  --color-percona-purple: #653df4; /* PMS 2725 C */
+  --color-percona-yellow: #f6fe54; /* PMS 3935 C */
+  --color-white: #ffffff;
+  --color-carbon: #282727;         /* near-black, PMS 426 C — never pure #000 */
+
+  /* Tints — online UI only, never on logo or type */
+  --color-purple-tint-20: #e0d8fd;
+  --color-purple-tint-10: #f0ecfe;
+  --color-carbon-tint-20: #d4d4d4;
+  --color-carbon-tint-10: #e9e9e9;
+
+  /* Button states */
+  --color-purple-rollover: #4a2db3;
+  --color-yellow-rollover: #d6db40;
+  --color-disabled-light: #c9c9c9;
+  --color-disabled-dark: #5e5d5d;
+
+  /* Technology colors — use only for that product's content, as an accent */
+  --color-tech-mysql: #e65a15;       /* PMS 6021 C */
+  --color-tech-postgresql: #005ed6;  /* PMS 2387 C */
+  --color-tech-mongodb: #1fa23a;     /* PMS 3529 C */
+  --color-tech-kubernetes: #2aa6df;  /* PMS 6120 C */
+  --color-tech-redis: #d6362a;       /* PMS 179 C */
+  --color-tech-valkey: #a83fef;      /* PMS 2582 C */
+
+  /* Feedback */
+  --color-feedback-success: #1fa23a;
+  --color-feedback-warning: #ed9118;
+  --color-feedback-error: #d6362a;
+
+  /* Semantic aliases */
+  --surface-canvas: var(--color-white);
+  --surface-canvas-dark: var(--color-carbon);
+  --surface-tint: var(--color-purple-tint-10);
+  --surface-card: var(--color-white);
+  --fg-default: var(--color-carbon);
+  --fg-on-dark: var(--color-white);
+  --fg-muted: var(--color-disabled-dark);
+  --accent-primary: var(--color-percona-purple);
+  --accent-secondary: var(--color-percona-yellow);
+  --border-hairline: var(--color-carbon-tint-10);
+}

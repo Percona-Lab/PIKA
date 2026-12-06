@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""PIKA control page.
+
+Binds 127.0.0.1 only. Served at http://pika.localhost:<port>/ (macOS and
+browsers resolve *.localhost to loopback). The first visit carries the token
+in the URL, which is swapped for an HttpOnly SameSite=Strict cookie and a clean
+address; every POST also needs a custom header, which a cross-site page cannot
+send without a preflight we never answer. So a page on some other site cannot
+reach in and start your microphone. Capture itself is still capture.py.
+"""
+
+import argparse
+import collections
+import datetime
+import json
+import mimetypes
+import os
+import queue
+import secrets
+import signal
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+ROOT = Path.home() / ".pika"
+UI = ROOT / "ui"
+PYBIN = ROOT / "venv/bin/python"
+CAPTURE = ROOT / "bin/capture.py"
+FRIENDLY_HOST = "pika.localhost"
+ALLOWED_HOSTS = {FRIENDLY_HOST, "127.0.0.1", "localhost", "[::1]"}
+COOKIE = "pika"
+LINES = ROOT / "lines.jsonl"
+CARDS = ROOT / "cards.jsonl"
+ASKS = ROOT / "asks.jsonl"
+ADVISOR = ROOT / "advisor.json"
+HEARTBEAT = ROOT / "advisor.heartbeat"
+MODELS = ("session", "haiku", "sonnet", "opus")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+# Shown instead of the app when this browser has no sign-in cookie yet.
+SIGNIN_PAGE = b"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>PIKA</title>
+<script>(function(){var t="dark";try{t=localStorage.getItem("p-theme")||"dark"}catch(e){}
+document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")})();</script>
+<link rel="icon" href="/ui/icons/favicon.svg"><link rel="manifest" href="/ui/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/ui/icons/apple-touch-icon.png"><meta name="theme-color" content="#1f1e1e">
+<link rel="stylesheet" href="/ui/styles.css">
+<style>
+:root[data-theme="dark"]{color-scheme:dark;--bg:#282727;--card:#2f2e2e;--tx:#fff;--mu:#b9b8b8;--hair:#3a3939;--pur:#7b5bf5;--bad:#ff8a7a}
+:root[data-theme="light"]{color-scheme:light;--bg:#fff;--card:#fff;--tx:#282727;--mu:#5e5d5d;--hair:#e9e9e9;--pur:#653df4;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem;background:var(--bg);
+color:var(--tx);font-family:var(--font-poppins),system-ui,sans-serif;font-weight:300}
+main{width:100%;max-width:30rem;background:var(--card);border:1px solid var(--hair);border-radius:8px;overflow:hidden}
+.band{position:relative;background:radial-gradient(360px 160px at 90% -20%,rgba(123,91,245,.4),transparent 70%),#1f1e1e;color:#fff;
+padding:1.5rem 1.5rem 2.2rem;clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 31px) 100%,0 100%)}
+.brand{display:flex;align-items:center;gap:14px}.brand img{width:40px;height:auto}
+h1{font-family:var(--font-ardela-edge);font-weight:700;text-transform:uppercase;letter-spacing:var(--tracking-headline);
+font-variant-ligatures:none;font-size:2.4rem;line-height:.85;margin:0}
+.acro{margin:.9rem 0 0;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.62)}
+.acro b{color:#f6fe54;font-weight:700;font-size:1.3em}.acro i{font-style:normal;color:rgba(255,255,255,.28)}.acro span{white-space:nowrap}
+.body{padding:1.5rem}p{font-size:1.05rem;line-height:1.55;margin:0 0 .8rem}b{font-weight:600}small{color:var(--mu)}
+button{font-family:inherit;font-weight:600;font-size:1rem;border:0;border-radius:999px;padding:13px 30px;
+background:var(--pur);color:#fff;cursor:pointer;margin:.4rem 0 1rem}button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:2px solid var(--pur);outline-offset:2px}
+#msg{min-height:1.6em;color:var(--mu)}#msg.bad{color:var(--bad)}</style></head>
+<body><main><div class="band"><div class="brand"><img src="/ui/assets/logo/mountain-mark-white.svg" alt="Percona"><h1>PIKA</h1></div>
+<p class="acro"><span><b>P</b>rivate</span> <i>/</i> <span><b>I</b>n-the-moment</span> <i>/</i> <span><b>K</b>nowledge</span> <i>/</i> <span><b>A</b>ssistant</span></p></div>
+<div class="body"><p>This browser has not opened PIKA before.</p>
+<button id="go" type="button">Sign in</button>
+<p id="msg"></p>
+<p><small>A small window from PIKA appears on your screen. Click <b>Allow</b> and this page opens PIKA.
+It only works on this Mac, for the person signed in to it.</small></p>
+</div></main>
+<script>
+const go = document.getElementById("go"), msg = document.getElementById("msg");
+const say = (t, bad) => { msg.textContent = t; msg.className = bad ? "bad" : ""; };
+go.addEventListener("click", async () => {
+  go.disabled = true; say("Waiting for you to click Allow in the PIKA window...");
+  try {
+    const r = await fetch("/pair", {method: "POST", headers: {"X-PIKA": "1"}});
+    if (r.status === 429) { say("A sign-in window is already open. Answer it first.", true); go.disabled = false; return; }
+    if (!r.ok) throw new Error(r.status);
+    const {id} = await r.json();
+    for (let i = 0; i < 150; i++) {
+      await new Promise((ok) => setTimeout(ok, 1000));
+      const s = await fetch("/pair/" + id, {cache: "no-store"});
+      if (s.status === 200) { say("Signed in."); location.replace("/"); return; }
+      if (s.status !== 202) { say("Not allowed. Click Sign in to try again.", true); go.disabled = false; return; }
+    }
+    say("No answer. Click Sign in to try again.", true);
+  } catch (e) { say("PIKA did not answer. Is it running?", true); }
+  go.disabled = false;
+});
+</script></body></html>"""
+
+# Pending sign-ins from the page's button: id -> [created, state]. Approval is a
+# macOS dialog on this Mac's screen, so only the person at the Mac can allow it.
+PAIRS = {}
+PAIR_LOCK = threading.Lock()
+PAIR_TTL = 180
+DIALOG_ICON = Path.home() / "Applications/PIKA Listener.app/Contents/Resources/PIKA.icns"
+
+
+def ask_to_allow(pid):
+    icon = f'with icon (POSIX file "{DIALOG_ICON}")' if DIALOG_ICON.exists() else "with icon note"
+    script = ('activate\n' 'display dialog "A browser on this Mac wants to open PIKA.\\n\\n'
+              'Allow it only if you just clicked Sign in." with title "PIKA" '
+              f'buttons {{"Don\'t Allow", "Allow"}} default button "Allow" {icon} giving up after 120')
+    try:
+        out = subprocess.run(["osascript"], input=script, capture_output=True, text=True, timeout=130).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ""
+    with PAIR_LOCK:
+        if pid in PAIRS:
+            PAIRS[pid][1] = "allowed" if "button returned:Allow" in out and "gave up:true" not in out else "denied"
+
+
+def load_token():
+    """Kept in a 0600 file so a bookmark keeps working across restarts.
+    Anything that can read it can already run capture.py as you; the token is
+    there to stop web pages, which cannot read files."""
+    path = ROOT / "control.token"
+    try:
+        tok = path.read_text().strip()
+        if len(tok) >= 20 and (path.stat().st_mode & 0o077) == 0:
+            return tok
+    except OSError:
+        pass
+    tok = secrets.token_urlsafe(24)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(tok)
+    os.chmod(path, 0o600)
+    return tok
+
+
+TOKEN = load_token()
+
+
+def write_private(path, text):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def append_private(path, obj):
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+
+
+def read_jsonl(path):
+    out = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    out.append(json.loads(raw))
+                except json.JSONDecodeError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def advisor_state():
+    try:
+        st = json.loads(ADVISOR.read_text())
+    except (OSError, ValueError):
+        st = {}
+    model = st.get("model") if st.get("model") in MODELS else "session"
+    return {"enabled": bool(st.get("enabled")), "model": model}
+
+
+def advisor_linked():
+    """True while a Claude session is running advise-feed.py (it touches this)."""
+    try:
+        return time.time() - HEARTBEAT.stat().st_mtime < 12
+    except OSError:
+        return False
+
+
+def recent_cards(hours=3, limit=30):
+    cut = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
+    keep = []
+    for c in read_jsonl(CARDS):
+        try:
+            if datetime.datetime.fromisoformat(c.get("ts", "")) >= cut:
+                keep.append(c)
+        except ValueError:
+            pass
+    return keep[-limit:]
+
+
+def transcript_md(session=None):
+    rows = [r for r in read_jsonl(LINES) if r.get("text")]
+    if not rows:
+        return None, ""
+    session = session or rows[-1].get("session")
+    rows = [r for r in rows if r.get("session") == session]
+    out = [f"# Transcript - session {session}", "",
+           "`me` is the microphone, `them` is the Mac's own sound. Times are seconds"
+           " into each input. Machine transcription: names and numbers may be wrong.", ""]
+    for r in rows:
+        out.append(f"- [{float(r.get('t', 0)):7.1f}s] **{r.get('speaker', '?')}**: {r['text']}")
+    return session, "\n".join(out) + "\n"
+
+
+
+class Supervisor:
+    """Owns at most one capture.py. Changing inputs restarts it."""
+
+    def __init__(self, extra_args):
+        self.lock = threading.RLock()
+        self.extra = extra_args
+        self.proc = None
+        self.expect_exit = False
+        self.sources = []
+        self.status = {}
+        self.session = None
+        self.pid = None
+        self.partials = {}
+        self.lines = collections.deque(maxlen=40)
+        self.log = collections.deque(maxlen=60)
+        self.clients = []
+        self.clients_lock = threading.Lock()
+
+    # -- fan-out
+
+    def subscribe(self):
+        q = queue.Queue(maxsize=500)
+        with self.clients_lock:
+            self.clients.append(q)
+        return q
+
+    def unsubscribe(self, q):
+        with self.clients_lock:
+            if q in self.clients:
+                self.clients.remove(q)
+
+    def broadcast(self, obj):
+        with self.clients_lock:
+            targets = list(self.clients)
+        for q in targets:
+            try:
+                q.put_nowait(obj)
+            except queue.Full:
+                pass
+
+    def snapshot(self):
+        with self.lock:
+            return {
+                "type": "snapshot",
+                "running": self.proc is not None and self.proc.poll() is None,
+                "sources": list(self.sources),
+                "status": dict(self.status),
+                "session": self.session,
+                "pid": self.pid,
+                "partials": dict(self.partials),
+                "lines": list(self.lines),
+                "log": list(self.log),
+                "advisor": dict(advisor_state(), linked=advisor_linked()),
+                "cards": recent_cards(),
+            }
+
+    # -- reading the child
+
+    def _read_events(self, proc):
+        for raw in proc.stdout:
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                ev = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            with self.lock:
+                kind = ev.get("type")
+                if kind == "partial":
+                    self.partials[ev.get("speaker", "?")] = ev.get("text", "")
+                elif kind == "final":
+                    self.lines.append(ev)
+                elif kind == "status":
+                    name = ev.get("event")
+                    if name == "ready":
+                        self.status[ev.get("source")] = {"state": "ready",
+                                                         "detail": ev.get("detail", "")}
+                    elif name == "failed":
+                        self.status[ev.get("source")] = {"state": "failed",
+                                                         "detail": ev.get("detail", "")}
+                    elif name == "listening":
+                        self.session = ev.get("session")
+                        self.pid = ev.get("pid")
+                        self.sources = ev.get("sources", [])
+            self.broadcast(ev)
+        with self.lock:
+            self.partials = {}
+            self.pid = None
+            self.status = {}
+            expected = self.expect_exit
+            self.expect_exit = False
+        self.broadcast({"type": "status", "event": "exited",
+                        "expected": expected, "code": proc.poll()})
+
+    def _read_log(self, proc):
+        for raw in proc.stderr:
+            line = raw.rstrip()
+            if not line:
+                continue
+            with self.lock:
+                self.log.append(line)
+            self.broadcast({"type": "log", "text": line})
+
+    # -- lifecycle
+
+    def set_sources(self, sources):
+        wanted = [s for s in ("me", "them") if s in sources]
+        with self.lock:
+            self._stop()
+            self.status = {}
+            self.partials = {}
+            self.session = None
+            self.sources = wanted
+            if not wanted:
+                self.broadcast({"type": "status", "event": "stopped"})
+                return
+            cmd = [str(PYBIN), "-I", str(CAPTURE), "--events"]
+            if "me" not in wanted:
+                cmd.append("--no-mic")
+            if "them" not in wanted:
+                cmd.append("--no-system-audio")
+            cmd += self.extra
+            self.status = {s: {"state": "starting", "detail": ""} for s in wanted}
+            self.broadcast({"type": "status", "event": "starting",
+                            "sources": wanted})
+            self.proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, bufsize=1)
+            threading.Thread(target=self._read_events, args=(self.proc,),
+                             daemon=True).start()
+            threading.Thread(target=self._read_log, args=(self.proc,),
+                             daemon=True).start()
+
+    def _stop(self):
+        proc = self.proc
+        self.proc = None
+        if proc is None or proc.poll() is not None:
+            return
+        self.expect_exit = True   # so the page can tell a Stop from a crash
+        proc.send_signal(signal.SIGINT)   # let it finish the line in progress
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+    def stop(self):
+        with self.lock:
+            self._stop()
+
+
+SUP = None
+
+
+def follow_cards(sup):
+    """Push cards to the page as Claude writes them."""
+    pos = CARDS.stat().st_size if CARDS.exists() else 0
+    buf = ""
+    linked = None
+    while True:
+        time.sleep(0.7)
+        try:
+            size = CARDS.stat().st_size
+            if size < pos:
+                pos = 0
+            if size > pos:
+                with open(CARDS, encoding="utf-8", errors="replace") as f:
+                    f.seek(pos)
+                    buf += f.read()
+                    pos = f.tell()
+                *done, buf = buf.split("\n")
+                for raw in done:
+                    try:
+                        sup.broadcast(dict(json.loads(raw), type="card"))
+                    except json.JSONDecodeError:
+                        pass
+        except OSError:
+            pass
+        now_linked = advisor_linked()
+        if now_linked != linked:
+            linked = now_linked
+            sup.broadcast(dict(advisor_state(), type="advisor", linked=linked))
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "pika"
+
+    def log_message(self, *a):
+        pass
+
+    # -- guards
+
+    def _host_ok(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        if host not in ALLOWED_HOSTS:
+            self._send(403, b"bad host", "text/plain")
+            return False
+        return True
+
+    def _cookie_token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == COOKIE:
+                return v
+        return ""
+
+    def _authorised(self, q):
+        if not self._host_ok():
+            return False
+        tok = self._cookie_token() or (q.get("t") or [""])[0]
+        if not secrets.compare_digest(tok, TOKEN):
+            if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+                self._send(403, SIGNIN_PAGE, "text/html; charset=utf-8")
+                return False
+            self._send(403, b"Not signed in. Open the link printed by server.py once; "
+                            b"after that this address works on its own.\n", "text/plain")
+            return False
+        return True
+
+    def _send(self, code, body, ctype, extra=()):
+        self.send_response(code)
+        for k, v in extra:
+            self.send_header(k, v)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    # -- routes
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        # Brand stylesheets, fonts and logo artwork carry no secrets, and the
+        # browser sends no token on sub-resource requests (nor does the CSS
+        # @import chain). They are still loopback-only.
+        if u.path.startswith("/ui/"):
+            if not self._host_ok():
+                return
+            return self._static(u.path[4:])
+        # The service worker has to be served from the root to control "/".
+        # It holds no secrets: it only shows an offline page when PIKA is not running.
+        if u.path.startswith("/pair/"):
+            if not self._host_ok():
+                return
+            return self._pair_status(u.path[len("/pair/"):])
+        if u.path in ("/sw.js", "/favicon.ico"):
+            if not self._host_ok():
+                return
+            return self._static("sw.js" if u.path == "/sw.js" else "icons/favicon-32.png")
+        if not self._authorised(q):
+            return
+        if "t" in q and u.path in ("/", "/index.html"):
+            # swap the URL token for a cookie and a clean, bookmarkable address
+            self.send_response(303)
+            self.send_header(*self._signin_cookie())
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if u.path in ("/", "/index.html"):
+            return self._static("index.html")
+        if u.path == "/events":
+            return self._sse()
+        if u.path == "/transcript":
+            session, md = transcript_md((q.get("session") or [None])[0])
+            if not md:
+                return self._send(404, b"no transcript yet", "text/plain")
+            name = "transcript-" + "".join(c for c in session if c.isalnum() or c in "-T") + ".md"
+            return self._send(200, md.encode(), "text/markdown; charset=utf-8",
+                              [("Content-Disposition", f'attachment; filename="{name}"')]
+                              if "download" in q else [])
+        self._send(404, b"not found", "text/plain")
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path == "/pair":
+            # Needs the custom header, so another website cannot start one.
+            if not self._host_ok():
+                return
+            if self.headers.get("X-PIKA") != "1":
+                return self._send(403, b"missing header", "text/plain")
+            return self._pair_start()
+        if not self._authorised(q):
+            return
+        # A custom header forces a CORS preflight for any cross-origin page,
+        # and we never answer preflights - so only our own page can POST.
+        if self.headers.get("X-PIKA") != "1":
+            return self._send(403, b"missing header", "text/plain")
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 20000:
+            return self._send(413, b"too large", "text/plain")
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except json.JSONDecodeError:
+            return self._send(400, b"bad json", "text/plain")
+        if u.path == "/advisor":
+            st = advisor_state()
+            if "enabled" in body:
+                st["enabled"] = bool(body["enabled"])
+            if body.get("model") in MODELS:
+                st["model"] = body["model"]
+            write_private(ADVISOR, json.dumps(st))
+            out = dict(st, type="advisor", linked=advisor_linked())
+            SUP.broadcast(out)
+            return self._send(200, json.dumps(out).encode(), "application/json")
+        if u.path == "/ask":
+            text = " ".join(str(body.get("text", "")).split())[:1000]
+            if not text:
+                return self._send(400, b"empty", "text/plain")
+            ask = {"id": secrets.token_hex(3), "text": text,
+                   "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+            append_private(ASKS, ask)
+            SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
+            return self._send(200, json.dumps(ask).encode(), "application/json")
+        if u.path != "/control":
+            return self._send(404, b"not found", "text/plain")
+        sources = body.get("sources") or []
+        if not isinstance(sources, list):
+            return self._send(400, b"bad sources", "text/plain")
+        SUP.set_sources([str(s) for s in sources])
+        self._send(200, json.dumps(SUP.snapshot()).encode(), "application/json")
+
+    def _signin_cookie(self):
+        return ("Set-Cookie", f"{COOKIE}={TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
+
+    def _pair_start(self):
+        now = time.time()
+        with PAIR_LOCK:
+            for k in [k for k, v in PAIRS.items() if now - v[0] > PAIR_TTL]:
+                del PAIRS[k]
+            if any(v[1] == "pending" for v in PAIRS.values()):
+                return self._send(429, b"a sign-in is already waiting", "text/plain")
+            pid = secrets.token_urlsafe(16)
+            PAIRS[pid] = [now, "pending"]
+        threading.Thread(target=ask_to_allow, args=(pid,), daemon=True).start()
+        self._send(200, json.dumps({"id": pid}).encode(), "application/json")
+
+    def _pair_status(self, pid):
+        with PAIR_LOCK:
+            v = PAIRS.get(pid)
+            if v and time.time() - v[0] > PAIR_TTL:
+                del PAIRS[pid]; v = None
+            if v and v[1] != "pending":
+                del PAIRS[pid]           # one answer per request
+        if not v:
+            return self._send(404, b"unknown", "text/plain")
+        if v[1] == "pending":
+            return self._send(202, b"waiting", "text/plain")
+        if v[1] == "allowed":
+            return self._send(200, b"ok", "text/plain", [self._signin_cookie()])
+        return self._send(403, b"not allowed", "text/plain")
+
+    def _static(self, rel):
+        base = UI.resolve()
+        try:
+            target = (base / rel.lstrip("/")).resolve()
+            target.relative_to(base)            # no traversal out of ui/
+        except (ValueError, OSError):
+            return self._send(404, b"not found", "text/plain")
+        if not target.is_file():
+            return self._send(404, b"not found", "text/plain")
+        ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._send(200, target.read_bytes(), ctype)
+
+    def _sse(self):
+        q = SUP.subscribe()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            self._push(SUP.snapshot())
+            while True:
+                try:
+                    self._push(q.get(timeout=15))
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            SUP.unsubscribe(q)
+
+    def _push(self, obj):
+        self.wfile.write(b"data: " + json.dumps(obj).encode() + b"\n\n")
+        self.wfile.flush()
+
+
+def main():
+    global SUP
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--open", action="store_true",
+                    help="only open the one-time sign-in link in the default browser, then exit")
+    ap.add_argument("rest", nargs="*", help="extra flags passed to capture.py")
+    args = ap.parse_args()
+    if args.open:
+        # webbrowser on macOS hands the URL to osascript on stdin, not argv,
+        # so the token never shows up in the process list.
+        webbrowser.open(f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}")
+        return
+
+    SUP = Supervisor(args.rest)
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=follow_cards, args=(SUP,), daemon=True).start()
+    url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
+    print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
+    print(f"[pika] first visit in a browser: {url}", flush=True)
+    print("[pika] loopback only.", flush=True)
+    if not args.no_open:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    # Install these explicitly. A non-interactive shell starts background
+    # children with SIGINT ignored, and Python keeps an inherited SIG_IGN -
+    # relying on the default KeyboardInterrupt leaves the server unstoppable.
+    def shutdown(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGINT, shutdown)
+    signal.signal(signal.SIGTERM, shutdown)
+
+    try:
+        srv.serve_forever()
+    finally:
+        print("[pika] stopping capture...", flush=True)
+        SUP.stop()
+        srv.server_close()
+        print("[pika] stopped.", flush=True)
+
+
+if __name__ == "__main__":
+    main()

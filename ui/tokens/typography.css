@@ -1,0 +1,48 @@
+/* Percona — Typography tokens
+   Ardela Edge Bold for headlines (ALL CAPS, 85% leading, -20 tracking, NO ligatures).
+   The font's DEFAULT glyphs already carry Ardela Edge's signature angled corner cuts — that IS the
+   "Edge" look. Do NOT enable stylistic set ss01: in this cut (Ardela Edge X01) ss01 is an aggressive
+   slice-through-the-letterform alternate that visibly breaks U, T, E, V, etc. Headlines stay on the
+   default glyphs. Poppins Bold caps is the sanctioned fallback for headlines. */
+:root {
+  /* Families */
+  --font-ardela-edge: 'Ardela Edge', 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-poppins: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Weights */
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+
+  /* Scale */
+  --text-display: 96px;      --leading-display: 0.85;
+  --text-headline-xl: 72px;  --leading-headline-xl: 0.85;
+  --text-headline: 56px;     --leading-headline: 0.85;
+  --text-headline-sm: 40px;  --leading-headline-sm: 0.85;
+  --text-title: 32px;        --leading-title: 0.9;
+  --text-intro: 24px;        --leading-intro: 1.3;
+  --text-subheading: 20px;   --leading-subheading: 1.3;
+  --text-body-lg: 18px;      --leading-body-lg: 1.5;
+  --text-body: 16px;         --leading-body: 1.5;
+  --text-caption: 14px;      --leading-caption: 1.4;
+  --text-label: 12px;        --leading-label: 1.3;
+
+  /* Tracking */
+  --tracking-headline: -0.02em; /* Ardela Edge -20 */
+  --tracking-intro: -0.01em;    /* Poppins intro/pull-out -10 */
+  --tracking-body: 0;           /* Poppins body 0 */
+
+  /* Headline feature set — default glyphs (their corner cuts ARE the Edge look); only ligatures are forced off.
+     NEVER set this to 'ss01' — that stylistic set mangles U/T/E/V in Ardela Edge X01. */
+  --headline-feature-settings: normal; /* @kind other */
+}
+
+/* Headline helper — caps, tight leading, sliced corners, no letter-joining */
+.percona-headline {
+  font-family: var(--font-ardela-edge);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  line-height: var(--leading-headline);
+  letter-spacing: var(--tracking-headline);
+  font-feature-settings: var(--headline-feature-settings);
+  font-variant-ligatures: none;
+}

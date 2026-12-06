@@ -1,0 +1,23 @@
+# Allow-list: everything is ignored unless named here. ~/.pika also holds
+# transcripts, advice cards, the sign-in token, logs, the venv and the models;
+# none of that may ever be committed.
+/*
+!/.gitignore
+!/README.md
+!/bin/
+/bin/*
+!/bin/*.py
+!/bin/*.swift
+!/bin/*.sh
+!/ui/
+!/skill/
+!/chaos/
+/chaos/*
+!/chaos/build.py
+!/chaos/publish.sh
+!/chaos/page.template.html
+!/chaos/pkg/
+.DS_Store
+__pycache__/
+*.pyc
+*.bak*

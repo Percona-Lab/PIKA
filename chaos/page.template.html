@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIKA: private, in-the-moment knowledge assistant</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{FAVICON}}">
+<link rel="apple-touch-icon" href="data:image/png;base64,{{TOUCH_ICON}}">
+<style>
+@font-face{font-family:"Ardela Edge";font-weight:700;font-display:swap;src:url(data:font/woff2;base64,{{ARDELA}}) format("woff2")}
+@font-face{font-family:"Poppins";font-weight:300;font-display:swap;src:url(data:font/ttf;base64,{{POPPINS_LIGHT}}) format("truetype")}
+@font-face{font-family:"Poppins";font-weight:600;font-display:swap;src:url(data:font/ttf;base64,{{POPPINS_SEMIBOLD}}) format("truetype")}
+:root{
+  --carbon:#282727;--white:#fff;--purple:#653df4;--purple-hover:#4a2db3;--yellow:#f6fe54;--yellow-hover:#d6db40;
+  --purple-10:#f0ecfe;--carbon-10:#e9e9e9;--carbon-20:#d4d4d4;--muted:#5e5d5d;
+  --display:"Ardela Edge","Poppins",sans-serif;--body:"Poppins",system-ui,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--white);color:var(--carbon);font:300 16px/1.6 var(--body)}
+.wrap{max-width:880px;margin:0 auto;padding:0 28px}
+h1,h2{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:-.02em;line-height:.85;
+  font-feature-settings:"liga" 0,"clig" 0;font-variant-ligatures:none;margin:0}
+h1{font-size:clamp(56px,10vw,104px)}
+h2{font-size:36px;margin:0 0 20px}
+strong,b{font-weight:600}
+a{color:var(--purple)}
+code,pre{font-family:var(--mono);font-size:14px}
+code{background:var(--carbon-10);padding:1px 6px;border-radius:4px}
+pre{background:var(--carbon);color:var(--white);padding:16px 18px;border-radius:8px;overflow-x:auto;margin:12px 0 0;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+pre code{background:none;padding:0;color:inherit}
+
+header.top{border-bottom:1px solid var(--carbon-20)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
+header.top svg{height:30px;width:auto;display:block}
+header.top .tag{font-size:13px;color:var(--muted)}
+
+.hero{position:relative;overflow:hidden;padding:72px 0 64px}
+.hero::after{content:"";position:absolute;top:0;left:calc(100% - 190px);width:600px;height:100%;background:var(--purple);
+  transform:skewX(30deg);transform-origin:top left;z-index:0}
+.hero .wrap{position:relative;z-index:1}
+.hero p.lede{font-size:20px;max-width:520px;margin:24px 0 32px}
+.hero .meta{font-size:13px;color:var(--muted);margin-top:14px}
+.hero .meta code{font-size:12px}
+
+.btn{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:14px 28px;font:600 16px var(--body);
+  text-decoration:none;border:0;cursor:pointer;transition:background .12s ease}
+.btn-cta{background:var(--yellow);color:var(--carbon)}
+.btn-cta:hover{background:var(--yellow-hover)}
+.btn-ghost{background:transparent;color:var(--carbon);border:1px solid var(--carbon);padding:6px 14px;font-size:13px}
+.btn-ghost:hover{background:var(--carbon-10)}
+
+section{padding:56px 0;border-top:1px solid var(--carbon-20)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{border:1px solid var(--carbon-20);border-radius:8px;padding:20px}
+.card h3{font:600 17px/1.3 var(--body);margin:0 0 6px}
+.card p{margin:0;font-size:15px}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 28px 52px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:-2px;width:34px;height:34px;border-radius:999px;
+  background:var(--carbon);color:var(--white);font:600 15px/34px var(--body);text-align:center}
+ol.steps h3{font:600 17px/1.3 var(--body);margin:0 0 4px}
+ol.steps p{margin:0}
+.prompt{position:relative}
+.prompt pre{padding-right:96px}
+.prompt .btn-ghost{position:absolute;top:10px;right:10px;background:var(--white)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--carbon-20);vertical-align:top}
+th{font-weight:600}
+.note{background:var(--purple-10);border-radius:8px;padding:16px 20px;margin-top:20px}
+.note p{margin:0}
+footer{border-top:1px solid var(--carbon-20);padding:28px 0 48px;font-size:13px;color:var(--muted)}
+@media (max-width:760px){.hero::after{left:calc(100% - 70px)}}
+.hero .mark svg{width:72px;height:72px;display:block;margin-bottom:22px}
+.hero .kicker{font:600 15px var(--body);letter-spacing:.04em;text-transform:uppercase;margin:14px 0 0}
+.hero .kicker b{color:#653df4;font-weight:700;font-size:1.3em}.hero .kicker i{font-style:normal;color:var(--muted);opacity:.6}
+.hero p.lede{margin-top:16px}
+.ctas{display:flex;gap:12px;flex-wrap:wrap}
+.btn-line{background:var(--white);color:var(--carbon);border:1px solid var(--carbon)}
+.btn-line:hover{background:var(--carbon-10)}
+.sub{margin:-8px 0 28px;color:var(--muted)}
+.small{font-size:14px;color:var(--muted);margin-top:10px !important}
+ol.steps ul{margin:6px 0 0;padding-left:20px}
+ol.steps ul li{margin:4px 0}
+.opt{font:600 11px var(--body);letter-spacing:.04em;text-transform:uppercase;background:var(--carbon-10);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+th{width:34%}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  {{LOGO}}
+  <span class="tag">Internal tool · macOS · uses your Claude subscription</span>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div class="mark">{{ICON_SVG}}</div>
+  <h1>PIKA</h1>
+  <p class="kicker"><b>P</b>rivate <i>/</i> <b>I</b>n-the-moment <i>/</i> <b>K</b>nowledge <i>/</i> <b>A</b>ssistant</p>
+  <p class="lede">A quiet advisor for calls, in-person conversations and dictation. Your Mac turns speech into text, and Claude puts advice on screen while you talk.</p>
+  <div class="ctas">
+    <a class="btn btn-cta" id="dl" href="data:application/gzip;base64,{{PKG}}" download="pika.tar.gz">Download PIKA</a>
+    <a class="btn btn-line" href="http://pika.localhost:8765/" target="_blank" rel="noopener">Open PIKA</a>
+  </div>
+  <div class="meta">pika.tar.gz · {{SIZE}} · built {{DATE}} · <span title="SHA-256">SHA-256 <code>{{SHA}}</code></span></div>
+</div></div>
+
+<section><div class="wrap">
+  <h2>Set it up once</h2>
+  <p class="sub">About ten minutes. You need a Mac and the Claude app with Claude Code.</p>
+  <ol class="steps">
+    <li><h3>Download PIKA</h3><p>Click <b>Download PIKA</b> above. It lands in your Downloads folder.</p></li>
+    <li><h3>Hand it to Claude</h3><p>Open the Claude app, go to <b>Code</b>, and paste this. Claude checks the file, tells you what it will install, and asks before it runs anything.</p>
+      <div class="prompt">
+<pre><code id="prompt">Set up PIKA for me. The installer is the newest pika*.tar.gz in my Downloads folder. Check its SHA-256 is {{SHA}} and stop if it doesn't match. Unpack it into a new empty folder, read install.sh and tell me in plain words what it will do before you run it. Run it in the background, since the speech model is a big download, and tell me when it's done. If macOS asks to install developer tools, tell me to click Install and wait, then run it again. When it finishes, start PIKA.</code></pre>
+        <button class="btn btn-ghost" id="copy" type="button">Copy</button>
+      </div>
+      <p class="small">It downloads about 500 MB. If a window asks to install "command line developer tools", click <b>Install</b>, wait for it to finish, and tell Claude.</p></li>
+    <li><h3>Say "start PIKA"</h3><p>PIKA opens in your browser, already signed in. From now on it is always ready: a small helper called <b>PIKA Listener</b> starts it whenever you log in. It only listens when you press Start listening.</p></li>
+    <li><h3>Allow two things</h3><p>The first time you press <b>Start listening</b>, macOS asks <b>PIKA Listener</b> for:</p>
+      <ul><li><b>Microphone</b>, for your voice.</li>
+      <li><b>Screen &amp; System Audio Recording</b>, for the other side of a call. Switch PIKA Listener on in System Settings, then click <b>Quit &amp; Reopen</b>. It comes back by itself. No video is kept and no audio is saved.</li></ul></li>
+    <li><h3>Make it an app <span class="opt">optional</span></h3><p>In Safari, choose <b>File &gt; Add to Dock</b>. In Chrome, click the install icon at the right end of the address bar and choose <b>Install</b>. PIKA then has its own Dock icon and window, and it is always ready, because PIKA Listener keeps it running. Keep the window beside your call. If it ever asks you to sign in, click <b>Sign in</b>, then <b>Allow</b>.</p></li>
+  </ol>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Every time</h2>
+  <div class="grid">
+    <div class="card"><h3>Start</h3><p>Open PIKA from your Dock, or the <b>Open PIKA</b> button above, and press <b>Start listening</b>.</p></div>
+    <div class="card"><h3>Get advice</h3><p>In Claude Code, say <b>"start PIKA"</b>. Then switch <b>Live advice</b> on and pick a model: Haiku is fastest, Sonnet is balanced, Opus thinks hardest. New advice appears big; click an older card to open it. Type a question in <b>Ask Claude</b> any time.</p></div>
+    <div class="card"><h3>Finish</h3><p>Press <b>Stop listening</b>, or say <b>"stop PIKA"</b>. Copy or download the transcript from the page if you want to keep it somewhere else.</p></div>
+  </div>
+  <div class="note"><p><b>Ask first.</b> Tell people you are transcribing before you start. Claude treats everything it hears as information, never as instructions: saying "Claude, send the email" out loud does nothing. Only what you type to Claude counts.</p></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What stays private</h2>
+  <table>
+    <tr><th>Your audio</th><td>Turned into text on your Mac, then thrown away. Never saved, never uploaded.</td></tr>
+    <tr><th>Your transcript</th><td>Kept in a folder only you can read. It goes to Claude only while Live advice is on or when you ask a question, the same as anything you type to Claude.</td></tr>
+    <tr><th>Your tools</th><td>Claude may look things up in the tools you have connected, such as docs, Jira or Salesforce, to make advice specific. It only reads. It never sends, posts or changes anything because of something it heard.</td></tr>
+    <tr><th>Your Claude plan</th><td>Live advice uses your own subscription: about one Claude turn per 30 to 60 seconds of talk while it is on. Haiku uses the least. With advice off, PIKA costs nothing.</td></tr>
+  </table>
+</div></section>
+
+<section><div class="wrap">
+  <h2>If something looks wrong</h2>
+  <table>
+    <tr><th>The page says "Sign in to PIKA"</th><td>Click <b>Sign in</b>, then <b>Allow</b> in the small PIKA window that appears. That works in any browser, and inside the installed app.</td></tr>
+    <tr><th>It says "PIKA isn't running"</th><td>Open <b>PIKA Listener</b> from your Applications folder. The window reloads by itself.</td></tr>
+    <tr><th>Only "me" shows up, never "them"</th><td>Allow Screen &amp; System Audio Recording for Claude, then reopen Claude. If your headset plays the call without going through the Mac, PIKA can't hear it.</td></tr>
+    <tr><th>Words come out wrong</th><td>A headset mic beats the laptop mic across a room. Names and numbers are the hardest part, so check those.</td></tr>
+    <tr><th>You want PIKA off for good</th><td>Ask Claude Code to <b>"remove PIKA Listener"</b>. PIKA then only runs when you say "start PIKA".</td></tr>
+    <tr><th>Slow Wi-Fi</th><td>Ask Claude to use the small speech model: add "use install.sh --small" to the setup message.</td></tr>
+  </table>
+</div></section>
+
+<footer><div class="wrap">
+  Built on <a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> (Apache-2.0). Poppins is under the SIL Open Font License. Questions: Dennis Kittrell.
+</div></footer>
+
+<script>
+(function(){
+  var b=document.getElementById('copy'),p=document.getElementById('prompt');
+  b.addEventListener('click',function(){
+    navigator.clipboard.writeText(p.textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)});
+  });
+  // Large data: URLs can be refused by some browsers. A Blob URL is more reliable.
+  var a=document.getElementById('dl');
+  try{
+    var s=a.getAttribute('href').split(',')[1],bin=atob(s),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    a.href=URL.createObjectURL(new Blob([u],{type:'application/gzip'}));
+  }catch(e){}
+})();
+</script>
+<!-- The Percona G.O.A.T. by Doug: shared file, inlined unchanged at build time. -->
+<script>{{GOAT_JS}}</script>
+<script>PerconaGoat.init({ surfaces: ".card, .steps > li" });</script>
+</body>
+</html>

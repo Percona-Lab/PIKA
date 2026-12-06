@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Build pika.tar.gz from the live files, then the single-file CHAOS page."""
+import base64, datetime, gzip, hashlib, io, pathlib, re, sys, tarfile
+HOME = pathlib.Path.home()
+H = HOME / ".pika"
+OUT = H / "chaos/build"; OUT.mkdir(exist_ok=True)
+SKIP = re.compile(r"(\.DS_Store|\.bak\d*|__pycache__|\.pyc)$")
+
+files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pkg/README.md"),
+         ("skill/SKILL.md", H / "skill/SKILL.md")]
+for n in ("capture.py", "server.py", "advise-feed.py", "card.py", "system-audio.swift",
+          "pika-listener.swift", "install-listener.sh"):
+    files.append((f"bin/{n}", H / "bin" / n))
+for p in sorted((H / "ui").rglob("*")):
+    if p.is_file() and not SKIP.search(p.name):
+        files.append((f"ui/{p.relative_to(H / 'ui')}", p))
+
+buf = io.BytesIO()
+with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz, tarfile.open(fileobj=gz, mode="w") as tar:
+    for name, src in files:
+        data = src.read_bytes()
+        ti = tarfile.TarInfo("pika/" + name); ti.size = len(data); ti.mtime = 0
+        ti.mode = 0o755 if name.endswith(".sh") else 0o644
+        tar.addfile(ti, io.BytesIO(data))
+pkg = OUT / "pika.tar.gz"; pkg.write_bytes(buf.getvalue())
+
+b64 = lambda p: base64.b64encode(p.read_bytes()).decode()
+logo = (H / "ui/assets/logo/percona-logo.svg").read_text()
+logo = re.sub(r'\swidth="[^"]*"|\sheight="[^"]*"', "", logo, count=2)
+logo = logo.replace("<svg ", '<svg role="img" aria-label="Percona" ', 1)
+sha = hashlib.sha256(pkg.read_bytes()).hexdigest()
+subs = {
+    "ARDELA": b64(H / "ui/fonts/ArdelaEdge-Bold.woff2"),
+    "POPPINS_LIGHT": b64(H / "ui/fonts/Poppins-Light.ttf"),
+    "POPPINS_SEMIBOLD": b64(H / "ui/fonts/Poppins-SemiBold.ttf"),
+    "LOGO": logo.strip(),
+    "ICON_SVG": (H / "ui/icons/favicon.svg").read_text().strip(),
+    "FAVICON": b64(H / "ui/icons/favicon.svg"),
+    "TOUCH_ICON": b64(H / "ui/icons/apple-touch-icon.png"),
+    "PKG": b64(pkg),
+    "SHA": sha,
+    "SIZE": f"{pkg.stat().st_size // 1024} KB",
+    "DATE": datetime.date.today().isoformat(),
+    "GOAT_JS": (H / "ui/percona-goat.js").read_text(),  # last: inlined unchanged
+}
+html = (H / "chaos/page.template.html").read_text()
+for k, v in subs.items():
+    html = html.replace("{{" + k + "}}", v)
+left = re.findall(r"\{\{[A-Z_]+\}\}", html)
+if left: sys.exit(f"unfilled: {left}")
+page = H / "chaos/pika.html"; page.write_text(html)
+print(f"{pkg}  {pkg.stat().st_size // 1024} KB  {len(files)} files  sha256={sha}")
+print(f"{page}  {len(html) // 1024} KB")

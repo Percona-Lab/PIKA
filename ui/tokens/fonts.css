@@ -1,0 +1,24 @@
+/* Percona webfonts, served locally. The upstream token file @imports Poppins
+   from Google Fonts; a local meeting tool should not reach the network, so the
+   shipped Poppins files are used instead. */
+@font-face {
+  font-family: 'Ardela Edge';
+  src: url('../fonts/ArdelaEdge-Bold.woff2') format('woff2'),
+       url('../fonts/ArdelaEdge-Bold.ttf') format('truetype');
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('../fonts/Poppins-Light.ttf') format('truetype');
+  font-weight: 300; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('../fonts/Poppins-SemiBold.ttf') format('truetype');
+  font-weight: 600; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('../fonts/Poppins-Bold.ttf') format('truetype');
+  font-weight: 700; font-style: normal; font-display: swap;
+}

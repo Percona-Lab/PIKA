@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIKA</title>
+<link rel="icon" href="/ui/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/ui/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/ui/icons/apple-touch-icon.png">
+<link rel="manifest" href="/ui/manifest.webmanifest">
+<meta name="theme-color" content="#1f1e1e">
+<script>
+/* Theme before first paint: dark by default, remembered per browser. */
+(function () {
+  var t = "dark";
+  try { t = localStorage.getItem("p-theme") || "dark"; } catch (e) {}
+  if (t !== "light") t = "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = t === "dark" ? "#1f1e1e" : "#282727";
+})();
+</script>
+<meta name="apple-mobile-web-app-title" content="PIKA">
+<link rel="stylesheet" href="/ui/styles.css">
+<style>
+  /* ---------- theme tokens (Percona dashboard shell) ---------- */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --p-bg: #282727; --p-card: #2f2e2e; --p-hdr: #1f1e1e; --p-field: #262525;
+    --p-tx: #ffffff; --p-mu: #b9b8b8; --p-hair: #3a3939; --p-hair2: #4d4c4c;
+    --p-tint: #393152; --p-tint2: #4b3d8a; --p-pur: #7b5bf5; --p-pur-h: #9479f7;
+    --p-purt: #b9a6fa; --p-purd: #c9bbfb; --p-alt: #343333;
+    --p-good: #5fd07a; --p-badt: #ff8a7a; --p-warnt: #f5b75a;
+    --p-hi: #f6fe54; --p-act: #f6fe54; --p-well: #282727;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --p-bg: #ffffff; --p-card: #ffffff; --p-hdr: #282727; --p-field: #ffffff;
+    --p-tx: #282727; --p-mu: #5e5d5d; --p-hair: #e9e9e9; --p-hair2: #d4d4d4;
+    --p-tint: #f0ecfe; --p-tint2: #e0d8fd; --p-pur: #653df4; --p-pur-h: #5330d6;
+    --p-purt: #653df4; --p-purd: #4a2db3; --p-alt: #fafafa;
+    --p-good: #1a7f33; --p-badt: #b42318; --p-warnt: #b54708;
+    --p-hi: #653df4; --p-act: #c9d100; --p-well: #fafafa;
+  }
+  :root { --p-yellow: #f6fe54; --p-carbon: #282727; --p-ease: cubic-bezier(.22,1,.36,1);
+          --hdr-h: 86px; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: var(--p-bg); color: var(--p-tx);
+    font-family: var(--font-poppins); font-weight: 300;
+    font-size: var(--text-body); line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .2s ease, color .2s ease;
+  }
+  code { font-size: .92em; background: var(--p-alt); border: 1px solid var(--p-hair);
+         border-radius: 4px; padding: 0 5px; }
+  :focus-visible { outline: 2px solid var(--p-pur); outline-offset: 2px; }
+
+  /* ---------- header band: always dark, 30-degree corner cut ---------- */
+  .hdr {
+    position: sticky; top: 0; z-index: 20; height: var(--hdr-h);
+    background:
+      radial-gradient(520px 200px at 88% -10%, rgba(123, 91, 245, .38), transparent 70%),
+      radial-gradient(360px 160px at 8% 120%, rgba(123, 91, 245, .14), transparent 70%),
+      var(--p-hdr);
+    color: #fff; overflow: hidden;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 38px) 100%, 0 100%);
+  }
+  .hdr::after { /* the Mountain bleeding off the corner, barely there */
+    content: ""; position: absolute; right: 120px; bottom: -64px; width: 260px; height: 200px;
+    background: url(/ui/assets/logo/mountain-mark-white.svg) no-repeat center / contain;
+    opacity: .05; pointer-events: none;
+  }
+  .hdr-in { position: relative; z-index: 1; height: calc(100% - 10px); display: flex;
+            align-items: center; justify-content: space-between; gap: var(--spacing-4);
+            padding: 0 var(--spacing-6); }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; color: inherit; text-decoration: none; }
+  .brand .mark { width: 40px; height: auto; flex: none; display: block; }
+  .brand-text { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .brand .title { font-family: var(--font-ardela-edge); font-weight: 700; text-transform: uppercase;
+                  font-variant-ligatures: none; font-feature-settings: var(--headline-feature-settings);
+                  letter-spacing: var(--tracking-headline); font-size: 34px; line-height: .85; margin: 0; }
+  .acro { font-size: 12.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+          color: rgba(255, 255, 255, .62); line-height: 1.3; }
+  .acro b { color: var(--p-yellow); font-weight: 700; font-size: 1.3em; line-height: 1; }
+  .acro .w { white-space: nowrap; }
+  .acro i { font-style: normal; color: rgba(255, 255, 255, .28); }
+  .hdr-tools { display: flex; align-items: center; gap: 10px; flex: none; }
+  .status { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px;
+            border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+            font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .82); white-space: nowrap; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--p-yellow);
+                    box-shadow: 0 0 0 3px rgba(246, 254, 84, .16); }
+  .status[data-state="connected"]::before { background: #5fd07a; box-shadow: 0 0 0 3px rgba(95, 208, 122, .16); }
+  .status[data-state="disconnected"]::before { background: #ff8a7a; box-shadow: 0 0 0 3px rgba(255, 138, 122, .16); }
+  .ib { width: 38px; height: 38px; border-radius: 50%; flex: none; display: inline-flex;
+        align-items: center; justify-content: center; cursor: pointer; padding: 0;
+        border: 1px solid rgba(255, 255, 255, .22); background: transparent; color: #fff;
+        transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
+  .ib:hover { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .4); }
+  .ib svg { width: 18px; height: 18px; display: block; }
+  .ib[aria-pressed="true"] { color: var(--p-yellow); border-color: rgba(246, 254, 84, .5); }
+  .hdr :focus-visible { outline: 2px solid var(--p-yellow); outline-offset: 2px; }
+
+  /* ---------- layout: page on the left, advisor panel on the right ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(420px, 38vw, 680px);
+            min-height: calc(100vh - var(--hdr-h)); }
+  .layout > main { min-width: 0; }
+  .wrap { position: relative; max-width: 960px; width: 100%; margin: 0 auto;
+          padding: var(--spacing-8) var(--spacing-6) var(--spacing-12); }
+  .lede { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 var(--spacing-12); max-width: 70ch; }
+  .lede strong { color: var(--p-tx); font-weight: 600; }
+
+  h2 { font-family: var(--font-ardela-edge); font-weight: 700; text-transform: uppercase;
+       letter-spacing: var(--tracking-headline); font-feature-settings: var(--headline-feature-settings);
+       font-variant-ligatures: none; font-size: 22px; line-height: 1; margin: 0; }
+  .sec-h { display: flex; align-items: center; gap: 12px; margin: 0 0 var(--spacing-4); }
+
+  /* purple gradient icon tile */
+  .tile { width: 36px; height: 36px; border-radius: 8px; flex: none; display: inline-flex;
+          align-items: center; justify-content: center; color: #fff;
+          background: linear-gradient(140deg, #8a6cf7 0%, #653df4 55%, #4b3d8a 100%); }
+  .tile svg { width: 18px; height: 18px; display: block; }
+
+  /* ---------- cards ---------- */
+  .card { background: var(--p-card); border: 1px solid var(--p-hair); border-radius: 8px;
+          padding: var(--spacing-6); transition: border-color .12s ease, background-color .2s ease; }
+  .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-4); margin-bottom: var(--spacing-6); }
+  .inputs .card:hover { border-color: var(--p-hair2); }
+  .card .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-4); }
+  .ttl { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+  .name { font-weight: 600; font-size: var(--text-body); margin: 0; }
+  .sub { font-size: var(--text-caption); color: var(--p-mu); margin: 2px 0 0; }
+  .state { font-size: var(--text-caption); margin: var(--spacing-4) 0 0; color: var(--p-mu);
+           display: flex; align-items: flex-start; gap: var(--spacing-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 6px; background: var(--p-hair2); }
+  .dot.ready { background: var(--p-good); }
+  .dot.failed { background: var(--p-badt); }
+  .dot.starting { background: var(--p-warnt); }
+  .state.failed { color: var(--p-badt); }
+  .meta { font-size: var(--text-caption); color: var(--p-mu); }
+  .meta.failed { color: var(--p-badt); font-weight: 600; }
+
+  /* switch */
+  .toggle { appearance: none; -webkit-appearance: none; margin: 0; border: 1px solid var(--p-hair2);
+            background: var(--p-alt); width: 46px; height: 26px; border-radius: 999px; position: relative;
+            cursor: pointer; flex: none; transition: background-color .2s var(--p-ease), border-color .2s ease; }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+                   border-radius: 50%; background: var(--p-mu); transition: transform .3s var(--p-ease), background-color .2s ease; }
+  .toggle:checked { background: var(--p-pur); border-color: var(--p-pur); }
+  .toggle:checked::after { transform: translateX(20px); background: #fff; }
+
+  /* ---------- primary action ---------- */
+  .actions { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; margin-bottom: var(--spacing-6); }
+  .btn { font-family: var(--font-poppins); font-weight: 600; font-size: var(--text-body);
+         border: 1px solid transparent; border-radius: 999px; padding: 13px 30px; cursor: pointer;
+         display: inline-flex; align-items: center; justify-content: center; gap: 8px; line-height: 1.2;
+         transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
+  .btn-primary { background: var(--p-pur); color: #fff; }
+  .btn-primary:hover { background: var(--p-pur-h); }
+  .btn-stop { background: var(--p-yellow); color: var(--p-carbon); }
+  .btn-stop:hover { background: #e9f23a; }
+  .btn:disabled { background: var(--p-hair2); color: var(--p-mu); cursor: not-allowed; }
+  .btn-sm { padding: 8px 18px; font-size: var(--text-caption); }
+  .btn-ghost { background: transparent; color: var(--p-tx); border-color: var(--p-hair2); }
+  .btn-ghost:hover { background: var(--p-alt); border-color: var(--p-mu); }
+  .spacer { flex: 1; }
+
+  /* ---------- live words: the one dark surface in both themes ---------- */
+  .live { background: var(--p-hdr); color: #fff; border: 1px solid var(--p-hair);
+          border-radius: 8px; padding: var(--spacing-6); margin-bottom: var(--spacing-6); }
+  .partial { display: flex; gap: var(--spacing-3); align-items: baseline; padding: var(--spacing-2) 0; min-height: 34px; }
+  .chip { font-size: var(--text-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+          padding: 3px 10px; border-radius: 999px; flex: none; }
+  .chip.me { background: var(--p-pur); color: #fff; }
+  .chip.them { background: var(--p-yellow); color: var(--p-carbon); }
+  .partial .text { font-size: var(--text-body-lg); line-height: 1.35; }
+  .partial .text:empty::after { content: "listening"; color: rgba(255, 255, 255, .38); font-size: var(--text-body); }
+
+  /* ---------- transcript ---------- */
+  .lines { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+  .lines li { display: grid; grid-template-columns: 64px 62px 1fr; gap: var(--spacing-3);
+              padding: var(--spacing-3) 0; border-top: 1px solid var(--p-hair); align-items: baseline; }
+  .lines li:first-child { border-top: none; }
+  .lines .t { font-size: var(--text-label); color: var(--p-mu); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--p-mu); font-size: var(--text-caption); margin: 0; }
+
+  .note { font-size: var(--text-caption); color: var(--p-mu); border-left: 2px solid var(--p-hair2);
+          padding-left: var(--spacing-4); margin: var(--spacing-6) 0 0; }
+  .note strong { font-weight: 600; color: var(--p-tx); }
+  .goat-ground { height: 1px; margin-top: 88px; }
+
+  /* ---------- advisor side panel ---------- */
+  .advisor { --adv-scale: 1; position: sticky; top: var(--hdr-h); height: calc(100vh - var(--hdr-h));
+             overflow: hidden; display: flex; flex-direction: column;
+             background: var(--p-card); border-left: 1px solid var(--p-hair);
+             padding: var(--spacing-6) var(--spacing-6) var(--spacing-6); }
+  .advisor .wedge { position: absolute; top: 0; right: 0; height: 84px; width: auto; pointer-events: none; }
+  .advisor .head { flex: none; padding-right: 56px; margin-bottom: var(--spacing-4); }
+  .advisor .controls { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; }
+  .advisor .switch { display: flex; align-items: center; gap: var(--spacing-2);
+                     font-size: var(--text-caption); font-weight: 600; cursor: pointer; }
+  .select { font-family: var(--font-poppins); font-size: var(--text-caption); color: var(--p-tx);
+            border: 1px solid var(--p-hair2); border-radius: 4px; height: 34px; padding: 0 10px;
+            background: var(--p-field); }
+  .link-state { font-size: var(--text-caption); color: var(--p-mu); display: flex; align-items: center;
+                gap: var(--spacing-2); width: 100%; }
+  .link-state .dot { margin-top: 0; }
+  .sizer { display: flex; gap: 4px; margin-left: auto; }
+  .sizer button { font-family: var(--font-poppins); font-weight: 600; font-size: var(--text-caption);
+                  width: 34px; height: 34px; border: 1px solid var(--p-hair2); background: transparent;
+                  border-radius: 999px; cursor: pointer; color: var(--p-tx); }
+  .sizer button:hover { background: var(--p-alt); border-color: var(--p-mu); }
+  .sizer button svg { width: 16px; height: 16px; display: block; margin: auto; }
+  .sizer button[aria-pressed="true"] { background: var(--p-pur); border-color: var(--p-pur); color: #fff; }
+  #adv-wide { display: none; }
+  @media (min-width: 1101px) {
+    #adv-wide { display: block; }
+    body.adv-wide .layout { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.7fr); }
+    body.adv-wide .wrap { max-width: none; }
+    body.adv-wide .inputs { grid-template-columns: 1fr; }
+    body.adv-wide .lede { display: none; }
+  }
+  .advisor .empty { font-size: calc(16px * var(--adv-scale)); line-height: 1.5; }
+  .advisor .empty b { color: var(--p-tx); font-weight: 600; }
+
+  .cards { list-style: none; margin: 0 calc(-1 * var(--spacing-2)); padding: 2px var(--spacing-2) var(--spacing-2);
+           flex: 1 1 auto; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  /* each piece of advice is its own card; the coloured edge says what kind it is */
+  .cards li { flex: none; background: var(--p-well); border: 1px solid var(--p-hair); border-left: 4px solid var(--p-hair2);
+              border-radius: 8px; transition: background-color 1.2s ease, border-color .12s ease; }
+  .cards li:hover { border-color: var(--p-hair2); border-left-color: var(--edge, var(--p-mu)); }
+  .cards li.answer, .cards li.reply { --edge: var(--p-pur); border-left-color: var(--p-pur); }
+  .cards li.action { --edge: var(--p-act); border-left-color: var(--p-act); }
+  .cards li.risk { --edge: var(--p-badt); border-left-color: var(--p-badt); }
+  .cards li.decision { --edge: var(--p-purt); border-left-color: var(--p-purt); }
+  .cards li.fresh { background: var(--p-tint); transition: none; }
+  .cards details { padding: 0 var(--spacing-4); }
+  .cards summary { list-style: none; cursor: pointer; display: flex; align-items: center;
+                   gap: var(--spacing-3); padding: var(--spacing-4) 0; }
+  .cards summary::-webkit-details-marker { display: none; }
+  .cards summary::after { content: ""; flex: none; width: 10px; height: 10px; margin: 0 4px 0 0;
+                          border-right: 2px solid var(--p-mu); border-bottom: 2px solid var(--p-mu);
+                          transform: rotate(-45deg); transition: transform .2s var(--p-ease); }
+  .cards details[open] > summary::after { transform: rotate(45deg); }
+  .cards summary:hover::after { border-color: var(--p-tx); }
+  .cards .title { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: calc(20px * var(--adv-scale));
+                  line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cards details[open] > summary { flex-wrap: wrap; row-gap: var(--spacing-2); padding-bottom: var(--spacing-2); }
+  .cards details[open] .title { order: 3; flex-basis: 100%; display: block; overflow: visible;
+                                font-size: calc(30px * var(--adv-scale)); line-height: 1.2; }
+  .cards .when { font-size: var(--text-caption); color: var(--p-mu); flex: none; margin-left: auto; }
+  .cards .detail { padding: 0 0 var(--spacing-5, 20px); }
+  .cards .body { margin: 0; font-size: calc(22px * var(--adv-scale)); line-height: 1.5; white-space: pre-line; }
+  .cards .ref { margin: var(--spacing-3) 0 0; font-size: calc(16px * var(--adv-scale)); color: var(--p-mu); }
+  .kind { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+          padding: 3px 11px; border-radius: 999px; flex: none;
+          background: transparent; color: var(--p-mu); box-shadow: inset 0 0 0 1px var(--p-hair2); }
+  .kind.answer, .kind.reply { background: var(--p-pur); color: #fff; box-shadow: none; }
+  .kind.action { background: var(--p-yellow); color: var(--p-carbon); box-shadow: none; }
+  .kind.decision { background: var(--p-tint); color: var(--p-purd); box-shadow: none; }
+  .kind.risk { color: var(--p-badt); box-shadow: inset 0 0 0 1.5px var(--p-badt); }
+  .advisor .ask { flex: none; border-top: 1px solid var(--p-hair); padding-top: var(--spacing-4); margin-top: var(--spacing-2); }
+  .ask { display: flex; gap: var(--spacing-3); flex-wrap: wrap; }
+  .ask input { flex: 1 1 260px; font-family: var(--font-poppins); font-size: var(--text-body); color: var(--p-tx);
+               background: var(--p-field); border: 1px solid var(--p-hair2); border-radius: 4px;
+               height: 40px; padding: 0 12px; }
+  .ask input::placeholder { color: var(--p-mu); }
+
+  @media (max-width: 680px) { .inputs { grid-template-columns: 1fr; } }
+
+  /* Narrow windows, such as the app docked beside a call: one column, with the
+     advice straight under Start/Stop and the settings further down. */
+  @media (max-width: 1100px) {
+    :root { --hdr-h: auto; }
+    .hdr { position: relative; height: auto; }
+    .hdr-in { height: auto; padding: 14px var(--spacing-5, 20px) 26px; align-items: flex-start; }
+    .hdr::after { right: 40px; }
+    .layout { display: flex; flex-direction: column; min-height: 0;
+              padding: var(--spacing-6) var(--spacing-5, 20px) var(--spacing-12); }
+    .layout > main { display: contents; }
+    .lede { display: none; }
+    .actions { order: 1; }
+    .advisor { order: 2; position: relative; top: auto; height: auto; border: 1px solid var(--p-hair);
+               border-radius: 8px; margin: 0 0 var(--spacing-6); }
+    .live { order: 3; }
+    .inputs { order: 4; }
+    .lines-card { order: 5; }
+    .note { order: 6; }
+    .goat-ground { order: 7; }
+    .cards { max-height: 65vh; }
+  }
+  @media (max-width: 640px) {
+    /* the acronym gets its own full-width row under the title and buttons */
+    .hdr-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+              column-gap: 12px; row-gap: 10px; }
+    .brand, .brand-text { display: contents; }
+    .brand .mark { grid-column: 1; grid-row: 1; }
+    .brand .title { grid-column: 2; grid-row: 1; }
+    .hdr-tools { grid-column: 3; grid-row: 1; }
+    .acro { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (max-width: 460px) {
+    .status { display: none; }
+    .brand .mark { width: 28px; }
+    .acro { letter-spacing: .08em; }
+  }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <img class="mark" src="/ui/assets/logo/mountain-mark-white.svg" alt="Percona">
+      <div class="brand-text">
+        <h1 class="title">PIKA</h1>
+        <span class="acro" aria-label="Private, in-the-moment knowledge assistant"><span class="w"><b>P</b>rivate</span> <i>/</i> <span class="w"><b>I</b>n-the-moment</span> <i>/</i> <span class="w"><b>K</b>nowledge</span> <i>/</i> <span class="w"><b>A</b>ssistant</span></span>
+      </div>
+    </div>
+    <div class="hdr-tools">
+      <span class="status" id="conn" role="status">connecting</span>
+      <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
+      <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
+    </div>
+  </div>
+</header>
+<div class="layout">
+<main class="wrap">
+  <p class="lede"><strong>Private</strong>: speech to text runs on this Mac and no audio is ever saved.
+  <strong>In the moment</strong>: Claude's advice appears alongside while you talk.</p>
+
+  <div class="inputs">
+    <div class="card">
+      <div class="row">
+        <div class="ttl">
+          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <div>
+            <p class="name">Microphone</p>
+            <p class="sub">Labelled "me". Picks up the room, not only you.</p>
+          </div>
+        </div>
+        <input class="toggle" type="checkbox" id="src-me" checked aria-label="Capture the microphone">
+      </div>
+      <p class="state" id="state-me"><span class="dot"></span><span>off</span></p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div class="ttl">
+          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
+          <div>
+            <p class="name">System audio</p>
+            <p class="sub">Labelled "them". Whatever the Mac plays.</p>
+          </div>
+        </div>
+        <input class="toggle" type="checkbox" id="src-them" checked aria-label="Capture system audio">
+      </div>
+      <p class="state" id="state-them"><span class="dot"></span><span>off</span></p>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="go">Start listening</button>
+    <span class="meta" id="session"></span>
+    <span class="spacer"></span>
+    <button class="btn btn-ghost btn-sm" id="copy-tx" type="button">Copy transcript</button>
+    <a class="btn btn-ghost btn-sm" id="dl-tx" href="/transcript?download=1" style="text-decoration:none">Download transcript</a>
+  </div>
+
+  <section class="live">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>
+      <h2>Live words</h2>
+    </div>
+    <div class="partial"><span class="chip me">me</span><span class="text" id="p-me"></span></div>
+    <div class="partial"><span class="chip them">them</span><span class="text" id="p-them"></span></div>
+  </section>
+
+  <section class="card lines-card">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span>
+      <h2>Finished lines</h2>
+    </div>
+    <p class="empty" id="empty">Nothing yet. Lines appear here when a pause ends one.</p>
+    <ul class="lines" id="lines"></ul>
+  </section>
+
+  <p class="note"><strong>Changing an input restarts capture.</strong> A line being spoken at that moment is
+  finished and written first, but timings restart from zero and a new session begins. Every finished line is
+  appended to <code>~/.pika/lines.jsonl</code> whichever way you start it.</p>
+  <div class="goat-ground" id="goat-ground" aria-hidden="true"></div>
+</main>
+
+<aside class="advisor" id="advisor" aria-label="Claude advisor">
+  <svg class="wedge" viewBox="0 0 569.2 985.5" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <polygon fill="#653df4" points="569.2 985.5 0 985.5 569.2 0 569.2 985.5"/>
+  </svg>
+  <div class="head">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg></span>
+      <h2>Advice from Claude</h2>
+    </div>
+    <div class="controls">
+      <span class="link-state" id="link"><span class="dot"></span><span>no Claude session attached</span></span>
+      <label class="switch"><input class="toggle" type="checkbox" id="adv-on" aria-label="Live advice">Live advice</label>
+      <select class="select" id="model" aria-label="Advisor model">
+        <option value="session">Session's model</option>
+        <option value="haiku">Haiku: fastest</option>
+        <option value="sonnet">Sonnet: balanced</option>
+        <option value="opus">Opus: deepest</option>
+      </select>
+      <span class="sizer">
+        <button type="button" id="txt-down" aria-label="Smaller advice text">A&minus;</button>
+        <button type="button" id="txt-up" aria-label="Larger advice text">A+</button>
+        <button type="button" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+      </span>
+    </div>
+  </div>
+  <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.
+    In Claude Code, say <b>"start PIKA"</b> to attach a session.</p>
+  <ul class="cards" id="cards"></ul>
+  <form class="ask" id="ask">
+    <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
+    <button class="btn btn-primary btn-sm" type="submit">Send to Claude</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="ask-sum">Summarize so far</button>
+  </form>
+</aside>
+</div>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+let running = false;
+
+function wanted() {
+  return ["me", "them"].filter((s) => $("src-" + s).checked);
+}
+
+function post(path, obj) {
+  return fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-PIKA": "1"},
+    body: JSON.stringify(obj),
+  });
+}
+
+async function control(sources) {
+  $("go").disabled = true;
+  try { await post("/control", {sources}); } finally { $("go").disabled = false; }
+}
+
+/* ---- advisor ---- */
+let linked = false;
+function setAdvisor(st) {
+  if (!st) return;
+  if ("enabled" in st) $("adv-on").checked = !!st.enabled;
+  if (st.model) $("model").value = st.model;
+  if ("linked" in st) {
+    linked = !!st.linked;
+    const el = $("link");
+    el.innerHTML = "";
+    const dot = document.createElement("span");
+    dot.className = "dot " + (linked ? "ready" : "");
+    const txt = document.createElement("span");
+    txt.textContent = linked ? "Claude attached" : "no Claude session attached";
+    el.append(dot, txt);
+  }
+}
+$("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
+$("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
+
+function ago(ts) {
+  const d = new Date(ts);
+  return isNaN(d) ? "" : d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+}
+/* The newest card opens big; older ones fold to a one-line row you can click open.
+   A card you opened or closed yourself is left the way you set it. */
+function addCard(c, pending, fresh) {
+  $("cards-empty").style.display = "none";
+  if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
+  const ul = $("cards");
+  for (const li of ul.children) if (!li.dataset.user) li.firstChild.open = false;
+  const li = document.createElement("li");
+  li.className = c.kind || "";
+  const d = document.createElement("details");
+  d.open = true;
+  const s = document.createElement("summary");
+  const k = document.createElement("span");
+  k.className = "kind " + (c.kind || "");
+  k.textContent = c.kind === "reply" ? "you asked" : (c.kind || "note");
+  const t = document.createElement("span");
+  t.className = "title";
+  t.textContent = c.title || "";
+  const w = document.createElement("span");
+  w.className = "when";
+  w.textContent = (c.model ? c.model + " · " : "") + ago(c.ts);
+  s.append(k, t, w);
+  s.addEventListener("click", () => { li.dataset.user = "1"; });
+  d.append(s);
+  if (c.body || c.ref) {
+    const box = document.createElement("div");
+    box.className = "detail";
+    if (c.body) { const p = document.createElement("p"); p.className = "body"; p.textContent = c.body; box.append(p); }
+    if (c.ref) { const r = document.createElement("p"); r.className = "ref"; r.textContent = "“" + c.ref + "”"; box.append(r); }
+    d.append(box);
+  }
+  li.append(d);
+  if (pending) li.dataset.ask = pending;
+  if (fresh) { li.classList.add("fresh"); setTimeout(() => li.classList.remove("fresh"), 2500); }
+  ul.prepend(li);
+  ul.scrollTop = 0;
+  while (ul.children.length > 30) ul.lastChild.remove();
+}
+
+let advScale = Number(localStorage.getItem("pika-adv-scale")) || 1;
+function setScale(v) {
+  advScale = Math.min(1.8, Math.max(0.8, Math.round(v * 10) / 10));
+  $("advisor").style.setProperty("--adv-scale", advScale);
+  localStorage.setItem("pika-adv-scale", String(advScale));
+}
+setScale(advScale);
+$("txt-down").addEventListener("click", () => setScale(advScale - 0.1));
+$("txt-up").addEventListener("click", () => setScale(advScale + 0.1));
+async function ask(text) {
+  text = text.trim();
+  if (!text) return;
+  await post("/ask", {text});
+  $("ask-text").value = "";
+}
+$("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text").value); });
+$("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners."));
+
+/* ---- transcript ---- */
+$("copy-tx").addEventListener("click", async () => {
+  const r = await fetch("/transcript");
+  const b = $("copy-tx");
+  if (!r.ok) { b.textContent = "Nothing yet"; setTimeout(() => b.textContent = "Copy transcript", 1500); return; }
+  await navigator.clipboard.writeText(await r.text());
+  b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy transcript", 1500);
+});
+
+$("go").addEventListener("click", () => control(running ? [] : wanted()));
+for (const s of ["me", "them"]) {
+  $("src-" + s).addEventListener("change", () => { if (running) control(wanted()); });
+}
+
+function setRunning(on) {
+  running = on;
+  $("go").textContent = on ? "Stop" : "Start listening";
+  $("go").className = "btn " + (on ? "btn-stop" : "btn-primary");
+}
+
+function setState(src, state, detail) {
+  const el = $("state-" + src);
+  if (!el) return;
+  el.className = "state" + (state === "failed" ? " failed" : "");
+  el.innerHTML = "";
+  const dot = document.createElement("span");
+  dot.className = "dot " + (state || "");
+  const txt = document.createElement("span");
+  txt.textContent = detail ? state + " - " + detail : (state || "off");
+  el.append(dot, txt);
+}
+
+function addLine(ev) {
+  $("empty").style.display = "none";
+  const li = document.createElement("li");
+  const chip = document.createElement("span");
+  chip.className = "chip " + (ev.speaker === "them" ? "them" : "me");
+  chip.textContent = ev.speaker;
+  const t = document.createElement("span");
+  t.className = "t";
+  t.textContent = Number(ev.t).toFixed(1) + "s";
+  const txt = document.createElement("span");
+  txt.textContent = ev.text;
+  li.append(chip, t, txt);
+  const ul = $("lines");
+  ul.append(li);
+  while (ul.children.length > 40) ul.firstChild.remove();
+  ul.scrollTop = ul.scrollHeight;
+}
+
+function apply(ev) {
+  if (ev.type === "snapshot") {
+    setRunning(!!ev.running);
+    for (const s of ["me", "them"]) {
+      const st = ev.status[s];
+      setState(s, st ? st.state : "", st ? st.detail : "");
+      if (ev.sources.length) $("src-" + s).checked = ev.sources.includes(s);
+      $("p-" + s).textContent = (ev.partials || {})[s] || "";
+    }
+    $("lines").innerHTML = "";
+    (ev.lines || []).forEach(addLine);
+    $("session").textContent = ev.session ? "session " + ev.session : "";
+    setAdvisor(ev.advisor);
+    $("cards").innerHTML = "";
+    (ev.cards || []).forEach((c) => addCard(c));
+    return;
+  }
+  if (ev.type === "card") { addCard(ev, null, true); return; }
+  if (ev.type === "advisor") { setAdvisor(ev); return; }
+  if (ev.type === "ask") {
+    addCard({kind: "reply", title: ev.text,
+             body: ev.linked ? "Sent to Claude, waiting for an answer." :
+                   "Sent, but no Claude session is attached. It will be answered once one is.",
+             ts: ev.ts}, ev.id);
+    return;
+  }
+  if (ev.type === "partial") {
+    const el = $("p-" + ev.speaker);
+    if (el) el.textContent = ev.text || "";
+  } else if (ev.type === "final") {
+    addLine(ev);
+  } else if (ev.type === "status") {
+    if (ev.event === "starting") {
+      setRunning(true);
+      for (const s of ev.sources) setState(s, "starting", "");
+    } else if (ev.event === "ready") {
+      setState(ev.source, "ready", ev.detail);
+    } else if (ev.event === "failed") {
+      setState(ev.source, "failed", ev.detail);
+    } else if (ev.event === "listening") {
+      setRunning(true);
+      $("session").textContent = "session " + ev.session;
+    } else if (ev.event === "stopped") {
+      setRunning(false);
+      $("session").textContent = "";
+    } else if (ev.event === "exited") {
+      setRunning(false);
+      // A deliberate Stop and a crash must never look the same here.
+      const bad = ev.expected === false;
+      $("session").textContent = bad ? "capture stopped unexpectedly" : "";
+      $("session").className = bad ? "meta failed" : "meta";
+      for (const s of ["me", "them"]) {
+        setState(s, "", "");
+        $("p-" + s).textContent = "";
+      }
+    }
+  }
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+const es = new EventSource("/events");
+es.onopen = () => { $("conn").textContent = "connected"; $("conn").dataset.state = "connected"; };
+es.onerror = () => { $("conn").textContent = "disconnected"; $("conn").dataset.state = "disconnected"; };
+es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
+</script>
+<script>
+/* Theme toggle: one button in the header, remembered per browser. */
+(function () {
+  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>';
+  var btn = document.getElementById("p-theme");
+  function paint(t) {
+    btn.innerHTML = t === "dark" ? SUN : MOON;
+    var l = t === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    btn.setAttribute("aria-label", l); btn.title = l;
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = t === "dark" ? "#1f1e1e" : "#282727";
+  }
+  window.pSetTheme = function (t) {
+    t = t === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("p-theme", t); } catch (e) {}
+    paint(t);
+    document.dispatchEvent(new CustomEvent("p-themechange", { detail: t }));
+  };
+  btn.addEventListener("click", function () {
+    pSetTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+  paint(document.documentElement.getAttribute("data-theme"));
+  /* Another PIKA window switched theme: follow it. */
+  addEventListener("storage", function (e) { if (e.key === "p-theme" && e.newValue) pSetTheme(e.newValue); });
+})();
+</script>
+<script>
+/* Widen the advice panel (wide windows only), remembered per browser. */
+(function () {
+  var b = document.getElementById("adv-wide");
+  function set(on) {
+    document.body.classList.toggle("adv-wide", on);
+    b.setAttribute("aria-pressed", String(on));
+    var l = on ? "Narrow the advice panel" : "Widen the advice panel";
+    b.setAttribute("aria-label", l); b.title = l;
+    try { localStorage.setItem("pika-adv-wide", on ? "1" : "0"); } catch (e) {}
+  }
+  var on = false; try { on = localStorage.getItem("pika-adv-wide") === "1"; } catch (e) {}
+  set(on);
+  b.addEventListener("click", function () { set(!document.body.classList.contains("adv-wide")); });
+})();
+</script>
+<!-- The Percona G.O.A.T. by Doug: shared file, loaded unchanged. -->
+<script src="/ui/percona-goat.js"></script>
+<script>
+PerconaGoat.init({
+  surfaces: ".inputs .card, .live, .lines-card",
+  toggle: "#goat-btn",
+  size: 88,
+  graveLine: "#goat-ground"
+});
+</script>
+</body>
+</html>
