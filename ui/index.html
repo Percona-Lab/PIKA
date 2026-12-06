@@ -181,7 +181,7 @@
 
   /* ---------- transcript ---------- */
   .lines { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
-  .lines li { display: grid; grid-template-columns: 64px 62px 1fr; gap: var(--spacing-3);
+  .lines li { display: grid; grid-template-columns: 64px 84px 1fr; gap: var(--spacing-3);
               padding: var(--spacing-3) 0; border-top: 1px solid var(--p-hair); align-items: baseline; }
   .lines li:first-child { border-top: none; }
   .lines .t { font-size: var(--text-label); color: var(--p-mu); font-variant-numeric: tabular-nums; }
@@ -273,6 +273,67 @@
                height: 40px; padding: 0 12px; }
   .ask input::placeholder { color: var(--p-mu); }
 
+  /* ---------- session bar ---------- */
+  .session-bar { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap;
+                 margin: 0 0 var(--spacing-12); }
+  .sb-name { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sb-lbl { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
+  .sess-name { font-family: var(--font-poppins); font-weight: 600; font-size: 22px; color: var(--p-tx);
+               background: transparent; border: 1px solid transparent; border-radius: 4px;
+               padding: 2px 8px; margin-left: -9px; width: 100%; min-width: 0;
+               transition: border-color .12s ease, background-color .12s ease; }
+  .sess-name::placeholder { color: var(--p-mu); font-weight: 300; }
+  .sess-name:hover { border-color: var(--p-hair2); }
+  .sess-name:focus { outline: none; border-color: var(--p-pur); background: var(--p-field); }
+  .sb-when { font-size: var(--text-caption); color: var(--p-mu); }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  /* ---------- history drawer ---------- */
+  .drawer[hidden] { display: none; }
+  .drawer { position: fixed; inset: 0; z-index: 60; }
+  .scrim { position: absolute; inset: 0; background: rgba(15, 14, 14, .55); animation: fade .2s ease; }
+  .drawer-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(620px, 100vw);
+                  background: var(--p-card); border-left: 1px solid var(--p-hair); display: flex; flex-direction: column;
+                  animation: slide .32s var(--p-ease); box-shadow: -24px 0 48px rgba(0, 0, 0, .25); }
+  @keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } }
+  .drawer-hd { flex: none; display: flex; align-items: center; gap: 12px; padding: 18px 20px;
+               background: var(--p-hdr); color: #fff; }
+  .drawer-hd h2 { flex: 1; min-width: 0; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drawer-hd .ib { width: 34px; height: 34px; }
+  .ib[hidden] { display: none; }
+  .drawer-hd :focus-visible { outline: 2px solid var(--p-yellow); outline-offset: 2px; }
+  .drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
+  .sess-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .sess-list button { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+                      background: var(--p-well); border: 1px solid var(--p-hair); border-radius: 8px;
+                      padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+                      transition: border-color .12s ease, transform .2s var(--p-ease); }
+  .sess-list button:hover { border-color: var(--p-hair2); transform: translateX(-2px); }
+  .sess-list .n { font-weight: 600; font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sess-list .n.untitled { color: var(--p-mu); font-weight: 300; font-style: italic; }
+  .sess-list .d { grid-column: 1; font-size: var(--text-caption); color: var(--p-mu); }
+  .sess-list .c { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: var(--text-caption); color: var(--p-mu);
+                  text-align: right; white-space: nowrap; }
+  .pill-now { display: inline-block; margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .08em;
+              text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--p-yellow);
+              color: var(--p-carbon); vertical-align: 2px; font-style: normal; }
+  .det-name { margin: 0 0 4px; }
+  .det-meta { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 var(--spacing-4); }
+  .det-actions { display: flex; gap: var(--spacing-3); flex-wrap: wrap; margin-bottom: var(--spacing-6); }
+  .det-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu);
+           margin: var(--spacing-6) 0 var(--spacing-3); }
+  .det-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .det-cards li { background: var(--p-well); border: 1px solid var(--p-hair); border-left: 4px solid var(--p-hair2);
+                  border-radius: 8px; padding: 12px 14px; }
+  .det-cards li.answer, .det-cards li.reply { border-left-color: var(--p-pur); }
+  .det-cards li.action { border-left-color: var(--p-act); }
+  .det-cards li.risk { border-left-color: var(--p-badt); }
+  .det-cards .asked { margin: 0 0 6px; font-size: 13px; color: var(--p-mu); }
+  .det-cards .asked b { color: var(--p-tx); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-right: 6px; }
+  .det-cards h4 { margin: 6px 0 4px; font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .det-cards p { margin: 0; font-size: 15px; line-height: 1.5; }
+
   @media (max-width: 680px) { .inputs { grid-template-columns: 1fr; } }
 
   /* Narrow windows, such as the app docked beside a call: one column, with the
@@ -285,7 +346,7 @@
     .layout { display: flex; flex-direction: column; min-height: 0;
               padding: var(--spacing-6) var(--spacing-5, 20px) var(--spacing-12); }
     .layout > main { display: contents; }
-    .lede { display: none; }
+    .session-bar { order: 0; margin-bottom: var(--spacing-6); }
     .actions { order: 1; }
     .advisor { order: 2; position: relative; top: auto; height: auto; border: 1px solid var(--p-hair);
                border-radius: 8px; margin: 0 0 var(--spacing-6); }
@@ -330,10 +391,29 @@
     </div>
   </div>
 </header>
+<div class="drawer" id="drawer" hidden>
+  <div class="scrim" id="drawer-scrim"></div>
+  <section class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-hd">
+      <button class="ib" id="drawer-back" type="button" aria-label="Back to all sessions" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <h2 id="drawer-title">History</h2>
+      <button class="ib" id="drawer-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </section>
+</div>
 <div class="layout">
 <main class="wrap">
-  <p class="lede"><strong>Private</strong>: speech to text runs on this Mac and no audio is ever saved.
-  <strong>In the moment</strong>: Claude's advice appears alongside while you talk.</p>
+  <section class="session-bar" aria-label="Session">
+    <div class="sb-name">
+      <label class="sb-lbl" for="sess-name">Session</label>
+      <input id="sess-name" class="sess-name" type="text" maxlength="80" autocomplete="off"
+             placeholder="Name this session" title="Click to rename">
+      <span class="sb-when" id="sess-when"></span>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
+    <button class="btn btn-ghost btn-sm" id="sess-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New session</button>
+  </section>
 
   <div class="inputs">
     <div class="card">
@@ -543,24 +623,25 @@ $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text
 $("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners."));
 
 /* ---- transcript ---- */
-$("copy-tx").addEventListener("click", async () => {
-  const b = $("copy-tx");
-  const flash = (t) => { b.textContent = t; setTimeout(() => b.textContent = "Copy transcript", 1500); };
-  const text = fetch("/transcript").then((r) => { if (!r.ok) throw new Error("empty"); return r.text(); });
+async function copyText(textPromise, b, label) {
+  const flash = (t) => { b.textContent = t; setTimeout(() => b.textContent = label, 1500); };
   try {
     const app = window.webkit && webkit.messageHandlers && webkit.messageHandlers.pika;
     if (app) {
-      app.postMessage({ copy: await text });                 // the PIKA Mac app copies it
+      app.postMessage({ copy: await textPromise });          // the PIKA Mac app copies it
     } else if (window.ClipboardItem && navigator.clipboard.write) {
       // Safari keeps the click's permission only if the promise is handed over now.
       await navigator.clipboard.write([new ClipboardItem({
-        "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+        "text/plain": textPromise.then((t) => new Blob([t], { type: "text/plain" })) })]);
     } else {
-      await navigator.clipboard.writeText(await text);
+      await navigator.clipboard.writeText(await textPromise);
     }
     flash("Copied");
   } catch (e) { flash(e && e.message === "empty" ? "Nothing yet" : "Copy failed"); }
-});
+}
+$("copy-tx").addEventListener("click", () => copyText(
+  fetch("/transcript").then((r) => { if (!r.ok) throw new Error("empty"); return r.text(); }),
+  $("copy-tx"), "Copy transcript"));
 
 $("go").addEventListener("click", () => control(running ? [] : wanted()));
 for (const s of ["me", "them"]) {
@@ -585,22 +666,157 @@ function setState(src, state, detail) {
   el.append(dot, txt);
 }
 
-function addLine(ev) {
-  $("empty").style.display = "none";
+/* Clock time a line was said: its capture run's start plus its offset. */
+function lineClock(ev) {
+  const start = Date.parse(ev.session || "");
+  if (isNaN(start)) return Number(ev.t || 0).toFixed(1) + "s";
+  return new Date(start + 1000 * Number(ev.t || 0)).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+}
+function lineRow(ev) {
   const li = document.createElement("li");
   const chip = document.createElement("span");
   chip.className = "chip " + (ev.speaker === "them" ? "them" : "me");
   chip.textContent = ev.speaker;
   const t = document.createElement("span");
   t.className = "t";
-  t.textContent = Number(ev.t).toFixed(1) + "s";
+  t.textContent = lineClock(ev);
   const txt = document.createElement("span");
   txt.textContent = ev.text;
   li.append(chip, t, txt);
+  return li;
+}
+function addLine(ev) {
+  $("empty").style.display = "none";
   const ul = $("lines");
-  ul.append(li);
-  while (ul.children.length > 40) ul.firstChild.remove();
+  ul.append(lineRow(ev));
+  while (ul.children.length > 500) ul.firstChild.remove();
   ul.scrollTop = ul.scrollHeight;
+}
+/* ---- sessions: name, new, history ---- */
+let current = null, drawerView = null;
+const fmtDay = (iso) => { const d = new Date(iso); return isNaN(d) ? "" :
+  d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"}) + ", " +
+  d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
+const untitled = (sess) => "Session " + fmtDay(sess.started);
+function setCurrent(sess) {
+  if (!sess) return;
+  current = sess;
+  const inp = $("sess-name");
+  if (document.activeElement !== inp) inp.value = sess.name || "";
+  inp.placeholder = untitled(sess) + " (click to name)";
+  $("sess-when").textContent = "Started " + fmtDay(sess.started);
+  document.title = (sess.name ? sess.name + " · " : "") + "PIKA";
+}
+async function renameSession(id, name) {
+  const r = await post("/sessions/rename", {id, name});
+  return r && r.ok;
+}
+function wireName(inp, getId) {
+  let before = inp.value;
+  inp.addEventListener("focus", () => { before = inp.value; });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+    if (e.key === "Escape") { inp.value = before; inp.blur(); e.stopPropagation(); }
+  });
+  inp.addEventListener("blur", () => {
+    const v = inp.value.replace(/\s+/g, " ").trim();
+    inp.value = v;
+    if (v !== before) renameSession(getId(), v);
+  });
+}
+wireName($("sess-name"), () => current && current.id);
+$("sess-new").addEventListener("click", async () => {
+  const b = $("sess-new"); b.disabled = true;
+  await post("/sessions/new", {});
+  b.disabled = false;
+  $("sess-name").focus();          // ready to type a name straight away
+});
+
+const drawer = $("drawer");
+function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-history").focus(); }
+$("drawer-close").addEventListener("click", closeDrawer);
+$("drawer-scrim").addEventListener("click", closeDrawer);
+$("drawer-back").addEventListener("click", () => openHistory());
+$("sess-history").addEventListener("click", () => openHistory());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !drawer.hidden) closeDrawer();
+});
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls;
+  if (text != null) n.textContent = text; return n; };
+
+async function openHistory() {
+  drawer.hidden = false; drawerView = "list";
+  $("drawer-title").textContent = "History";
+  $("drawer-back").hidden = true;
+  const body = $("drawer-body");
+  const r = await fetch("/sessions", {cache: "no-store"});
+  if (!r.ok) { body.textContent = "Couldn't load sessions."; return; }
+  const data = await r.json();
+  const list = el("ul", "sess-list");
+  for (const sess of data.sessions) {
+    if (!sess.current && !sess.lines && !sess.cards) continue;     // empty, never used
+    const b = el("button");
+    b.type = "button";
+    const n = el("span", "n" + (sess.name ? "" : " untitled"), sess.name || untitled(sess));
+    if (sess.current) n.append(el("span", "pill-now", "now"));
+    const d = el("span", "d", fmtDay(sess.started));
+    const c = el("span", "c", sess.lines + " lines\n" + sess.cards + " cards");
+    c.style.whiteSpace = "pre";
+    b.append(n, c, d);
+    b.addEventListener("click", () => openSession(sess.id));
+    const li = el("li"); li.append(b); list.append(li);
+  }
+  body.replaceChildren(list);
+  const first = list.querySelector("button"); if (first) first.focus();
+}
+
+async function openSession(id) {
+  drawer.hidden = false; drawerView = id;
+  $("drawer-back").hidden = false;
+  const body = $("drawer-body");
+  const r = await fetch("/sessions/" + encodeURIComponent(id), {cache: "no-store"});
+  if (!r.ok) { body.textContent = "Couldn't load this session."; return; }
+  const {session: sess, lines, cards} = await r.json();
+  $("drawer-title").textContent = sess.name || untitled(sess);
+  const frag = document.createDocumentFragment();
+  const name = el("input", "sess-name det-name");
+  name.type = "text"; name.maxLength = 80; name.value = sess.name || "";
+  name.placeholder = untitled(sess) + " (click to name)";
+  name.setAttribute("aria-label", "Session name");
+  wireName(name, () => id);
+  frag.append(name, el("p", "det-meta", "Started " + fmtDay(sess.started) + " · " + lines.length + " lines · " +
+                       cards.length + " cards" + (sess.current ? " · this is the current session" : "")));
+  const acts = el("div", "det-actions");
+  const copy = el("button", "btn btn-ghost btn-sm", "Copy transcript");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyText(fetch("/transcript?session=" + encodeURIComponent(id))
+    .then((x) => { if (!x.ok) throw new Error("empty"); return x.text(); }), copy, "Copy transcript"));
+  const dl = el("a", "btn btn-ghost btn-sm", "Download transcript");
+  dl.href = "/transcript?download=1&session=" + encodeURIComponent(id);
+  dl.style.textDecoration = "none";
+  acts.append(copy, dl);
+  frag.append(acts);
+  if (cards.length) {
+    frag.append(el("p", "det-h", "Advice from Claude"));
+    const ul = el("ul", "det-cards");
+    for (const c of cards) {
+      const li = el("li", c.kind || "");
+      if (c.kind === "reply" && c.q) { const q = el("p", "asked"); q.append(el("b", null, "You asked"), c.q); li.append(q); }
+      li.append(el("span", "kind " + (c.kind || ""), c.kind === "reply" ? "reply" : (c.kind || "note")));
+      li.append(el("h4", null, c.title || ""));
+      if (c.body) li.append(el("p", null, c.body));
+      ul.append(li);
+    }
+    frag.append(ul);
+  }
+  frag.append(el("p", "det-h", "Transcript"));
+  if (lines.length) {
+    const ul = el("ul", "lines det-lines");
+    ul.style.maxHeight = "none";
+    lines.forEach((ln) => ul.append(lineRow(ln)));
+    frag.append(ul);
+  } else frag.append(el("p", "empty", "Nothing was said in this session."));
+  body.replaceChildren(frag);
 }
 
 function apply(ev) {
@@ -614,10 +830,19 @@ function apply(ev) {
     }
     $("lines").innerHTML = "";
     (ev.lines || []).forEach(addLine);
-    $("session").textContent = ev.session ? "session " + ev.session : "";
+    $("empty").style.display = (ev.lines || []).length ? "none" : "";
+    $("session").textContent = "";
     setAdvisor(ev.advisor);
     $("cards").innerHTML = "";
+    $("cards-empty").style.display = "";
     (ev.cards || []).forEach((c) => addCard(c));
+    setCurrent(ev.current);
+    if (!$("drawer").hidden && drawerView === "list") openHistory();
+    return;
+  }
+  if (ev.type === "session-renamed") {
+    if (current && ev.id === current.id) setCurrent(Object.assign(current, {name: ev.name}));
+    if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());
     return;
   }
   if (ev.type === "card") { addCard(ev, null, true); return; }
@@ -644,7 +869,7 @@ function apply(ev) {
       setState(ev.source, "failed", ev.detail);
     } else if (ev.event === "listening") {
       setRunning(true);
-      $("session").textContent = "session " + ev.session;
+      $("session").textContent = "";
     } else if (ev.event === "stopped") {
       setRunning(false);
       $("session").textContent = "";

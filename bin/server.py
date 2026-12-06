@@ -27,6 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
+import sessions  # noqa: E402
+
 ROOT = Path.home() / ".pika"
 UI = ROOT / "ui"
 PYBIN = ROOT / "venv/bin/python"
@@ -187,33 +190,6 @@ def advisor_linked():
         return False
 
 
-def recent_cards(hours=3, limit=30):
-    cut = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
-    keep = []
-    for c in read_jsonl(CARDS):
-        try:
-            if datetime.datetime.fromisoformat(c.get("ts", "")) >= cut:
-                keep.append(c)
-        except ValueError:
-            pass
-    return keep[-limit:]
-
-
-def transcript_md(session=None):
-    rows = [r for r in read_jsonl(LINES) if r.get("text")]
-    if not rows:
-        return None, ""
-    session = session or rows[-1].get("session")
-    rows = [r for r in rows if r.get("session") == session]
-    out = [f"# Transcript - session {session}", "",
-           "`me` is the microphone, `them` is the Mac's own sound. Times are seconds"
-           " into each input. Machine transcription: names and numbers may be wrong.", ""]
-    for r in rows:
-        out.append(f"- [{float(r.get('t', 0)):7.1f}s] **{r.get('speaker', '?')}**: {r['text']}")
-    return session, "\n".join(out) + "\n"
-
-
-
 class Supervisor:
     """Owns at most one capture.py. Changing inputs restarts it."""
 
@@ -255,6 +231,7 @@ class Supervisor:
                 pass
 
     def snapshot(self):
+        cur, cur_lines, cur_cards, _ = sessions.contents()
         with self.lock:
             return {
                 "type": "snapshot",
@@ -264,10 +241,11 @@ class Supervisor:
                 "session": self.session,
                 "pid": self.pid,
                 "partials": dict(self.partials),
-                "lines": list(self.lines),
+                "lines": cur_lines[-300:],
                 "log": list(self.log),
                 "advisor": dict(advisor_state(), linked=advisor_linked()),
-                "cards": recent_cards(),
+                "cards": cur_cards[-60:],
+                "current": cur,
             }
 
     # -- reading the child
@@ -486,13 +464,22 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/events":
             return self._sse()
         if u.path == "/transcript":
-            session, md = transcript_md((q.get("session") or [None])[0])
-            if not md:
-                return self._send(404, b"no transcript yet", "text/plain")
-            name = "transcript-" + "".join(c for c in session if c.isalnum() or c in "-T") + ".md"
+            sess, md = sessions.transcript_md((q.get("session") or [None])[0])
+            if not sess:
+                return self._send(404, b"no such session", "text/plain")
+            slug = "".join(c if c.isalnum() else "-" for c in (sess["name"] or "pika").lower()).strip("-")[:40]
+            name = f"{slug or 'pika'}-{sess['started'][:10]}.md"
             return self._send(200, md.encode(), "text/markdown; charset=utf-8",
                               [("Content-Disposition", f'attachment; filename="{name}"')]
                               if "download" in q else [])
+        if u.path == "/sessions":
+            return self._send(200, json.dumps(sessions.listing()).encode(), "application/json")
+        if u.path.startswith("/sessions/"):
+            sess, lines, cards, asks = sessions.contents(u.path[len("/sessions/"):])
+            if not sess:
+                return self._send(404, b"no such session", "text/plain")
+            return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
+                                               "asks": asks}).encode(), "application/json")
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
@@ -537,6 +524,16 @@ class Handler(BaseHTTPRequestHandler):
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")
+        if u.path == "/sessions/new":
+            entry = sessions.new_session(body.get("name", ""))
+            SUP.broadcast(SUP.snapshot())               # every open PIKA window starts fresh
+            return self._send(200, json.dumps(entry).encode(), "application/json")
+        if u.path == "/sessions/rename":
+            entry = sessions.rename(str(body.get("id", "")), body.get("name", ""))
+            if not entry:
+                return self._send(404, b"no such session", "text/plain")
+            SUP.broadcast(dict(entry, type="session-renamed"))
+            return self._send(200, json.dumps(entry).encode(), "application/json")
         if u.path != "/control":
             return self._send(404, b"not found", "text/plain")
         sources = body.get("sources") or []

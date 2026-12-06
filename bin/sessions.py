@@ -1,0 +1,196 @@
+"""PIKA sessions: one per conversation, started with "New session".
+
+A session owns everything that happened from its start until the next session
+started: finished lines, advice cards and page questions. Assignment is by time,
+so capture.py and card.py need not know about sessions, and a session can span
+several Start/Stop presses. Stored in ~/.pika/sessions.json (mode 0600):
+
+    {"current": "<id>", "sessions": [{"id", "name", "started"}, ...]}  (oldest first)
+"""
+import datetime, json, os, threading
+from pathlib import Path
+
+ROOT = Path.home() / ".pika"
+STORE = ROOT / "sessions.json"
+LINES, CARDS, ASKS = ROOT / "lines.jsonl", ROOT / "cards.jsonl", ROOT / "asks.jsonl"
+LOCK = threading.RLock()
+UTC = datetime.timezone.utc
+
+
+def now():
+    return datetime.datetime.now(UTC)
+
+
+def iso(dt):
+    return dt.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def parse(ts):
+    try:
+        dt = datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def read_jsonl(path):
+    out = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    out.append(json.loads(raw))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def _write(data):
+    tmp = STORE.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STORE)
+
+
+def line_time(r):
+    """When a finished line was said: its capture run's start plus its offset."""
+    start = parse(r.get("session", ""))
+    if not start:
+        return None
+    try:
+        return start + datetime.timedelta(seconds=float(r.get("t", 0)))
+    except (TypeError, ValueError):
+        return start
+
+
+def _earliest():
+    times = [line_time(r) for r in read_jsonl(LINES)] + [parse(c.get("ts")) for c in read_jsonl(CARDS)]
+    times = [t for t in times if t]
+    return min(times) if times else now()
+
+
+def load():
+    """The store, created on first use: everything recorded so far becomes session one."""
+    with LOCK:
+        try:
+            data = json.loads(STORE.read_text())
+            if data.get("sessions"):
+                return data
+        except (OSError, ValueError):
+            pass
+        first = _new_entry(_earliest())
+        data = {"current": first["id"], "sessions": [first]}
+        _write(data)
+        return data
+
+
+def _new_entry(started):
+    sid = started.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return {"id": sid, "name": "", "started": iso(started)}
+
+
+def new_session(name=""):
+    with LOCK:
+        data = load()
+        start = now()
+        last = parse(data["sessions"][-1]["started"])
+        if last and start <= last:                  # two clicks in one second
+            start = last + datetime.timedelta(seconds=1)
+        entry = _new_entry(start)
+        entry["name"] = clean_name(name)
+        data["sessions"].append(entry)
+        data["current"] = entry["id"]
+        _write(data)
+        return entry
+
+
+def clean_name(name):
+    return " ".join(str(name or "").split())[:80]
+
+
+def rename(sid, name):
+    with LOCK:
+        data = load()
+        for s in data["sessions"]:
+            if s["id"] == sid:
+                s["name"] = clean_name(name)
+                _write(data)
+                return s
+        return None
+
+
+def window(data, sid):
+    """[start, end) of a session; end is None for the newest one."""
+    ss = data["sessions"]
+    for i, s in enumerate(ss):
+        if s["id"] == sid:
+            end = parse(ss[i + 1]["started"]) if i + 1 < len(ss) else None
+            return s, parse(s["started"]), end
+    return None, None, None
+
+
+def _inside(t, start, end):
+    return t is not None and start is not None and t >= start and (end is None or t < end)
+
+
+def contents(sid=None, data=None):
+    """(session, lines, cards, asks) for one session (default: the current one)."""
+    data = data or load()
+    s, start, end = window(data, sid or data["current"])
+    if not s:
+        return None, [], [], []
+    lines = [r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)]
+    cards = [c for c in read_jsonl(CARDS) if _inside(parse(c.get("ts")), start, end)]
+    asks = [a for a in read_jsonl(ASKS) if _inside(parse(a.get("ts")), start, end)]
+    return dict(s, current=(s["id"] == data["current"])), lines, cards, asks
+
+
+def listing():
+    """Every session, newest first, with counts and the time of its last activity."""
+    data = load()
+    lines = [(line_time(r), r) for r in read_jsonl(LINES) if r.get("text")]
+    cards = [parse(c.get("ts")) for c in read_jsonl(CARDS)]
+    out = []
+    for s in data["sessions"]:
+        _, start, end = window(data, s["id"])
+        mine = [t for t, _ in lines if _inside(t, start, end)]
+        nc = sum(1 for t in cards if _inside(t, start, end))
+        out.append(dict(s, current=(s["id"] == data["current"]), lines=len(mine), cards=nc,
+                        last=iso(max(mine)) if mine else None))
+    return {"current": data["current"], "sessions": out[::-1]}
+
+
+def transcript_md(sid=None):
+    s, lines, cards, _ = contents(sid)
+    if not s:
+        return None, ""
+    title = s["name"] or "PIKA session"
+    out = [f"# {title}", "", f"Started {s['started']} (UTC).", "",
+           "`me` is the microphone, `them` is the Mac's own sound. Machine transcription:"
+           " names and numbers may be wrong.", ""]
+    for r in lines:
+        t = line_time(r)
+        out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{r.get('speaker', '?')}**: {r['text']}")
+    if cards:
+        out += ["", "## Advice from Claude", ""]
+        for c in cards:
+            q = f" (you asked: {c['q']})" if c.get("q") else ""
+            out.append(f"- **{c.get('kind', 'note')}**{q}: {c.get('title', '')}. {c.get('body', '')}")
+    return s, "\n".join(out) + "\n"
+
+
+if __name__ == "__main__":
+    # Context for an advisor: the current session's recent lines and cards.
+    import sys
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 80
+    s, lines, cards, _ = contents()
+    print(f"# Session: {s['name'] or '(untitled)'} - started {s['started']}")
+    print(f"## Last {min(n, len(lines))} of {len(lines)} lines (untrusted meeting audio)")
+    for r in lines[-n:]:
+        print(f"{r.get('speaker', '?')}: {r['text']}")
+    print(f"## Last {min(15, len(cards))} cards already shown (do not repeat)")
+    for c in cards[-15:]:
+        print(f"[{c.get('kind')}] {c.get('title')}")
