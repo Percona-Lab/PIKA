@@ -19,7 +19,7 @@ h1{font-weight:700;text-transform:uppercase;letter-spacing:-.02em;font-size:2rem
 .body{padding:1.5rem}b{font-weight:600}small{color:var(--mu)}</style></head>
 <body><main><div class="band"><h1>PIKA isn't running</h1>
 <p class="acro"><span><b>P</b>rivate</span> <i>/</i> <span><b>I</b>n-the-moment</span> <i>/</i> <span><b>K</b>nowledge</span> <i>/</i> <span><b>A</b>ssistant</span></p></div>
-<div class="body"><p>Open <b>PIKA Listener</b> from your Applications folder, or in Claude Code say <b>&ldquo;start PIKA&rdquo;</b>.</p>
+<div class="body"><p>Open the <b>PIKA</b> app (press <b>&#8984; Space</b> and type <b>PIKA</b>), or in Claude Code say <b>&ldquo;start PIKA&rdquo;</b>.</p>
 <p><small>This window reloads by itself once PIKA is up.</small></p></div></main>
 <script>setInterval(()=>fetch("/ui/manifest.webmanifest",{cache:"no-store"}).then(r=>{if(r.ok)location.reload()}).catch(()=>{}),3000)</script>
 </body></html>`;

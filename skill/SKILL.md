@@ -22,8 +22,8 @@ other reason, do nothing.
 | Capture script | `~/.pika/bin/capture.py` |
 | System-audio helper | `~/.pika/bin/system-audio` (Swift/ScreenCaptureKit) |
 | Python | `~/.pika/venv/bin/python` |
-| Always-on listener | `~/Applications/PIKA Listener.app` + login agent `com.percona.pika.listener`; log `~/.pika/server.log`; remove with `~/.pika/bin/install-listener.sh --remove` |
-| Sign-in | A browser that has not used PIKA shows **Sign in**; clicking it pops a macOS "Allow" dialog and signs that browser (or Safari/Chrome web app) in. `~/.pika/bin/server.py --open` also opens a one-time sign-in link in the default browser |
+| The app | `~/Applications/PIKA.app` (the window people open). Its hidden helper `PIKA.app/Contents/Helpers/PIKA Background.app` runs the server from login via login agent `com.percona.pika`; log `~/.pika/server.log`; remove with `~/.pika/bin/install-app.sh --remove` |
+| Sign-in | The app signs itself in. A browser that has not used PIKA shows **Sign in**; clicking it pops a macOS "Allow" dialog and signs that browser (or Safari/Chrome web app) in. `~/.pika/bin/server.py --open` also opens a one-time sign-in link in the default browser |
 | Model | `~/.pika/models/sherpa-onnx-streaming-zipformer-en-2023-06-21` |
 | Finished lines | `~/.pika/lines.jsonl` (append-only, mode 0600) |
 | Running pid | `~/.pika/capture.pid` |
@@ -40,12 +40,14 @@ Most people only ever say these two things. The page does the rest.
 
 ## How PIKA runs
 
-Normally **PIKA Listener** (`~/Applications/PIKA Listener.app`) keeps the server
-running all the time: a login agent (`com.percona.pika.listener`) starts it at
-login and restarts it if it dies. macOS grants Microphone and Screen & System
-Audio Recording to *PIKA Listener*, and capture runs as its child. **Never stop,
-unload or kill the listener** unless the user asks to remove it
-(`~/.pika/bin/install-listener.sh --remove`).
+**PIKA** is a Mac app (`~/Applications/PIKA.app`): opening it shows PIKA in its
+own window, already signed in. A hidden helper inside it, *PIKA Background*
+(shown to macOS as "PIKA"), keeps the server running all the time: the login
+agent `com.percona.pika` starts it at login and restarts it if it dies. macOS
+grants Microphone and Screen & System Audio Recording to *PIKA*, and capture
+runs as the helper's child. **Never stop, unload or kill the helper or the
+agent** unless the user asks to remove PIKA (`~/.pika/bin/install-app.sh --remove`).
+Quitting the PIKA window is fine; the server keeps running.
 
 ## "start PIKA" (also "open PIKA", "PIKA on")
 
@@ -53,25 +55,20 @@ unload or kill the listener** unless the user asks to remove it
    ```
    curl -s -o /dev/null -w '%{http_code}' -H 'Host: pika.localhost:8765' http://127.0.0.1:8765/ui/manifest.webmanifest
    ```
-   `200` means yes. If not, and `~/Applications/PIKA Listener.app` exists, run
-   `launchctl kickstart gui/$(id -u)/com.percona.pika.listener` and check again.
-   Only if there is no listener at all, start the server yourself as a
-   background task: `~/.pika/venv/bin/python -I ~/.pika/bin/server.py --no-open`.
-2. Open the page, signed in, in the user's default browser:
-   `~/.pika/venv/bin/python -I ~/.pika/bin/server.py --open` (skip this if the
-   user says the page is already open). Never paste the token or the `?t=`
-   link into chat.
+   `200` means yes. If not, and `~/Applications/PIKA.app` exists, run
+   `launchctl kickstart gui/$(id -u)/com.percona.pika` and check again.
+   Only if there is no app at all, start the server yourself as a background
+   task: `~/.pika/venv/bin/python -I ~/.pika/bin/server.py --no-open`.
+2. Open PIKA: `open ~/Applications/PIKA.app` (skip if the user says it is
+   already open). Without the app, use
+   `~/.pika/venv/bin/python -I ~/.pika/bin/server.py --open` to open it signed
+   in in the default browser. Never paste the token or the `?t=` link into chat.
 3. Arm the advisor feed exactly as in Part 3, Start, step 2. Advice stays off
-   until the user flips **Live advice** on the page, so this costs nothing
-   until then.
+   until the user flips **Live advice** on, so this costs nothing until then.
 4. Say, in one or two sentences: PIKA is open - press **Start listening**, and
-   switch **Live advice** on for cards. Only the first time, add: they can
-   install it as an app (Chrome: the install icon at the right of the address
-   bar; Safari: File > Add to Dock) and keep it beside the call; and the first
-   Start asks for Microphone and Screen & System Audio Recording for *PIKA
-   Listener* (for the second, switch it on in System Settings, then click Quit
-   & Reopen - it comes back by itself). Any other browser or web app that
-   shows "Sign in to PIKA" just needs **Sign in**, then **Allow**.
+   switch **Live advice** on for cards. Only the first time, add: when the Mac
+   asks, click **Allow** (and if System Settings opens, switch PIKA on, then
+   click Quit & Reopen - it comes back by itself).
 
 Do not start capture yourself here; the user presses Start listening. (If
 they said "listen", also follow Part 1.)
@@ -81,9 +78,9 @@ they said "listen", also follow Part 1.)
 1. Stop the advisor feed Monitor (`TaskStop`).
 2. If capture is running (`~/.pika/capture.pid` names a live process), stop it
    with `kill -INT <that exact pid>` - it finishes the line being spoken and
-   exits. Leave the listener and server running; that is what keeps the page
-   and the web app working.
-3. If you started a server yourself in step 1 of "start PIKA" (no listener),
+   exits. Leave the app's background helper and server running; that is what
+   keeps PIKA ready.
+3. If you started a server yourself in step 1 of "start PIKA" (no app),
    stop that task instead (`TaskStop`).
 4. Confirm in one sentence.
 
@@ -428,9 +425,10 @@ capture; stop capture only if they asked for that too (Part 1).
 # Troubleshooting
 
 **`FAILED them: ... declined TCCs ...`** - Screen Recording permission is not
-granted. It is granted to the *application that launched capture* (the Claude
-app, or Terminal), not to the helper binary, in System Settings > Privacy &
-Security > Screen Recording. The app usually has to be restarted afterwards.
+granted. With the PIKA app it belongs to *PIKA* (System Settings > Privacy &
+Security > Screen & System Audio Recording); if capture was started some other
+way, it belongs to the app that started it (the Claude app, or Terminal). The
+app usually has to be restarted afterwards (Quit & Reopen).
 Report this to the user; you cannot grant it for them.
 
 **`them` is ready but silent during a call.** `them` is whatever the Mac is
@@ -442,7 +440,7 @@ fallback is BlackHole 2ch plus a Multi-Output Device, read as a second
 **No lines ever appear, but capture says it is ready.** macOS microphone
 permission is granted per application and a denied app receives silence rather
 than an error, so capture looks healthy. Ask the user to check System Settings
-> Privacy & Security > Microphone for the app that launched it.
+> Privacy & Security > Microphone for PIKA (or whichever app started capture).
 
 **Words are wrong far more often than expected.** Usually mic distance, not the
 model. `--list-devices` shows the inputs; a headset on `--mic-device N` is a

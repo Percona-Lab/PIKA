@@ -10,12 +10,16 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODEL="sherpa-onnx-streaming-zipformer-en-2023-06-21"
 REL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
 
-LISTENER=1
+APP=1; OPEN=1
 for a in "$@"; do
   case "$a" in
-    --no-listener) LISTENER=0 ;;
+    --no-app|--no-listener) APP=0 ;;
+    --no-open) OPEN=0 ;;
     --small) MODEL="sherpa-onnx-streaming-zipformer-en-20M-2023-02-17" ;;
-    -h|--help) echo "usage: install.sh [--small] [--no-listener]"; echo "  --small        128 MB speech model instead of 480 MB"; echo "  --no-listener  do not keep PIKA running in the background"; exit 0 ;;
+    -h|--help) echo "usage: install.sh [--small] [--no-app] [--no-open]"
+               echo "  --small    128 MB speech model instead of 480 MB"
+               echo "  --no-app   skip the PIKA app (Claude starts PIKA when asked)"
+               echo "  --no-open  do not open PIKA when done"; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -90,23 +94,21 @@ for f in lines.jsonl cards.jsonl asks.jsonl; do touch "$HOME_DIR/$f"; chmod 600 
 say "Teaching Claude Code about PIKA"
 mkdir -p "$SKILL_DIR"; cp "$SRC/skill/SKILL.md" "$SKILL_DIR/"
 
-if [ "$LISTENER" -eq 1 ]; then
-  say "Installing PIKA Listener, which keeps PIKA ready in the background"
-  "$HOME_DIR/bin/install-listener.sh" >/dev/null || die "PIKA Listener did not start."
-fi
+rm -f "$HOME_DIR/bin/install-listener.sh" "$HOME_DIR/bin/pika-listener.swift"   # older versions
 
-if [ "$LISTENER" -eq 1 ]; then READY="PIKA is installed and ready at http://pika.localhost:8765/
-(PIKA Listener keeps it running, and starts it again at every login.)"
-else READY="PIKA is installed. Claude starts it when you ask."; fi
-cat <<DONE
+if [ "$APP" -eq 1 ]; then
+  say "Installing the PIKA app"
+  "$HOME_DIR/bin/install-app.sh" >/dev/null || die "The PIKA app did not install."
+  cat <<DONE
 
-$READY
-
-  In Claude Code, say:  start PIKA
-
-The first time you press Start listening, macOS asks PIKA Listener for:
-  Microphone                      - for your voice
-  Screen & System Audio Recording - for the other side of a call
-                                    (switch PIKA Listener on in System
-                                    Settings, then click Quit & Reopen)
+PIKA is installed. Open it any time: press Command-Space and type PIKA.
+The first time you press Start listening, click Allow when your Mac asks.
+If it opens System Settings instead, switch PIKA on there.
 DONE
+  [ "$OPEN" -eq 1 ] && open "$HOME/Applications/PIKA.app"
+else
+  cat <<DONE
+
+PIKA is installed. In Claude Code, say: start PIKA
+DONE
+fi

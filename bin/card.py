@@ -25,6 +25,22 @@ def clip(s, n):
     s = " ".join(str(s).split())
     return s if len(s) <= n else s[: n - 1] + "…"
 
+def question(ask_id):
+    """The page question this card answers, so the card can show it."""
+    if not ask_id:
+        return ""
+    try:
+        for raw in reversed((Path.home() / ".pika" / "asks.jsonl").read_text(encoding="utf-8").splitlines()):
+            try:
+                q = json.loads(raw)
+            except ValueError:
+                continue
+            if q.get("id") == ask_id:
+                return q.get("text", "")
+    except OSError:
+        pass
+    return ""
+
 card = {
     "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "kind": a.kind,
@@ -33,6 +49,7 @@ card = {
     "ref": clip(a.ref, 200),
     "model": clip(a.model, 30),
     "ask": clip(a.ask, 20),
+    "q": clip(question(a.ask), 300),
 }
 fd = os.open(OUT, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
 with os.fdopen(fd, "a") as f:

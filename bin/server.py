@@ -58,7 +58,7 @@ color:var(--tx);font-family:var(--font-poppins),system-ui,sans-serif;font-weight
 main{width:100%;max-width:30rem;background:var(--card);border:1px solid var(--hair);border-radius:8px;overflow:hidden}
 .band{position:relative;background:radial-gradient(360px 160px at 90% -20%,rgba(123,91,245,.4),transparent 70%),#1f1e1e;color:#fff;
 padding:1.5rem 1.5rem 2.2rem;clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 31px) 100%,0 100%)}
-.brand{display:flex;align-items:center;gap:14px}.brand img{width:40px;height:auto}
+.brand{display:flex;align-items:center;gap:14px}.brand img{width:40px;height:auto;filter:brightness(0) invert(1)}
 h1{font-family:var(--font-ardela-edge);font-weight:700;text-transform:uppercase;letter-spacing:var(--tracking-headline);
 font-variant-ligatures:none;font-size:2.4rem;line-height:.85;margin:0}
 .acro{margin:.9rem 0 0;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.62)}
@@ -103,7 +103,7 @@ go.addEventListener("click", async () => {
 PAIRS = {}
 PAIR_LOCK = threading.Lock()
 PAIR_TTL = 180
-DIALOG_ICON = Path.home() / "Applications/PIKA Listener.app/Contents/Resources/PIKA.icns"
+DIALOG_ICON = Path.home() / "Applications/PIKA.app/Contents/Resources/PIKA.icns"
 
 
 def ask_to_allow(pid):

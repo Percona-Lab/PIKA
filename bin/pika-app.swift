@@ -1,0 +1,271 @@
+// PIKA: the Mac app.
+//   --serve   run PIKA's local server in the background (what the login item does;
+//             macOS restarts it if it stops). No window, no Dock icon.
+//   no args   opened by the person: show PIKA in its own window, signed in.
+// macOS asks for Microphone and Screen & System Audio Recording on behalf of this
+// app; the server and capture run as its children, so the grants are PIKA's.
+import AppKit
+import WebKit
+
+let home = FileManager.default.homeDirectoryForCurrentUser.path
+let python = home + "/.pika/venv/bin/python"
+let serverScript = home + "/.pika/bin/server.py"
+let tokenFile = home + "/.pika/control.token"
+let agentLabel = "com.percona.pika"
+let agentPlist = home + "/Library/LaunchAgents/\(agentLabel).plist"
+let port = 8765
+let origin = "http://127.0.0.1:\(port)"
+
+func startServer(_ args: [String]) -> Process? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: python)
+    p.arguments = ["-I", serverScript] + args
+    do { try p.run() } catch {
+        FileHandle.standardError.write("PIKA: cannot start \(serverScript): \(error)\n".data(using: .utf8)!)
+        return nil
+    }
+    return p
+}
+
+func serverUp() -> Bool {
+    let s = socket(AF_INET, SOCK_STREAM, 0)
+    defer { close(s) }
+    var a = sockaddr_in()
+    a.sin_family = sa_family_t(AF_INET)
+    a.sin_port = in_port_t(port).bigEndian
+    a.sin_addr.s_addr = inet_addr("127.0.0.1")
+    return withUnsafePointer(to: &a) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+        }
+    }
+}
+
+// ---------------------------------------------------------------- background mode
+// Never touches NSApplication, so it stays invisible (no Dock icon, no menu bar).
+if CommandLine.arguments.contains("--serve") {
+    guard let child = startServer(["--no-open"]) else { exit(1) }
+    // Stop signals go on as SIGINT: the server finishes the line being spoken,
+    // stops capture cleanly, then exits, and so do we.
+    var sources: [DispatchSourceSignal] = []
+    for sig in [SIGTERM, SIGINT, SIGHUP] {
+        signal(sig, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: sig, queue: .global())
+        src.setEventHandler { if child.isRunning { child.interrupt() } }
+        src.resume()
+        sources.append(src)
+    }
+    child.waitUntilExit()
+    exit(child.terminationStatus)
+}
+
+// ---------------------------------------------------------------- window mode
+let carbon = NSColor(srgbRed: 0x1f / 255.0, green: 0x1e / 255.0, blue: 0x1e / 255.0, alpha: 1)
+
+func notice(_ title: String, _ text: String, button: String?) -> String {
+    let btn = button.map { "<button onclick=\"webkit.messageHandlers.pika.postMessage({retry:true})\">\($0)</button>" } ?? ""
+    return """
+    <!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    html,body{margin:0;height:100%;background:#282727;color:#fff;font:300 16px/1.55 -apple-system,system-ui,sans-serif}
+    body{display:grid;place-items:center}main{max-width:28rem;padding:2rem;text-align:center}
+    h1{font:700 26px/1.1 -apple-system,system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.01em;margin:0 0 .6rem}
+    p{color:#b9b8b8;margin:0 0 1.2rem}button{font:600 15px -apple-system,system-ui,sans-serif;border:0;border-radius:999px;
+    padding:12px 28px;background:#7b5bf5;color:#fff;cursor:pointer}
+    .spin{width:28px;height:28px;margin:0 auto 1.2rem;border:3px solid #4d4c4c;border-top-color:#f6fe54;border-radius:50%;animation:s 1s linear infinite}
+    @keyframes s{to{transform:rotate(360deg)}}</style></head><body><main>
+    \(button == nil ? "<div class=\"spin\"></div>" : "")<h1>\(title)</h1><p>\(text)</p>\(btn)</main></body></html>
+    """
+}
+
+final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
+                     WKDownloadDelegate, WKScriptMessageHandler {
+    var window: NSWindow!
+    var web: WKWebView!
+    var ownServer: Process?          // only when there is no login item to run it
+    var downloads: [ObjectIdentifier: URL] = [:]
+    var connecting = false
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        buildMenu()
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(self, name: "pika")
+        web = WKWebView(frame: .zero, configuration: cfg)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.underPageBackgroundColor = carbon
+        web.allowsMagnification = true
+
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "PIKA"
+        window.titlebarAppearsTransparent = true       // blends into PIKA's dark header
+        window.backgroundColor = carbon
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.minSize = NSSize(width: 380, height: 520)
+        window.contentView = web
+        window.center()
+        window.setFrameAutosaveName("PIKA")
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        connect()
+    }
+
+    // Make sure the server is up (start the login item, or our own copy), then load.
+    func connect() {
+        if serverUp() { load(); return }
+        if connecting { return }
+        connecting = true
+        web.loadHTMLString(notice("Starting PIKA", "One moment.", button: nil), baseURL: nil)
+        if FileManager.default.fileExists(atPath: agentPlist) {
+            let k = Process()
+            k.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            k.arguments = ["kickstart", "gui/\(getuid())/\(agentLabel)"]
+            try? k.run()
+        } else if ownServer?.isRunning != true {
+            ownServer = startServer(["--no-open"])
+        }
+        var tries = 0
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { t in
+            tries += 1
+            if serverUp() { t.invalidate(); self.connecting = false; self.load() }
+            else if tries > 60 {
+                t.invalidate(); self.connecting = false
+                self.web.loadHTMLString(notice("PIKA didn't start",
+                    "Try again. If it keeps happening, open Claude Code and say \u{201C}fix PIKA\u{201D}.",
+                    button: "Try again"), baseURL: nil)
+            }
+        }
+    }
+
+    func load() {
+        let tok = (try? String(contentsOfFile: tokenFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var c = URLComponents(string: origin + "/")!
+        if !tok.isEmpty { c.queryItems = [URLQueryItem(name: "t", value: tok)] }
+        web.load(URLRequest(url: c.url!))
+    }
+
+    func isPIKA(_ url: URL?) -> Bool { url?.host == "127.0.0.1" && url?.port == port }
+
+    // Only PIKA's own pages load here; any other link opens in the default browser.
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = a.request.url else { decisionHandler(.cancel); return }
+        if isPIKA(url) || url.scheme == "about" { decisionHandler(.allow); return }
+        if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+        decisionHandler(.cancel)
+    }
+
+    // "Download transcript" (and any other attachment) goes to Downloads.
+    func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let disp = (r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        decisionHandler(disp.lowercased().hasPrefix("attachment") || !r.canShowMIMEType ? .download : .allow)
+    }
+    func webView(_ w: WKWebView, navigationResponse: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self }
+    func webView(_ w: WKWebView, navigationAction: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self }
+    func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var url = dir.appendingPathComponent(name), n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"); n += 1
+        }
+        downloads[ObjectIdentifier(d)] = url
+        completionHandler(url)
+    }
+    func downloadDidFinish(_ d: WKDownload) {
+        if let url = downloads.removeValue(forKey: ObjectIdentifier(d)) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    // PIKA stopped (restarting, or quit): show a calm page instead of an error.
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        if (e as NSError).code == NSURLErrorCancelled { return }
+        connect()
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { load() }
+
+    // Messages from the page: copy (PIKA's own pages only) and retry.
+    func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let body = m.body as? [String: Any] else { return }
+        if body["retry"] != nil { connect(); return }
+        if let text = body["copy"] as? String, m.frameInfo.isMainFrame,
+           m.frameInfo.securityOrigin.host == "127.0.0.1" {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+
+    // Links that ask for a new window open in the browser; alerts and confirms as sheets.
+    func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction,
+                 windowFeatures f: WKWindowFeatures) -> WKWebView? {
+        if let url = a.request.url {
+            if isPIKA(url) { w.load(a.request) } else { NSWorkspace.shared.open(url) }
+        }
+        return nil
+    }
+    func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage msg: String,
+                 initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert(); a.messageText = msg; a.addButton(withTitle: "OK")
+        a.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+    func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage msg: String,
+                 initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = msg; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ n: Notification) { if ownServer?.isRunning == true { ownServer?.interrupt() } }
+
+    @objc func reloadPage() { if serverUp() { load() } else { connect() } }
+    @objc func zoomIn() { web.pageZoom = min(web.pageZoom + 0.1, 2.0) }
+    @objc func zoomOut() { web.pageZoom = max(web.pageZoom - 0.1, 0.6) }
+    @objc func zoomReset() { web.pageZoom = 1.0 }
+
+    func buildMenu() {
+        let main = NSMenu()
+        func sub(_ title: String, _ items: [NSMenuItem]) {
+            let host = NSMenuItem(); let m = NSMenu(title: title)
+            items.forEach { m.addItem($0) }; host.submenu = m; main.addItem(host)
+        }
+        func item(_ t: String, _ s: Selector?, _ k: String, _ mods: NSEvent.ModifierFlags = .command,
+                  target: AnyObject? = nil) -> NSMenuItem {
+            let i = NSMenuItem(title: t, action: s, keyEquivalent: k)
+            i.keyEquivalentModifierMask = mods; i.target = target; return i
+        }
+        sub("PIKA", [item("About PIKA", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+                     .separator(),
+                     item("Hide PIKA", #selector(NSApplication.hide(_:)), "h"),
+                     item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+                     item("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""),
+                     .separator(),
+                     item("Quit PIKA", #selector(NSApplication.terminate(_:)), "q")])
+        sub("Edit", [item("Undo", Selector(("undo:")), "z"),
+                     item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+                     .separator(),
+                     item("Cut", #selector(NSText.cut(_:)), "x"),
+                     item("Copy", #selector(NSText.copy(_:)), "c"),
+                     item("Paste", #selector(NSText.paste(_:)), "v"),
+                     item("Select All", #selector(NSText.selectAll(_:)), "a")])
+        sub("View", [item("Reload", #selector(reloadPage), "r", target: self),
+                     .separator(),
+                     item("Actual Size", #selector(zoomReset), "0", target: self),
+                     item("Zoom In", #selector(zoomIn), "+", target: self),
+                     item("Zoom Out", #selector(zoomOut), "-", target: self)])
+        sub("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+                       item("Zoom", #selector(NSWindow.performZoom(_:)), ""),
+                       item("Close", #selector(NSWindow.performClose(_:)), "w")])
+        NSApp.mainMenu = main
+    }
+}
+
+let app = NSApplication.shared
+let delegate = PIKAApp()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

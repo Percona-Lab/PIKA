@@ -9,7 +9,7 @@ SKIP = re.compile(r"(\.DS_Store|\.bak\d*|__pycache__|\.pyc)$")
 files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pkg/README.md"),
          ("skill/SKILL.md", H / "skill/SKILL.md")]
 for n in ("capture.py", "server.py", "advise-feed.py", "card.py", "system-audio.swift",
-          "pika-listener.swift", "install-listener.sh"):
+          "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
 for p in sorted((H / "ui").rglob("*")):
     if p.is_file() and not SKIP.search(p.name):
@@ -41,7 +41,6 @@ subs = {
     "SHA": sha,
     "SIZE": f"{pkg.stat().st_size // 1024} KB",
     "DATE": datetime.date.today().isoformat(),
-    "GOAT_JS": (H / "ui/percona-goat.js").read_text(),  # last: inlined unchanged
 }
 html = (H / "chaos/page.template.html").read_text()
 for k, v in subs.items():

@@ -14,15 +14,15 @@ with sherpa-onnx; no audio is ever saved and nothing leaves the Mac.
 | `bin/system-audio.swift` | ScreenCaptureKit helper for the Mac's own sound |
 | `bin/server.py` | The local page at `http://pika.localhost:8765/` (loopback only, cookie sign-in, Allow dialog) |
 | `bin/advise-feed.py`, `bin/card.py` | Batches lines for a Claude Code session and writes advice cards |
-| `bin/pika-listener.swift`, `bin/install-listener.sh` | PIKA Listener app plus login agent that keeps the server running |
+| `bin/pika-app.swift`, `bin/install-app.sh` | The PIKA Mac app (its own window, signed in) plus the hidden helper and login agent that keep the server running |
 | `ui/` | The page, PWA manifest, service worker, icons, brand fonts, and the Percona G.O.A.T. (`percona-goat.js`, by Doug, kept unchanged) |
 | `skill/SKILL.md` | The Claude Code skill ("start PIKA", "stop PIKA", live advisor) |
 | `chaos/` | Builds `pika.tar.gz` and the single-file CHAOS setup page, and publishes it |
 
 ## Install
 
-People install from the CHAOS page (Download PIKA, then hand the file to Claude
-Code). The package's own steps are in `chaos/pkg/README.md` and `chaos/pkg/install.sh`.
+People install from the CHAOS page: Download PIKA, paste one message into Claude
+Code, click Allow. The package's own steps are in `chaos/pkg/README.md` and `chaos/pkg/install.sh`.
 
 ## Working on it
 
@@ -31,7 +31,7 @@ allow-list, so transcripts, cards, tokens, logs, the venv and the models stay ou
 
 ```
 ~/.pika/venv/bin/python -I ~/.pika/chaos/build.py     # rebuild package + page
-launchctl kickstart -k gui/$(id -u)/com.percona.pika.listener   # after server.py changes
+launchctl kickstart -k gui/$(id -u)/com.percona.pika   # after server.py changes
 ```
 
 `chaos/publish.sh` reads the CHAOS token from `~/.config/chaos/token` and keeps the

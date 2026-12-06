@@ -71,13 +71,13 @@
   .hdr::after { /* the Mountain bleeding off the corner, barely there */
     content: ""; position: absolute; right: 120px; bottom: -64px; width: 260px; height: 200px;
     background: url(/ui/assets/logo/mountain-mark-white.svg) no-repeat center / contain;
-    opacity: .05; pointer-events: none;
+    opacity: .05; pointer-events: none; filter: brightness(0) invert(1);
   }
   .hdr-in { position: relative; z-index: 1; height: calc(100% - 10px); display: flex;
             align-items: center; justify-content: space-between; gap: var(--spacing-4);
             padding: 0 var(--spacing-6); }
   .brand { display: flex; align-items: center; gap: 14px; min-width: 0; color: inherit; text-decoration: none; }
-  .brand .mark { width: 40px; height: auto; flex: none; display: block; }
+  .brand .mark { width: 40px; height: auto; flex: none; display: block; filter: brightness(0) invert(1); }
   .brand-text { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
   .brand .title { font-family: var(--font-ardela-edge); font-weight: 700; text-transform: uppercase;
                   font-variant-ligatures: none; font-feature-settings: var(--headline-feature-settings);
@@ -260,6 +260,10 @@
           background: transparent; color: var(--p-mu); box-shadow: inset 0 0 0 1px var(--p-hair2); }
   .kind.answer, .kind.reply { background: var(--p-pur); color: #fff; box-shadow: none; }
   .kind.action { background: var(--p-yellow); color: var(--p-carbon); box-shadow: none; }
+  .cards .asked { margin: 0; padding: var(--spacing-3) var(--spacing-4) 0; font-size: calc(14px * var(--adv-scale));
+                  color: var(--p-mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cards .asked b { font-weight: 600; color: var(--p-tx); margin-right: 6px; text-transform: uppercase;
+                    letter-spacing: .06em; font-size: 11px; }
   .kind.decision { background: var(--p-tint); color: var(--p-purd); box-shadow: none; }
   .kind.risk { color: var(--p-badt); box-shadow: inset 0 0 0 1.5px var(--p-badt); }
   .advisor .ask { flex: none; border-top: 1px solid var(--p-hair); padding-top: var(--spacing-4); margin-top: var(--spacing-2); }
@@ -488,7 +492,7 @@ function addCard(c, pending, fresh) {
   const s = document.createElement("summary");
   const k = document.createElement("span");
   k.className = "kind " + (c.kind || "");
-  k.textContent = c.kind === "reply" ? "you asked" : (c.kind || "note");
+  k.textContent = c.kind === "reply" ? (pending ? "asking" : "reply") : (c.kind || "note");
   const t = document.createElement("span");
   t.className = "title";
   t.textContent = c.title || "";
@@ -496,6 +500,13 @@ function addCard(c, pending, fresh) {
   w.className = "when";
   w.textContent = (c.model ? c.model + " · " : "") + ago(c.ts);
   s.append(k, t, w);
+  if (c.kind === "reply" && c.q && !pending) {           // your question, above Claude's answer
+    const q = document.createElement("p");
+    q.className = "asked";
+    const b = document.createElement("b"); b.textContent = "You asked";
+    q.append(b, " " + c.q);
+    li.append(q);
+  }
   s.addEventListener("click", () => { li.dataset.user = "1"; });
   d.append(s);
   if (c.body || c.ref) {
@@ -533,11 +544,22 @@ $("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far i
 
 /* ---- transcript ---- */
 $("copy-tx").addEventListener("click", async () => {
-  const r = await fetch("/transcript");
   const b = $("copy-tx");
-  if (!r.ok) { b.textContent = "Nothing yet"; setTimeout(() => b.textContent = "Copy transcript", 1500); return; }
-  await navigator.clipboard.writeText(await r.text());
-  b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy transcript", 1500);
+  const flash = (t) => { b.textContent = t; setTimeout(() => b.textContent = "Copy transcript", 1500); };
+  const text = fetch("/transcript").then((r) => { if (!r.ok) throw new Error("empty"); return r.text(); });
+  try {
+    const app = window.webkit && webkit.messageHandlers && webkit.messageHandlers.pika;
+    if (app) {
+      app.postMessage({ copy: await text });                 // the PIKA Mac app copies it
+    } else if (window.ClipboardItem && navigator.clipboard.write) {
+      // Safari keeps the click's permission only if the promise is handed over now.
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+    } else {
+      await navigator.clipboard.writeText(await text);
+    }
+    flash("Copied");
+  } catch (e) { flash(e && e.message === "empty" ? "Nothing yet" : "Copy failed"); }
 });
 
 $("go").addEventListener("click", () => control(running ? [] : wanted()));
@@ -601,7 +623,7 @@ function apply(ev) {
   if (ev.type === "card") { addCard(ev, null, true); return; }
   if (ev.type === "advisor") { setAdvisor(ev); return; }
   if (ev.type === "ask") {
-    addCard({kind: "reply", title: ev.text,
+    addCard({kind: "reply", title: ev.text, q: ev.text,
              body: ev.linked ? "Sent to Claude, waiting for an answer." :
                    "Sent, but no Claude session is attached. It will be answered once one is.",
              ts: ev.ts}, ev.id);

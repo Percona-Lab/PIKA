@@ -28,24 +28,20 @@ Re-running updates PIKA and keeps your transcripts and settings.
 In Claude Code: **"start PIKA"**, then press **Start listening** on the page and
 switch **Live advice** on. **"stop PIKA"** when you are done.
 
-The page is `http://pika.localhost:8765/` (loopback only). Install it as an app
-with Safari's File > Add to Dock or Chrome's install icon, and keep it beside your
-call. A browser that has not used PIKA shows **Sign in**: click it, then **Allow**
-in the macOS dialog.
-
-**Always ready.** The installer adds *PIKA Listener* (`~/Applications/PIKA Listener.app`)
-and a login agent that keep the page running in the background, so the web app
-opens any time. It only listens after you press Start listening, and macOS asks
-*PIKA Listener* (not Claude) for the two permissions below. Opening PIKA Listener
-from Finder opens the page signed in. Remove it with
-`~/.pika/bin/install-listener.sh --remove`, or skip it with `./install.sh --no-listener`.
+**The PIKA app.** The installer puts *PIKA* in `~/Applications` and opens it. Open
+it any time (Command-Space, type PIKA): it shows PIKA in its own window, already
+signed in. A hidden helper inside it keeps PIKA's server running from login, so the
+app opens instantly. It only listens after you press Start listening, and macOS asks
+*PIKA* (not Claude) for the two permissions below. Skip the app with
+`./install.sh --no-app`; then say "start PIKA" and it opens in your browser at
+`http://pika.localhost:8765/` (loopback only; click **Sign in**, then **Allow**).
 
 | Input | Means |
 |---|---|
 | `me` | the microphone (it hears the whole room) |
 | `them` | whatever the Mac plays (the other side of a call) |
 
-## Permissions (granted to PIKA Listener)
+## Permissions (granted to PIKA)
 
 | Permission | For |
 |---|---|
@@ -58,10 +54,10 @@ from Finder opens the page signed in. Remove it with
 |---|---|
 | `~/.pika/lines.jsonl` | finished lines, one JSON object each |
 | `~/.pika/cards.jsonl` | advice cards shown on the page |
-| `~/.pika/bin/` | capture, control server, advisor feed, listener app source |
-| `~/.pika/server.log` | the listener's log |
+| `~/.pika/bin/` | capture, control server, advisor feed, PIKA app source |
+| `~/.pika/server.log` | the server's log |
 | `~/.claude/skills/pika/SKILL.md` | what Claude Code follows |
 
-To remove PIKA: run `~/.pika/bin/install-listener.sh --remove`, then delete `~/.pika` and `~/.claude/skills/pika`.
+To remove PIKA: run `~/.pika/bin/install-app.sh --remove`, then delete `~/.pika` and `~/.claude/skills/pika`.
 
 [sherpa-onnx]: https://github.com/k2-fsa/sherpa-onnx
