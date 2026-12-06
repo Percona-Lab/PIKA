@@ -351,6 +351,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if let force = body["checkUpdates"] { updates.check(force: (force as? Bool) ?? false) }
         if body["signin"] != nil { updates.signin() }
         if body["getUpdate"] != nil { updates.download() }
+        if let cur = body["chooseArchive"] { chooseArchive(current: cur as? String ?? "") }
         if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
         if body["showDownload"] != nil, let file = body["showDownload"] as? String {
             let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -359,10 +360,27 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         }
     }
 
-    func toPage(_ r: [String: Any]) {
+    func toPage(_ r: [String: Any], _ fn: String = "pikaUpdate") {
         guard isPIKA(web.url), let d = try? JSONSerialization.data(withJSONObject: r),
               let json = String(data: d, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.pikaUpdate && window.pikaUpdate(\(json))", completionHandler: nil)
+        web.evaluateJavaScript("window.\(fn) && window.\(fn)(\(json))", completionHandler: nil)
+    }
+
+    // "Save transcripts to…": the person picks a folder; the page tells the server.
+    func chooseArchive(current: String) {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.allowsMultipleSelection = false
+        p.prompt = "Save here"
+        p.message = "Choose a folder for your PIKA transcripts. PIKA keeps one file per session there, updated as you talk."
+        p.directoryURL = current.isEmpty ? FileManager.default.homeDirectoryForCurrentUser
+                                         : URL(fileURLWithPath: current)
+        p.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = p.url else { return }
+            self.toPage(["dir": url.path], "pikaArchivePicked")
+        }
     }
 
     // Links that ask for a new window open in the browser; alerts and confirms as sheets.

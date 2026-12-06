@@ -286,6 +286,21 @@
   .sess-name:hover { border-color: var(--p-hair2); }
   .sess-name:focus { outline: none; border-color: var(--p-pur); background: var(--p-field); }
   .sb-when { font-size: var(--text-caption); color: var(--p-mu); }
+  .sb-arch { font-size: var(--text-caption); color: var(--p-mu); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sb-arch svg { width: 14px; height: 14px; flex: none; }
+  .sb-arch .dir { color: var(--p-tx); font-weight: 600; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linkbtn { font: inherit; color: var(--p-purt, var(--p-pur)); background: none; border: 0; padding: 0; cursor: pointer;
+             text-decoration: underline; text-underline-offset: 3px; }
+  .sb-arch .err { color: var(--p-badt); }
+  .zoom-box { background: var(--p-well); border: 1px solid var(--p-hair); border-radius: 8px; padding: 14px 16px;
+              margin-bottom: var(--spacing-6); display: flex; flex-direction: column; gap: 8px; }
+  .zoom-box p { margin: 0; font-size: 14px; }
+  .zoom-box .who { color: var(--p-mu); }
+  .chip.named { background: var(--p-tint); color: var(--p-tx); text-transform: none; letter-spacing: 0; width: auto; min-width: 0; max-width: 22ch; padding: 0 10px;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zoom-lines li { grid-template-columns: 19ch 72px 1fr; }
+  .zoom-lines .chip.named { justify-self: start; max-width: 100%; }
+  .pill-now.pill-zoom { background: #2d8cff; color: #fff; }
   .btn svg { width: 16px; height: 16px; flex: none; }
 
   /* ---------- history drawer ---------- */
@@ -449,6 +464,7 @@
       <input id="sess-name" class="sess-name" type="text" maxlength="80" autocomplete="off"
              placeholder="Name this session" title="Click to rename">
       <span class="sb-when" id="sess-when"></span>
+      <span class="sb-arch" id="arch"></span>
     </div>
     <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
     <button class="btn btn-ghost btn-sm" id="sess-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New session</button>
@@ -841,6 +857,7 @@ async function openHistory() {
     b.type = "button";
     const n = el("span", "n" + (sess.name ? "" : " untitled"), sess.name || untitled(sess));
     if (sess.current) n.append(el("span", "pill-now", "now"));
+    if (sess.zoom) n.append(el("span", "pill-now pill-zoom", "zoom"));
     const d = el("span", "d", fmtDay(sess.started));
     const c = el("span", "c", sess.lines + " lines\n" + sess.cards + " cards");
     c.style.whiteSpace = "pre";
@@ -858,7 +875,7 @@ async function openSession(id) {
   const body = $("drawer-body");
   const r = await fetch("/sessions/" + encodeURIComponent(id), {cache: "no-store"});
   if (!r.ok) { body.textContent = "Couldn't load this session."; return; }
-  const {session: sess, lines, cards} = await r.json();
+  const {session: sess, lines, cards, zoom} = await r.json();
   $("drawer-title").textContent = sess.name || untitled(sess);
   const frag = document.createDocumentFragment();
   const name = el("input", "sess-name det-name");
@@ -878,6 +895,7 @@ async function openSession(id) {
   dl.style.textDecoration = "none";
   acts.append(copy, dl);
   frag.append(acts);
+  frag.append(zoomBox(sess, zoom));
   if (cards.length) {
     frag.append(el("p", "det-h", "Advice from Claude"));
     const ul = el("ul", "det-cards");
@@ -891,7 +909,16 @@ async function openSession(id) {
     }
     frag.append(ul);
   }
-  frag.append(el("p", "det-h", "Transcript"));
+  if (zoom && zoom.lines && zoom.lines.length) {
+    frag.append(el("p", "det-h", "Zoom transcript, with names"));
+    const zl = el("ul", "lines det-lines zoom-lines"); zl.style.maxHeight = "none";
+    for (const z of zoom.lines) {
+      const li = el("li"); li.append(el("span", "chip named", z.name || "?"), el("span", "t", zoomClock(z.start)), el("span", null, z.text));
+      zl.append(li);
+    }
+    frag.append(zl);
+  }
+  frag.append(el("p", "det-h", zoom ? "PIKA transcript (this Mac)" : "Transcript"));
   if (lines.length) {
     const ul = el("ul", "lines det-lines");
     ul.style.maxHeight = "none";
@@ -929,6 +956,9 @@ function apply(ev) {
     return;
   }
   if (ev.type === "card") { addCard(ev, null, true); return; }
+  if (ev.type === "archive") { setArchive(ev.dir); return; }
+  if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
+    else if (!$("drawer").hidden && drawerView === "list") openHistory(); return; }
   if (ev.type === "lookup") { if (ev.state === "looking") addLookup(ev); else endLookup(ev); return; }
   if (ev.type === "advisor") { setAdvisor(ev); return; }
   if (ev.type === "ask") {
@@ -971,6 +1001,71 @@ function apply(ev) {
   }
 }
 
+
+/* ---- Archive folder: every session saved as a Markdown file, updated as you talk. */
+let archiveDir = "";
+function setArchive(dir, err) {
+  archiveDir = dir || "";
+  const box = $("arch"); box.replaceChildren();
+  const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  ic.setAttribute("viewBox", "0 0 24 24"); ic.setAttribute("fill", "none"); ic.setAttribute("stroke", "currentColor");
+  ic.setAttribute("stroke-width", "1.8"); ic.setAttribute("aria-hidden", "true");
+  ic.innerHTML = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>';
+  box.append(ic);
+  if (archiveDir) {
+    const name = archiveDir.split("/").filter(Boolean).pop() || archiveDir;
+    const d = el("span", "dir", name); d.title = archiveDir;
+    const open = el("button", "linkbtn", "Open"); open.type = "button";
+    open.addEventListener("click", () => post("/archive/open", {}));
+    const ch = el("button", "linkbtn", "Change"); ch.type = "button";
+    ch.addEventListener("click", chooseArchive);
+    box.append("Auto-saved to", d, "·", open, "·", ch);
+  } else {
+    const b = el("button", "linkbtn", "Auto-save transcripts to a folder"); b.type = "button";
+    b.addEventListener("click", chooseArchive);
+    box.append(b);
+  }
+  if (err) box.append(el("span", "err", err));
+}
+function chooseArchive() {
+  if (appMsg({chooseArchive: archiveDir})) return;              // the Mac app shows a folder picker
+  const d = prompt("Folder for PIKA transcripts (full path):", archiveDir || "~/PIKA Transcripts");
+  if (d !== null) window.pikaArchivePicked({dir: d});
+}
+window.pikaArchivePicked = async (r) => {
+  const res = await post("/archive", {dir: r.dir});
+  let out = {}; try { out = await res.json(); } catch (e) {}
+  if (res.ok) setArchive(out.dir); else setArchive(archiveDir, out.error || "Couldn't use that folder.");
+};
+fetch("/archive", {cache: "no-store"}).then((r) => r.ok ? r.json() : {}).then((d) => setArchive(d.dir)).catch(() => setArchive(""));
+
+/* ---- Zoom notes transcript for a session, fetched by the attached Claude session. */
+function zoomClock(v) {
+  if (typeof v === "string" && v.includes(":")) return v.split(".")[0];     // Zoom notes: "00:31:45.000"
+  const n = Number(v);
+  if (!isFinite(n)) return String(v || "");
+  const sec = Math.floor(n / 1000);
+  return Math.floor(sec / 3600) + ":" + String(Math.floor(sec % 3600 / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+}
+function zoomBox(sess, zoom) {
+  const box = el("div", "zoom-box");
+  if (zoom) {
+    box.append(el("p", null, "Zoom transcript attached" + (zoom.meeting ? ": " + zoom.meeting : "") + " · " + zoom.lines.length + " lines"));
+    if (zoom.speakers && zoom.speakers.length) box.append(el("p", "who", "Speakers: " + zoom.speakers.join(", ")));
+    return box;
+  }
+  box.append(el("p", "who", "Was this a Zoom call with Zoom notes on? Claude can fetch Zoom's transcript, with everyone's names, and save it with this session."));
+  const b = el("button", "btn btn-ghost btn-sm", "Get Zoom transcript"); b.type = "button"; b.style.alignSelf = "flex-start";
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    const r = await post("/zoom/request", {session: sess.id});
+    let d = {}; try { d = await r.json(); } catch (e) {}
+    b.textContent = !r.ok ? "Couldn't ask" : d.linked ? "Asked Claude: it appears here when found" :
+      "Asked: it will be fetched once a Claude session is attached";
+  });
+  box.append(b);
+  return box;
+}
 
 /* ---- Updates: the PIKA app checks the CHAOS page and calls pikaUpdate(). */
 const appMsg = (m) => { const h = window.webkit && webkit.messageHandlers && webkit.messageHandlers.pika;

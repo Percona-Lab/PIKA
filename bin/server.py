@@ -29,6 +29,7 @@ from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
 import sessions  # noqa: E402
+import archive  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 UI = ROOT / "ui"
@@ -375,6 +376,29 @@ def open_lookups():
     return out
 
 
+def keep_archive(sup):
+    """Write changed sessions to the archive folder; tell the page about new Zoom transcripts."""
+    def zoom_files():
+        try:
+            return {f.stem: f.stat().st_mtime for f in sessions.ZOOM.glob("*.json")}
+        except OSError:
+            return {}
+    seen, last_sync = zoom_files(), 0.0
+    while True:
+        time.sleep(3)
+        now_files = zoom_files()
+        changed = [sid for sid, m in now_files.items() if seen.get(sid) != m]
+        seen = now_files
+        for sid in changed:
+            sup.broadcast({"type": "zoom", "session": sid})
+        if changed or time.monotonic() - last_sync >= 15:
+            last_sync = time.monotonic()
+            try:
+                archive.sync()
+            except Exception as e:                   # never let the archive stop PIKA
+                print(f"[pika] archive: {e}", file=sys.stderr, flush=True)
+
+
 def follow_lookups(sup):
     """Push lookup changes (answering, cancelled, done, dropped) to the page."""
     pos = LOOKUPS.stat().st_size if LOOKUPS.exists() else 0
@@ -527,6 +551,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, md.encode(), "text/markdown; charset=utf-8",
                               [("Content-Disposition", f'attachment; filename="{name}"')]
                               if "download" in q else [])
+        if u.path == "/archive":
+            d = archive.folder()
+            return self._send(200, json.dumps({"dir": str(d) if d else ""}).encode(), "application/json")
         if u.path == "/version":
             try:
                 ver = (ROOT / "VERSION").read_text().strip()
@@ -541,7 +568,8 @@ class Handler(BaseHTTPRequestHandler):
             if not sess:
                 return self._send(404, b"no such session", "text/plain")
             return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
-                                               "asks": asks}).encode(), "application/json")
+                                               "asks": asks, "zoom": sessions.zoom_for(sess["id"])}).encode(),
+                              "application/json")
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
@@ -586,6 +614,29 @@ class Handler(BaseHTTPRequestHandler):
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")
+        if u.path == "/archive":
+            ok, msg = archive.set_folder(body.get("dir", ""))
+            if not ok:
+                return self._send(400, json.dumps({"error": msg}).encode(), "application/json")
+            threading.Thread(target=archive.sync, daemon=True).start()      # write everything now
+            SUP.broadcast({"type": "archive", "dir": msg})
+            return self._send(200, json.dumps({"dir": msg}).encode(), "application/json")
+        if u.path == "/archive/open":
+            d = archive.folder()
+            if not d or not d.is_dir():
+                return self._send(404, b"no archive folder", "text/plain")
+            subprocess.Popen(["/usr/bin/open", str(d)])
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/zoom/request":
+            data = sessions.load()
+            sess, start, end = sessions.window(data, str(body.get("session", "")))
+            if not sess:
+                return self._send(404, b"no such session", "text/plain")
+            now = datetime.datetime.now(datetime.timezone.utc)
+            req = {"id": secrets.token_hex(3), "kind": "zoom", "session": sess["id"],
+                   "start": sessions.iso(start), "end": sessions.iso(end or now), "ts": sessions.iso(now)}
+            append_private(ASKS, req)
+            return self._send(200, json.dumps(dict(req, linked=advisor_linked())).encode(), "application/json")
         if u.path == "/lookups/cancel":
             lid = str(body.get("id", ""))[:20]
             if not any(r.get("id") == lid for r in open_lookups()):
@@ -698,6 +749,7 @@ def main():
     srv.daemon_threads = True
     threading.Thread(target=follow_cards, args=(SUP,), daemon=True).start()
     threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
+    threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
     print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
     print(f"[pika] first visit in a browser: {url}", flush=True)

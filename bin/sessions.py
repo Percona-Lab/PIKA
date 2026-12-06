@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path.home() / ".pika"
 STORE = ROOT / "sessions.json"
 LINES, CARDS, ASKS = ROOT / "lines.jsonl", ROOT / "cards.jsonl", ROOT / "asks.jsonl"
+ZOOM = ROOT / "zoom"          # <session id>.json: a Zoom notes transcript with names (zoom_import.py)
 LOCK = threading.RLock()
 UTC = datetime.timezone.utc
 
@@ -144,8 +145,29 @@ def contents(sid=None, data=None):
         return None, [], [], []
     lines = [r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)]
     cards = [c for c in read_jsonl(CARDS) if _inside(parse(c.get("ts")), start, end)]
-    asks = [a for a in read_jsonl(ASKS) if _inside(parse(a.get("ts")), start, end)]
+    asks = [a for a in read_jsonl(ASKS) if a.get("kind") != "zoom" and _inside(parse(a.get("ts")), start, end)]
     return dict(s, current=(s["id"] == data["current"])), lines, cards, asks
+
+
+def zoom_for(sid):
+    """The Zoom transcript imported for a session, or None."""
+    if not sid or "/" in sid or sid.startswith("."):
+        return None
+    try:
+        return json.loads((ZOOM / f"{sid}.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def zoom_clock(v):
+    """Time into the meeting as h:mm:ss. Zoom notes give "00:31:45.000"; numbers are milliseconds."""
+    if isinstance(v, str) and ":" in v:
+        return v.split(".")[0]
+    try:
+        sec = int(float(v)) // 1000
+        return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+    except (TypeError, ValueError):
+        return str(v or "")
 
 
 def listing():
@@ -159,7 +181,7 @@ def listing():
         mine = [t for t, _ in lines if _inside(t, start, end)]
         nc = sum(1 for t in cards if _inside(t, start, end))
         out.append(dict(s, current=(s["id"] == data["current"]), lines=len(mine), cards=nc,
-                        last=iso(max(mine)) if mine else None))
+                        last=iso(max(mine)) if mine else None, zoom=(ZOOM / f"{s['id']}.json").exists()))
     return {"current": data["current"], "sessions": out[::-1]}
 
 
@@ -168,9 +190,17 @@ def transcript_md(sid=None):
     if not s:
         return None, ""
     title = s["name"] or "PIKA session"
-    out = [f"# {title}", "", f"Started {s['started']} (UTC).", "",
-           "`me` is the microphone, `them` is the Mac's own sound. Machine transcription:"
-           " names and numbers may be wrong.", ""]
+    out = [f"# {title}", "", f"Started {s['started']} (UTC).", ""]
+    z = zoom_for(s["id"])
+    if z:
+        who = ", ".join(z.get("speakers", []))
+        out += [f"## Zoom transcript" + (f": {z['meeting']}" if z.get("meeting") else ""), "",
+                f"From Zoom notes, with names{': ' + who if who else ''}.", ""]
+        for r in z.get("lines", []):
+            out.append(f"- [{zoom_clock(r.get('start'))}] **{r.get('name') or '?'}**: {r.get('text', '')}")
+        out += ["", "## PIKA transcript (this Mac)", ""]
+    out += ["`me` is the microphone, `them` is the Mac's own sound. Machine transcription:"
+            " names and numbers may be wrong.", ""]
     for r in lines:
         t = line_time(r)
         out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{r.get('speaker', '?')}**: {r['text']}")

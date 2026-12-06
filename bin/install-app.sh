@@ -24,6 +24,8 @@ launchctl bootout "$DOMAIN/$OLD" 2>/dev/null || true
 rm -rf "$HOME/Library/LaunchAgents/$OLD.plist" "$HOME/Applications/PIKA Listener.app"
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+# bootout returns before the service is gone; loading it again too soon fails.
+for _ in $(seq 1 50); do launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break; sleep 0.2; done
 if [ "${1:-}" = "--remove" ]; then
   rm -rf "$APP" "$PLIST"; echo "PIKA app removed."; exit 0
 fi
@@ -112,7 +114,12 @@ cat > "$PLIST" <<PL
 </dict></plist>
 PL
 touch "$P/server.log"; chmod 600 "$P/server.log"
-launchctl bootstrap "$DOMAIN" "$PLIST"
+ok=0
+for _ in 1 2 3 4 5; do
+  if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then ok=1; break; fi
+  sleep 1
+done
+[ "$ok" -eq 1 ] || launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || { echo "PIKA's background service did not start." >&2; exit 1; }
 # Let Spotlight and Launchpad find it straight away.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
 echo "PIKA is installed in your Applications folder and runs in the background from login."

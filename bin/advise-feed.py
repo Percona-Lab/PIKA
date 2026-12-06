@@ -8,6 +8,8 @@ what keeps advising affordable. Prints:
   BATCH id=<n> model=<m> lines=<k> :: them: ... // me: ...
   QUESTION id=<n> model=<m> lines=<k> :: <speaker>: <the question> || before: them: ... // me: ...
   CANCEL lookup=<id>         the user cancelled that lookup on the page: stop it
+  ZOOM session=<id> start=<utc> end=<utc> [auto]   fetch the Zoom notes transcript
+                             for that time and attach it (auto: listening just stopped)
 
 A line that sounds like a question is sent at once as a QUESTION (with the
 lines before it) instead of waiting for the batch, so the advisor can show an
@@ -109,10 +111,27 @@ def is_question(text):
     return t.endswith("?") or bool(QWORDS.match(t))
 
 
+PIDFILE = ROOT / "capture.pid"
+MIN_CALL = 120          # listening for at least this long counts as a call worth a Zoom lookup
+
+
+def utc_now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def current_session():
+    try:
+        return json.loads((ROOT / "sessions.json").read_text()).get("current", "")
+    except (OSError, ValueError):
+        return ""
+
+
 HEARTBEAT = ROOT / "advisor.heartbeat"   # tells the page a Claude session is attached
 lines, asks, lookups = Follower(args.lines), Follower(args.asks), Follower(args.lookups)
 pending, first_at, last_at, last_sent, batch_no = [], 0.0, 0.0, 0.0, 0
 was_on, beat = None, 0.0
+listening_since = utc_now() if PIDFILE.exists() else None
+listening_t0 = time.monotonic() if listening_since else 0.0
 
 while True:
     now = time.monotonic()
@@ -120,12 +139,25 @@ while True:
         HEARTBEAT.touch(mode=0o600)
         os.utime(HEARTBEAT)
         beat = now
+    # Listening stopped after a real call: ask for the Zoom notes transcript of it.
+    running = PIDFILE.exists()
+    if running and not listening_since:
+        listening_since, listening_t0 = utc_now(), now
+    elif not running and listening_since:
+        if now - listening_t0 >= MIN_CALL:
+            emit(f"ZOOM session={current_session()} start={listening_since} end={utc_now()} auto")
+        listening_since = None
+
     on, model = state()
     if on and not was_on:
         last_sent = now - args.min_gap + args.quiet   # first batch soon after switching on
     was_on = on
 
     for q in asks.read():
+        if q.get("kind") == "zoom":
+            emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
+                 f"end={one_line(q.get('end', ''))}")
+            continue
         text = one_line(q.get("text", ""))
         if text:
             emit(f"ASK id={one_line(q.get('id', '?'))} model={model} :: {text}")
