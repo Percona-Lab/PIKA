@@ -48,7 +48,7 @@ AUTO_HB = ROOT / "advisor-auto.heartbeat"
 AUTO_STATUS = ROOT / "advisor-auto.json"
 AUTO = ROOT / "auto.json"               # {"zoom": true}: listen during Zoom meetings by itself
 WATCHER = ROOT / "bin" / "meeting-watch"
-MEETING_END_GRACE = 20                  # seconds of no Zoom meeting before auto-stop
+MEETING_END_GRACE = 5                   # seconds of no Zoom meeting before auto-stop
 HEARTBEAT = ROOT / "advisor.heartbeat"
 MODELS = ("session", "haiku", "sonnet", "opus")
 mimetypes.add_type("application/manifest+json", ".webmanifest")

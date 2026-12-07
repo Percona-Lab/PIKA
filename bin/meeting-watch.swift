@@ -59,5 +59,5 @@ while true {
     if state == prev && state != last { print(state); last = state }   // same answer twice: not a blip
     prev = state
     if getppid() == 1 { exit(0) }        // the server is gone
-    Thread.sleep(forTimeInterval: 2)
+    Thread.sleep(forTimeInterval: 1)
 }

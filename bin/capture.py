@@ -217,6 +217,7 @@ class Voices:
         self.ex = extractor
         self.threshold = threshold
         self.min_samples = int(min_seconds * SAMPLE_RATE)
+        self.new_samples = int(2.0 * SAMPLE_RATE)     # a new voice needs a line this long
         self.sums = []          # running sum of unit embeddings per voice
         self.counts = []
 
@@ -242,7 +243,10 @@ class Voices:
             c = float(np.dot(e, sm / np.linalg.norm(sm)))
             if c > score:
                 best, score = i, c
-        if best is None or (score < self.threshold and len(self.sums) < self.MAX):
+        new = best is None or (score < self.threshold and len(self.sums) < self.MAX)
+        if new and best is not None and len(samples) < self.new_samples:
+            return best + 1                  # too short to be sure it's someone new: nearest voice
+        if new:
             self.sums.append(e.copy()); self.counts.append(1)
             return len(self.sums)
         self.sums[best] += e; self.counts[best] += 1
@@ -619,7 +623,7 @@ def main():
     ap.add_argument("--voice-model", default=str(Path.home() / ".pika/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"),
                     help="speaker-embedding model that tells voices apart within a source")
     ap.add_argument("--no-voices", action="store_true", help="do not split lines by voice")
-    ap.add_argument("--voice-threshold", type=float, default=0.6,
+    ap.add_argument("--voice-threshold", type=float, default=0.45,
                     help="cosine similarity a line needs to join a voice already heard")
     ap.add_argument("--voice-min", type=float, default=1.0,
                     help="seconds of audio a line needs before its voice is guessed")
