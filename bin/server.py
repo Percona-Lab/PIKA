@@ -744,7 +744,14 @@ class Handler(BaseHTTPRequestHandler):
                 ver, log = "", []
             return self._send(200, json.dumps({"version": ver, "changelog": log}).encode(), "application/json")
         if u.path == "/sessions":
-            return self._send(200, json.dumps(sessions.listing()).encode(), "application/json")
+            # History lists only sessions with something in them. The live one stays,
+            # even before its first line, so it can be opened and renamed.
+            out = sessions.listing()
+            with SUP.lock:
+                live = SUP.proc is not None and SUP.proc.poll() is None
+            out["sessions"] = [s for s in out["sessions"]
+                               if s["lines"] or s["cards"] or s["zoom"] or (s["current"] and live)]
+            return self._send(200, json.dumps(out).encode(), "application/json")
         if u.path.startswith("/sessions/"):
             sess, lines, cards, asks = sessions.contents(u.path[len("/sessions/"):])
             if not sess:

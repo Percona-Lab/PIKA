@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.10.1",
+  "date": "2026-12-07",
+  "features": [
+   "History lists only sessions with something in them; empty ones no longer show up"
+  ]
+ },
+ {
   "version": "2.10.0",
   "date": "2026-12-07",
   "features": [
