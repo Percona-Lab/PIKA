@@ -8,7 +8,8 @@ SKIP = re.compile(r"(\.DS_Store|\.bak\d*|__pycache__|\.pyc)$")
 
 files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pkg/README.md"),
          ("skill/SKILL.md", H / "skill/SKILL.md"),
-         ("VERSION", H / "VERSION"), ("CHANGELOG.json", H / "CHANGELOG.json")]
+         ("VERSION", H / "VERSION"), ("CHANGELOG.json", H / "CHANGELOG.json"),
+         ("LICENSE", H / "LICENSE"), ("NOTICE", H / "NOTICE")]
 for n in ("capture.py", "server.py", "sessions.py", "archive.py", "zoom_import.py", "advise-feed.py", "advisor.py", "card.py", "system-audio.swift", "meeting-watch.swift",
           "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
