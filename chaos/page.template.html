@@ -88,6 +88,7 @@ main{padding:40px 0 24px}
 :root[data-theme="light"] .hero h2 em{color:var(--p-pur)}
 .hero .lede{font-size:20px;line-height:1.5;margin:22px 0 30px}
 .ctas{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.opt{font-family:var(--p-body,Poppins,sans-serif);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--p-mu);border:1px solid var(--p-hair2,#555);border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:middle}
 @media (max-width:1000px){.hero .wedge{display:none}}
 .meta{font-size:13px;color:var(--p-mu)}
 .btn{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:14px 28px;font:600 16px var(--body);
@@ -228,7 +229,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
         </div>
         <p class="small">If a window asks to install "developer tools", click <b>Install</b>.</p></li>
       <li><h3>Click Allow</h3><p>PIKA opens by itself. The first time it listens, click <b>Allow</b> when your Mac asks. If System Settings opens, switch <b>PIKA</b> on.</p></li>
-      <li><h3>Connect Claude</h3><p>In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. That's it: advice now uses your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more).</p></li>
+      <li><h3>Connect Claude <span class="opt">optional</span></h3><p>Want live advice? In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. Advice then uses your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more). Just want transcripts? Skip this, and hide the advice panel with the panel button at the top.</p></li>
     </ol>
   </section>
 
