@@ -3,7 +3,7 @@
 # adds a new version on each run. Token: $CHAOS_TOKEN or ~/.config/chaos/token.
 set -euo pipefail
 SLUG="${CHAOS_SLUG:-pika}"
-TITLE="PIKA: private, in-the-moment knowledge assistant"
+TITLE="PIKA: Perconian's Instantaneous Knowledge Assistant"
 SHARED="${CHAOS_SHARED:-false}"            # true = listed for every signed-in user
 API="https://chaos.percona.com/api/pages"   # create/update work without the VPN
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -1,11 +1,11 @@
 ---
 name: pika
-description: PIKA (Private, In-the-moment Knowledge Assistant) - local speech-to-text on this Mac with live advice from Claude. sherpa-onnx turns the microphone ("me") and the Mac's own sound ("them") into finished lines in a JSONL file; a local page at http://pika.localhost:8765/ shows the transcript and advice cards. Use when the user says "start PIKA", "open PIKA", "stop PIKA", "listen", "start listening", "take live notes", "follow this call", "advise me in this meeting", "be my live advisor", "update PIKA", "search my PIKA transcripts", "get the Zoom transcript", or asks you to stop. Loading this skill never starts recording or advising - only the user's request does.
+description: PIKA (Perconian's Instantaneous Knowledge Assistant) - local speech-to-text on this Mac with live advice from Claude. sherpa-onnx turns the microphone ("me") and the Mac's own sound ("them") into finished lines in a JSONL file; a local page at http://pika.localhost:8765/ shows the transcript and advice cards. Use when the user says "start PIKA", "open PIKA", "stop PIKA", "listen", "start listening", "take live notes", "follow this call", "advise me in this meeting", "be my live advisor", "update PIKA", "search my PIKA transcripts", "get the Zoom transcript", or asks you to stop. Loading this skill never starts recording or advising - only the user's request does.
 ---
 
 # PIKA
 
-PIKA = Private, In-the-moment Knowledge Assistant. Calls, in-person talk or
+PIKA = Perconian's Instantaneous Knowledge Assistant. Calls, in-person talk or
 dictation become text on this Mac, and Claude puts advice on the page beside it.
 
 Speech-to-text runs entirely on this Mac. No audio is ever written to disk and

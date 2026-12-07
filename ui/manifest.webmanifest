@@ -2,7 +2,7 @@
   "id": "/",
   "name": "PIKA",
   "short_name": "PIKA",
-  "description": "Private, in-the-moment knowledge assistant: speech to text on your Mac, with live advice from Claude.",
+  "description": "Perconian's Instantaneous Knowledge Assistant: speech to text on your Mac, with live advice from Claude.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -446,7 +446,7 @@
       <img class="mark" src="/ui/assets/logo/mountain-mark-white.svg" alt="Percona">
       <div class="brand-text">
         <h1 class="title">PIKA</h1>
-        <span class="acro" aria-label="Private, in-the-moment knowledge assistant"><span class="w"><b>P</b>rivate</span> <i>/</i> <span class="w"><b>I</b>n-the-moment</span> <i>/</i> <span class="w"><b>K</b>nowledge</span> <i>/</i> <span class="w"><b>A</b>ssistant</span></span>
+        <span class="acro" aria-label="Perconian's Instantaneous Knowledge Assistant"><span class="w"><b>P</b>erconian's</span> <i>/</i> <span class="w"><b>I</b>nstantaneous</span> <i>/</i> <span class="w"><b>K</b>nowledge</span> <i>/</i> <span class="w"><b>A</b>ssistant</span></span>
       </div>
     </div>
     <div class="hdr-tools">
@@ -478,13 +478,12 @@
       <span class="sb-when" id="sess-when"></span>
       <span class="sb-arch" id="arch"></span>
       <span class="sb-arch sb-auto" id="auto">
-        <label class="auto-sw" title="Start listening when you join a Zoom meeting, stop when it ends. Turn Zoom notes on in the meeting for named transcripts.">
-          <input class="toggle toggle-sm" type="checkbox" id="auto-zoom">Listen during Zoom meetings</label>
+        <label class="auto-sw" title="Start listening when you join a Zoom meeting, Google Meet or Slack huddle, and stop when it ends. Each call gets its own session.">
+          <input class="toggle toggle-sm" type="checkbox" id="auto-zoom">Listen during calls</label>
         <span class="auto-st" id="auto-st"></span>
       </span>
     </div>
     <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
-    <button class="btn btn-ghost btn-sm" id="sess-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New session</button>
   </section>
 
   <div class="inputs">
@@ -875,12 +874,6 @@ function wireName(inp, getId) {
   });
 }
 wireName($("sess-name"), () => current && current.id);
-$("sess-new").addEventListener("click", async () => {
-  const b = $("sess-new"); b.disabled = true;
-  await post("/sessions/new", {});
-  b.disabled = false;
-  $("sess-name").focus();          // ready to type a name straight away
-});
 
 const drawer = $("drawer");
 function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-history").focus(); }
@@ -1061,8 +1054,9 @@ function setMeeting(m) {
   if (!m) return;
   $("auto-zoom").checked = !!m.auto;
   const st = $("auto-st");
-  if (m.on && m.listening_for_it) { st.textContent = "In a Zoom meeting, listening"; st.className = "auto-st live"; }
-  else if (m.on) { st.textContent = m.auto ? "In a Zoom meeting" : "Zoom meeting detected"; st.className = "auto-st"; }
+  const call = {zoom: "a Zoom meeting", meet: "a Google Meet", slack: "a Slack huddle"}[m.app] || "a call";
+  if (m.on && m.listening_for_it) { st.textContent = "In " + call + ", listening"; st.className = "auto-st live"; }
+  else if (m.on) { st.textContent = (m.auto ? "In " : "Detected: ") + call; st.className = "auto-st"; }
   else { st.textContent = ""; st.className = "auto-st"; }
 }
 $("auto-zoom").addEventListener("change", () => post("/auto", {zoom: $("auto-zoom").checked}));

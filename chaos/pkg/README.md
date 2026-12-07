@@ -1,6 +1,6 @@
 # PIKA
 
-**Private, In-the-moment Knowledge Assistant.** Talk on a call, in person, or
+**Perconian's Instantaneous Knowledge Assistant.** Talk on a call, in person, or
 dictate: your Mac turns it into text, and Claude puts advice beside it while you
 talk.
 

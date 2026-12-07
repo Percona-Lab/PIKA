@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PIKA installer (macOS). Private, In-the-moment Knowledge Assistant.
+# PIKA installer (macOS). Perconian's Instantaneous Knowledge Assistant.
 # Speech to text runs on this Mac; no audio is ever written to disk.
 # Safe to run again: it updates PIKA and keeps your transcripts and settings.
 set -euo pipefail

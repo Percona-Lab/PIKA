@@ -280,6 +280,7 @@ class Supervisor:
         self.clients = []
         self.clients_lock = threading.Lock()
         self.auto = False          # this capture was started by a Zoom meeting
+        self.last_stop = None      # when capture last ended (monotonic)
 
     # -- fan-out
 
@@ -357,6 +358,7 @@ class Supervisor:
             self.partials = {}
             self.pid = None
             self.status = {}
+            self.last_stop = time.monotonic()
             expected = self.expect_exit
             self.expect_exit = False
         self.broadcast({"type": "status", "event": "exited",
@@ -447,7 +449,8 @@ def open_lookups():
     return out
 
 
-MEETING = {"on": False, "how": "", "since": None}
+MEETING = {"on": False, "app": "", "how": "", "since": None}
+APP_NAMES = {"zoom": "Zoom meeting", "meet": "Google Meet", "slack": "Slack huddle"}
 
 
 def auto_state():
@@ -463,17 +466,33 @@ def meeting_event(sup):
     sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine))
 
 
+RESUME_GAP = 600     # Start within 10 min of Stop continues the session; later starts a new one
+
+
+def fresh_session(sup, name="", force=False):
+    """Start listening = start a session. Reuses an empty current session (keeping a
+    name typed before Start); continues one stopped less than RESUME_GAP ago."""
+    cur, lines, cards, _ = sessions.contents()
+    if cur and not lines and not cards:
+        if name and not cur.get("name"):
+            sessions.rename(cur["id"], name)
+        return
+    if not force and sup.last_stop is not None and time.monotonic() - sup.last_stop < RESUME_GAP:
+        return
+    sessions.new_session(name)
+    sup.broadcast(sup.snapshot())
+
+
 def meeting_started(sup):
     if not auto_state()["zoom"]:
         return
     with sup.lock:
         if sup.proc is not None and sup.proc.poll() is None:
             return                                  # already listening: leave it as the person set it
-        sessions.new_session("Zoom meeting")
-        sup.broadcast(sup.snapshot())
+        fresh_session(sup, APP_NAMES.get(MEETING.get("app"), "Call"), force=True)
         sup.set_sources(["me", "them"])
         sup.auto = True
-    print("[pika] Zoom meeting started: listening", file=sys.stderr, flush=True)
+    print(f"[pika] {APP_NAMES.get(MEETING.get('app'), 'call')} started: listening", file=sys.stderr, flush=True)
 
 
 def meeting_ended(sup):
@@ -482,7 +501,7 @@ def meeting_ended(sup):
             return                                  # only stop what a meeting started
         sup.auto = False
         sup.set_sources([])
-    print("[pika] Zoom meeting ended: stopped listening", file=sys.stderr, flush=True)
+    print("[pika] call ended: stopped listening", file=sys.stderr, flush=True)
 
 
 def watch_meetings(sup):
@@ -491,7 +510,7 @@ def watch_meetings(sup):
 
     def end_now():
         pending[0] = None
-        MEETING.update(on=False, how="", since=None)
+        MEETING.update(on=False, app="", how="", since=None)
         meeting_ended(sup)
         meeting_event(sup)
 
@@ -511,11 +530,11 @@ def watch_meetings(sup):
                 ev = json.loads(raw)
             except ValueError:
                 continue
-            if ev.get("zoom"):
+            if ev.get("meeting") or ev.get("zoom"):
                 if pending[0]:
                     pending[0].cancel(); pending[0] = None
                 if not MEETING["on"]:
-                    MEETING.update(on=True, how=ev.get("how", ""),
+                    MEETING.update(on=True, app=ev.get("app", "zoom"), how=ev.get("how", ""),
                                    since=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
                     meeting_started(sup)
                     meeting_event(sup)
@@ -835,6 +854,10 @@ class Handler(BaseHTTPRequestHandler):
         sources = body.get("sources") or []
         if not isinstance(sources, list):
             return self._send(400, b"bad sources", "text/plain")
+        with SUP.lock:
+            idle = SUP.proc is None or SUP.proc.poll() is not None
+        if sources and idle:
+            fresh_session(SUP)
         SUP.set_sources([str(s) for s in sources])
         with SUP.lock:
             # Started (or restarted) during a Zoom meeting with auto on: it ends with the

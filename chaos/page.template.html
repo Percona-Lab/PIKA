@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PIKA: private, in-the-moment knowledge assistant</title>
+<title>PIKA: Perconian's Instantaneous Knowledge Assistant</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{FAVICON}}">
 <link rel="apple-touch-icon" href="data:image/png;base64,{{TOUCH_ICON}}">
 <meta name="theme-color" content="#1f1e1e">
@@ -185,7 +185,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <img class="mark" src="data:image/svg+xml;base64,{{MARK}}" alt="Percona">
       <div class="brand-text">
         <h1 class="head title">PIKA</h1>
-        <span class="acro" aria-label="Private, in-the-moment knowledge assistant"><span class="w"><b>P</b>rivate</span> <i>/</i> <span class="w"><b>I</b>n-the-moment</span> <i>/</i> <span class="w"><b>K</b>nowledge</span> <i>/</i> <span class="w"><b>A</b>ssistant</span></span>
+        <span class="acro" aria-label="Perconian's Instantaneous Knowledge Assistant"><span class="w"><b>P</b>erconian's</span> <i>/</i> <span class="w"><b>I</b>nstantaneous</span> <i>/</i> <span class="w"><b>K</b>nowledge</span> <i>/</i> <span class="w"><b>A</b>ssistant</span></span>
       </div>
     </div>
     <div class="hdr-tools">
@@ -204,7 +204,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
     <div class="hero-in">
       <p class="eyebrow">For Percona Macs</p>
       <h2 class="head">Advice while <em>you talk</em></h2>
-      <p class="lede">Your Percona Mac turns your calls into text, and Claude (with all your tools and context) gives you advice while you talk.</p>
+      <p class="lede">PIKA turns your calls and in-person conversations into text on your Mac, and your own Claude, with your connectors and context, gives you advice while you talk. Join a Zoom, Google Meet or Slack huddle and it starts by itself.</p>
       <div class="ctas">
         <a class="btn btn-cta" id="dl" href="data:application/gzip;base64,{{PKG}}" download="pika.tar.gz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download PIKA</a>
         <span class="meta">Version {{VERSION}} · for Mac · needs the Claude app · {{SIZE}} · built {{DATE}}</span>
@@ -217,7 +217,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
       <h2 class="head">Set up</h2>
     </div>
-    <p class="sub">Once. About ten minutes.</p>
+    <p class="sub">Once. About ten minutes, mostly waiting.</p>
     <ol class="steps">
       <li><h3>Download</h3><p>Click <b>Download PIKA</b> above.</p></li>
       <li><h3>Paste this into Claude</h3><p>Open the Claude app, click <b>Code</b>, paste this, and press Return.</p>
@@ -226,7 +226,8 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
           <button class="btn btn-ghost" id="copy" type="button">Copy</button>
         </div>
         <p class="small">If a window asks to install "developer tools", click <b>Install</b>.</p></li>
-      <li><h3>Click Allow</h3><p>PIKA opens by itself. The first time you press <b>Start listening</b>, click <b>Allow</b> when your Mac asks. If System Settings opens, switch <b>PIKA</b> on.</p></li>
+      <li><h3>Click Allow</h3><p>PIKA opens by itself. The first time it listens, click <b>Allow</b> when your Mac asks. If System Settings opens, switch <b>PIKA</b> on.</p></li>
+      <li><h3>Connect Claude</h3><p>In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. That's it: advice now uses your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more).</p></li>
     </ol>
   </section>
 
@@ -235,16 +236,16 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg></span>
       <h2 class="head">Use it</h2>
     </div>
-    <p class="sub">Three things to know.</p>
+    <p class="sub">Mostly, it just runs.</p>
     <div class="grid">
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></span>
+        <h3>Calls start it</h3><p>Switch on <b>Listen during calls</b> once. Zoom meetings, Google Meet and Slack huddles then start and stop PIKA by themselves, each in its own session. Zoom notes transcripts arrive with everyone's names.</p></div>
       <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
-        <h3>Listen</h3><p>Open <b>PIKA</b> (press <b>&#8984; Space</b>, type <b>PIKA</b>). Press <b>Start listening</b>.</p></div>
+        <h3>In person, press Start</h3><p>Meetings in a room or a talk at a conference: open <b>PIKA</b> and press <b>Start listening</b>. Different voices show as ME 1, ME 2 and so on.</p></div>
       <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg></span>
-        <h3>Get advice</h3><p>In Claude Code, say <b>start PIKA</b>. Advice cards appear on the right, and questions asked on the call get answered.</p></div>
-      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></span>
-        <h3>Stop</h3><p>Press <b>Stop listening</b>.</p></div>
+        <h3>Advice, and Do it</h3><p>Cards appear on the right, and questions asked on the call get looked up and answered. When Claude could send a follow-up or file a ticket, the card says exactly what, and it happens only if you click <b>Do it</b>.</p></div>
     </div>
-    <div class="note"><p><b>Private.</b> Audio never leaves your Mac and is never saved. On calls with people outside Percona, follow the same rules as recording.</p></div>
+    <div class="note"><p><b>Private.</b> Audio never leaves your Mac and is never saved; voices are told apart on your Mac and forgotten when you stop. Only text goes to your Claude. On calls with people outside Percona, follow the same rules as recording.</p></div>
   </section>
 
   <section class="panel">
@@ -265,8 +266,10 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
     <table>
       <tr><th>Only "me" shows up, never "them"</th><td>System Settings &gt; Privacy &amp; Security &gt; Screen &amp; System Audio Recording: switch <b>PIKA</b> on, then click <b>Quit &amp; Reopen</b>.</td></tr>
       <tr><th>It says "PIKA isn't running"</th><td>Close PIKA and open it again.</td></tr>
+      <tr><th>No advice cards</th><td>Check <b>Live advice</b> is on. If PIKA says Claude is signed out, click <b>Connect Claude</b> again.</td></tr>
+      <tr><th>A call didn't start PIKA</th><td>Check <b>Listen during calls</b> is on. For Google Meet, PIKA needs Screen &amp; System Audio Recording switched on (it reads the window title, nothing else).</td></tr>
       <tr><th>Update PIKA</th><td>When PIKA shows <b>Update available</b>, click it, then <b>Get update</b>. Then in Claude Code, say <b>update PIKA</b>.</td></tr>
-      <tr><th>What goes to Claude</th><td>Only text, and only while <b>Live advice</b> is on or when you ask a question. Claude can look things up in your connected tools (Jira, Slack, docs), but never sends or changes anything. Advice uses your own Claude plan.</td></tr>
+      <tr><th>What goes to Claude</th><td>Only text, and only while <b>Live advice</b> is on or when you ask a question. Claude looks things up in your connected tools by itself, but never sends, posts or changes anything unless you click <b>Do it</b> on a card. Advice uses your own Claude plan.</td></tr>
       <tr><th>Remove PIKA</th><td>In Claude Code, say <b>remove PIKA</b>.</td></tr>
     </table>
     </details>
