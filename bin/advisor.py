@@ -206,7 +206,7 @@ class Runner:
             self.proc, self.kind = None, None
         out = (out or "").strip()
         if re.search(r"(?i)not logged in|failed to authenticate|oauth|/login|invalid api key", out):
-            write_status("signin", "Claude Code on this Mac needs signing in: run `claude` in Terminal, then /login.")
+            write_status("signin", "Click Connect Claude to sign in.")
         elif code == 0:
             write_status("ok")
         elif code not in (-15, -9):                       # not a cancel
@@ -237,7 +237,7 @@ def probe():
     if r.returncode == 0:
         write_status("ok")
     elif re.search(r"(?i)not logged in|authenticate|oauth|login|api key", out):
-        write_status("signin", "Claude Code on this Mac needs signing in: run `claude` in Terminal, then /login.")
+        write_status("signin", "Click Connect Claude to sign in.")
     else:
         write_status("error", out.splitlines()[-1] if out else f"exit {r.returncode}")
 
