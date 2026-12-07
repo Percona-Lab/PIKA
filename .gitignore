@@ -24,3 +24,5 @@ __pycache__/
 *.pyc
 *.bak*
 !/ROADMAP.md
+!/LICENSE
+!/NOTICE
