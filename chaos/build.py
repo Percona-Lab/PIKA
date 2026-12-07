@@ -74,6 +74,7 @@ subs = {
     "MARK": b64(H / "ui/assets/logo/mountain-mark-white.svg"),
     "SIZE": f"{pkg.stat().st_size // 1024} KB",
     "DATE": datetime.date.today().isoformat(),
+    "GOAT_JS": (H / "ui/percona-goat.js").read_text(),  # last: inlined unchanged
 }
 html = (H / "chaos/page.template.html").read_text()
 for k, v in subs.items():

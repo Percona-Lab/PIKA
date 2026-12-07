@@ -72,6 +72,7 @@ code{font-family:var(--mono);font-size:.88em;background:var(--p-alt);border:1px 
   padding:0;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;transition:background-color .12s ease,border-color .12s ease}
 .ib:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4)}
 .ib svg{width:18px;height:18px;display:block}
+#goat-btn[aria-pressed="false"]{opacity:.55}
 .hdr :focus-visible{outline:2px solid var(--p-yellow);outline-offset:2px}
 
 /* ---------- page ---------- */
@@ -192,6 +193,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
     </div>
     <div class="hdr-tools">
       <span class="pill">Version {{VERSION}}</span>
+      <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
       <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
     </div>
   </div>
@@ -313,5 +315,8 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
 })();
 </script>
 <script type="application/json" id="pika-versions">{{MANIFEST}}</script>
+<!-- The Percona G.O.A.T. by Doug: shared file, inlined unchanged at build time. -->
+<script>{{GOAT_JS}}</script>
+<script>PerconaGoat.init({ surfaces: ".steps > li, .card", toggle: "#goat-btn", size: 80 });</script>
 </body>
 </html>
