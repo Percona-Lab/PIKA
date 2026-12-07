@@ -112,6 +112,22 @@ def clean_name(name):
     return " ".join(str(name or "").split())[:80]
 
 
+GENERIC = {"", "zoom meeting", "google meet", "slack huddle", "call"}
+
+
+def name_if_generic(sid, title):
+    """Give a call session its real title (calendar event, Zoom topic), unless the
+    user already named it."""
+    title = clean_name(title)
+    if not title:
+        return None
+    with LOCK:
+        for s in load()["sessions"]:
+            if s["id"] == sid:
+                return rename(sid, title) if s.get("name", "").strip().lower() in GENERIC else None
+    return None
+
+
 def rename(sid, name):
     with LOCK:
         data = load()
@@ -214,7 +230,13 @@ def transcript_md(sid=None):
 
 if __name__ == "__main__":
     # Context for an advisor: the current session's recent lines and cards.
+    #   sessions.py [N]                 the current session, last N lines
+    #   sessions.py name SID "title"    title a call session (only if not named by the user)
     import sys
+    if len(sys.argv) >= 4 and sys.argv[1] == "name":
+        r = name_if_generic(sys.argv[2], " ".join(sys.argv[3:]))
+        print(f"named: {r['name']}" if r else "kept the existing name")
+        sys.exit(0)
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 80
     s, lines, cards, _ = contents()
     print(f"# Session: {s['name'] or '(untitled)'} - started {s['started']}")

@@ -77,3 +77,5 @@ with os.fdopen(fd, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False)
 os.replace(tmp, dest)
 print(f"attached {len(lines)} Zoom lines from {len(out['speakers'])} speakers to session {a.session}")
+if out["meeting"] and sessions.name_if_generic(a.session, out["meeting"]):
+    print(f"session titled: {out['meeting']}")

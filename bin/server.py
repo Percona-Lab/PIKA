@@ -554,8 +554,19 @@ def keep_archive(sup):
         except OSError:
             return {}
     seen, last_sync = zoom_files(), 0.0
+    store = ROOT / "sessions.json"
+    names = None
     while True:
         time.sleep(3)
+        try:                                     # a session titled from the calendar or Zoom
+            now_names = {x["id"]: x.get("name", "") for x in json.loads(store.read_text())["sessions"]}
+        except (OSError, ValueError, KeyError):
+            now_names = names
+        if names is not None and now_names != names:
+            for sid, nm in now_names.items():
+                if names.get(sid) != nm:
+                    sup.broadcast({"type": "session-renamed", "id": sid, "name": nm})
+        names = now_names
         now_files = zoom_files()
         changed = [sid for sid, m in now_files.items() if seen.get(sid) != m]
         seen = now_files

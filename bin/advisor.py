@@ -28,7 +28,7 @@ AUTO_HB = ROOT / "advisor-auto.heartbeat"    # this advisor is attached and sign
 STATUS = ROOT / "advisor-auto.json"          # {"state": ok|signin|missing|error, "detail"}
 TOOLS = ROOT / "advisor-tools.json"
 WORK = ROOT / "advisor-work"                 # empty working folder: no project settings
-TIMEOUT = {"BATCH": 120, "ASK": 240, "QUESTION": 240, "ZOOM": 300, "DO": 300}
+TIMEOUT = {"NAME": 120, "BATCH": 120, "ASK": 240, "QUESTION": 240, "ZOOM": 300, "DO": 300}
 # Connector tools whose names say they only read. Anything else (create, send,
 # update, delete, share, ...) is offered as a card with a Do it button instead.
 READ_WORDS = re.compile(r"(?i)(^|_)(search|get|list|read|fetch|query|describe|find|lookup|view|show|download|export|resolve|summar|status|whoami|usage|profiles|capabilit|info|check)")
@@ -343,6 +343,24 @@ def signed_in():
         return False
 
 
+GENERIC_CALLS = {"zoom meeting", "google meet", "slack huddle", "call"}
+
+
+def current_entry():
+    try:
+        d = json.loads((ROOT / "sessions.json").read_text())
+        return next((x for x in d["sessions"] if x["id"] == d.get("current")), None)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def name_brief(sess):
+    return (f"(New from PIKA.) A call just started ({sess.get('name')}, at {sess.get('started')} UTC). "
+            "Find the timed (not all-day) event on the user's calendar that is happening now (starting within about 15 minutes of that time). "
+            f"If you find one, run `{SESS} name {sess['id']} \"<the event's title>\"`. Write no card. "
+            "Reply with the title, or 'none'.")
+
+
 def advice_on():
     try:
         return bool(json.loads((ROOT / "advisor.json").read_text()).get("enabled"))
@@ -374,7 +392,7 @@ def main():
     parent = os.getppid()
 
     def beat():
-        last_probe, idle_since = time.monotonic(), None
+        last_probe, idle_since, titled = time.monotonic(), None, set()
         while True:
             if os.getppid() != parent:          # PIKA's server stopped: stop too
                 feed.kill(); os._exit(0)
@@ -384,6 +402,11 @@ def main():
                 if listening and advice_on() and not runner.busy() and (runner.cl is None or not runner.cl.alive()) \
                         and not external_attached():
                     runner.warm(model_of("model=" + advice_model()))      # connectors ready before the first card
+                sess = current_entry()
+                if listening and sess and sess["id"] not in titled and not external_attached() \
+                        and sess.get("name", "").strip().lower() in GENERIC_CALLS:
+                    titled.add(sess["id"])
+                    runner.q.put(("NAME", name_brief(sess), model_of("model=" + advice_model())))
                 if not listening and runner.cl is not None and not runner.busy():
                     idle_since = idle_since or time.monotonic()
                     if time.monotonic() - idle_since > 300:              # call over: free it
