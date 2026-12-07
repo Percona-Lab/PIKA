@@ -44,6 +44,9 @@ ASKS = ROOT / "asks.jsonl"
 LOOKUPS = ROOT / "lookups.jsonl"
 LOOKUP_TTL = 300          # an "Answering" card older than this is given up on
 ADVISOR = ROOT / "advisor.json"
+AUTO = ROOT / "auto.json"               # {"zoom": true}: listen during Zoom meetings by itself
+WATCHER = ROOT / "bin" / "meeting-watch"
+MEETING_END_GRACE = 20                  # seconds of no Zoom meeting before auto-stop
 HEARTBEAT = ROOT / "advisor.heartbeat"
 MODELS = ("session", "haiku", "sonnet", "opus")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -210,6 +213,7 @@ class Supervisor:
         self.log = collections.deque(maxlen=60)
         self.clients = []
         self.clients_lock = threading.Lock()
+        self.auto = False          # this capture was started by a Zoom meeting
 
     # -- fan-out
 
@@ -249,6 +253,7 @@ class Supervisor:
                 "advisor": dict(advisor_state(), linked=advisor_linked()),
                 "cards": cur_cards[-60:],
                 "lookups": open_lookups(),
+                "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
                 "current": cur,
             }
 
@@ -374,6 +379,86 @@ def open_lookups():
         except (KeyError, ValueError):
             pass
     return out
+
+
+MEETING = {"on": False, "how": "", "since": None}
+
+
+def auto_state():
+    try:
+        return {"zoom": bool(json.loads(AUTO.read_text()).get("zoom"))}
+    except (OSError, ValueError, AttributeError):
+        return {"zoom": False}
+
+
+def meeting_event(sup):
+    with sup.lock:
+        mine = sup.auto
+    sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine))
+
+
+def meeting_started(sup):
+    if not auto_state()["zoom"]:
+        return
+    with sup.lock:
+        if sup.proc is not None and sup.proc.poll() is None:
+            return                                  # already listening: leave it as the person set it
+        sessions.new_session("Zoom meeting")
+        sup.broadcast(sup.snapshot())
+        sup.set_sources(["me", "them"])
+        sup.auto = True
+    print("[pika] Zoom meeting started: listening", file=sys.stderr, flush=True)
+
+
+def meeting_ended(sup):
+    with sup.lock:
+        if not sup.auto:
+            return                                  # only stop what a meeting started
+        sup.auto = False
+        sup.set_sources([])
+    print("[pika] Zoom meeting ended: stopped listening", file=sys.stderr, flush=True)
+
+
+def watch_meetings(sup):
+    """Run meeting-watch and turn its yes/no into auto start and stop."""
+    pending = [None]                                 # the auto-stop timer, if one is counting down
+
+    def end_now():
+        pending[0] = None
+        MEETING.update(on=False, how="", since=None)
+        meeting_ended(sup)
+        meeting_event(sup)
+
+    while True:
+        if not WATCHER.exists():
+            time.sleep(60)
+            continue
+        try:
+            proc = subprocess.Popen([str(WATCHER)], stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError as e:
+            print(f"[pika] meeting-watch: {e}", file=sys.stderr, flush=True)
+            time.sleep(60)
+            continue
+        for raw in proc.stdout:
+            try:
+                ev = json.loads(raw)
+            except ValueError:
+                continue
+            if ev.get("zoom"):
+                if pending[0]:
+                    pending[0].cancel(); pending[0] = None
+                if not MEETING["on"]:
+                    MEETING.update(on=True, how=ev.get("how", ""),
+                                   since=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
+                    meeting_started(sup)
+                    meeting_event(sup)
+            elif MEETING["on"] and not pending[0]:
+                pending[0] = threading.Timer(MEETING_END_GRACE, end_now)
+                pending[0].daemon = True
+                pending[0].start()
+        proc.wait()
+        time.sleep(5)                                # crashed: try again
 
 
 def keep_archive(sup):
@@ -621,6 +706,15 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=archive.sync, daemon=True).start()      # write everything now
             SUP.broadcast({"type": "archive", "dir": msg})
             return self._send(200, json.dumps({"dir": msg}).encode(), "application/json")
+        if u.path == "/auto":
+            st = auto_state()
+            if "zoom" in body:
+                st["zoom"] = bool(body["zoom"])
+            write_private(AUTO, json.dumps(st))
+            if st["zoom"] and MEETING["on"]:
+                threading.Thread(target=meeting_started, args=(SUP,), daemon=True).start()
+            meeting_event(SUP)
+            return self._send(200, json.dumps(st).encode(), "application/json")
         if u.path == "/archive/open":
             d = archive.folder()
             if not d or not d.is_dir():
@@ -659,6 +753,8 @@ class Handler(BaseHTTPRequestHandler):
         sources = body.get("sources") or []
         if not isinstance(sources, list):
             return self._send(400, b"bad sources", "text/plain")
+        with SUP.lock:
+            SUP.auto = False                # the person took over: a meeting ending won't stop this
         SUP.set_sources([str(s) for s in sources])
         self._send(200, json.dumps(SUP.snapshot()).encode(), "application/json")
 
@@ -750,6 +846,7 @@ def main():
     threading.Thread(target=follow_cards, args=(SUP,), daemon=True).start()
     threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
+    threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
     print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
     print(f"[pika] first visit in a browser: {url}", flush=True)

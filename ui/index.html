@@ -287,6 +287,12 @@
   .sess-name:focus { outline: none; border-color: var(--p-pur); background: var(--p-field); }
   .sb-when { font-size: var(--text-caption); color: var(--p-mu); }
   .sb-arch { font-size: var(--text-caption); color: var(--p-mu); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sb-auto { width: 100%; }
+  .auto-sw { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--p-tx); font-weight: 500; }
+  .toggle.toggle-sm { transform: scale(.75); transform-origin: left center; margin-right: -10px; }
+  .auto-st { display: inline-flex; align-items: center; gap: 6px; }
+  .auto-st.live { color: #2d8cff; font-weight: 600; }
+  .auto-st.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2d8cff; }
   .sb-arch svg { width: 14px; height: 14px; flex: none; }
   .sb-arch .dir { color: var(--p-tx); font-weight: 600; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .linkbtn { font: inherit; color: var(--p-purt, var(--p-pur)); background: none; border: 0; padding: 0; cursor: pointer;
@@ -465,6 +471,11 @@
              placeholder="Name this session" title="Click to rename">
       <span class="sb-when" id="sess-when"></span>
       <span class="sb-arch" id="arch"></span>
+      <span class="sb-arch sb-auto" id="auto">
+        <label class="auto-sw" title="Start listening when you join a Zoom meeting, stop when it ends. Turn Zoom notes on in the meeting for named transcripts.">
+          <input class="toggle toggle-sm" type="checkbox" id="auto-zoom">Listen during Zoom meetings</label>
+        <span class="auto-st" id="auto-st"></span>
+      </span>
     </div>
     <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
     <button class="btn btn-ghost btn-sm" id="sess-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New session</button>
@@ -947,6 +958,7 @@ function apply(ev) {
     (ev.cards || []).forEach((c) => addCard(c));
     (ev.lookups || []).forEach(addLookup);
     setCurrent(ev.current);
+    setMeeting(ev.meeting);
     if (!$("drawer").hidden && drawerView === "list") openHistory();
     return;
   }
@@ -957,6 +969,7 @@ function apply(ev) {
   }
   if (ev.type === "card") { addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
+  if (ev.type === "meeting") { setMeeting(ev); return; }
   if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
     else if (!$("drawer").hidden && drawerView === "list") openHistory(); return; }
   if (ev.type === "lookup") { if (ev.state === "looking") addLookup(ev); else endLookup(ev); return; }
@@ -1001,6 +1014,17 @@ function apply(ev) {
   }
 }
 
+
+/* ---- Zoom meetings: listen by itself while one is on (opt-in). */
+function setMeeting(m) {
+  if (!m) return;
+  $("auto-zoom").checked = !!m.auto;
+  const st = $("auto-st");
+  if (m.on && m.listening_for_it) { st.textContent = "In a Zoom meeting, listening"; st.className = "auto-st live"; }
+  else if (m.on) { st.textContent = m.auto ? "In a Zoom meeting" : "Zoom meeting detected"; st.className = "auto-st"; }
+  else { st.textContent = ""; st.className = "auto-st"; }
+}
+$("auto-zoom").addEventListener("change", () => post("/auto", {zoom: $("auto-zoom").checked}));
 
 /* ---- Archive folder: every session saved as a Markdown file, updated as you talk. */
 let archiveDir = "";

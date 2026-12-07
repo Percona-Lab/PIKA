@@ -474,6 +474,19 @@ line it responds to in `--ref`. If a card rests on a word that may have been
 misheard, say so in the body. Prefer silence over a weak card; never repeat
 one.
 
+## Listening during Zoom meetings (auto-start)
+
+`~/.pika/bin/meeting-watch` (built from `meeting-watch.swift`) runs under the
+server and reports when the Zoom app has its microphone open, or a "Zoom
+Meeting" window is on screen. If the user switched on **Listen during Zoom
+meetings** on the page (`~/.pika/auto.json` `{"zoom": true}`), the server then
+starts a new session named "Zoom meeting", starts listening on both inputs,
+and stops 20 s after the meeting ends; the feed's `ZOOM ... auto` line follows,
+so the Zoom notes transcript is fetched as below. It never stops a capture the
+user started, and a manual Start or Stop takes over. The switch is the user's:
+never turn it on for them. It does not start Zoom notes in the meeting; that
+stays the user's decision.
+
 ## Zoom transcripts
 
 Percona calls usually run Zoom notes, whose transcript has everyone's real

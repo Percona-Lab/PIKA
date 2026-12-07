@@ -1,82 +1,91 @@
 [
-  {
-    "version": "2.5.0",
-    "date": "2026-12-06",
-    "features": [
-      "Auto-save every session as a file in a folder you choose, updated as you talk",
-      "Ask Claude to search your saved transcripts",
-      "Zoom notes transcripts, with everyone's name, are saved with the session after the call",
-      "Get Zoom transcript button in History for any session"
-    ]
-  },
-  {
-    "version": "2.4.0",
-    "date": "2026-12-06",
-    "features": [
-      "When someone on the call asks a technical question, an \"Answering\" card appears right away while Claude looks it up",
-      "Cancel a lookup you don't need with one click"
-    ]
-  },
-  {
-    "version": "2.3.0",
-    "date": "2026-12-06",
-    "features": [
-      "PIKA tells you when an update is available",
-      "What's new shows every new feature since your version",
-      "Get update downloads and checks the new version for you"
-    ]
-  },
-  {
-    "version": "2.2.0",
-    "date": "2026-12-05",
-    "features": [
-      "Sessions: start a new session for each call",
-      "Name your sessions",
-      "History: open, copy or download any past session"
-    ]
-  },
-  {
-    "version": "2.1.0",
-    "date": "2026-12-05",
-    "features": [
-      "Reply cards show the question you asked",
-      "Copy and download work everywhere in the app"
-    ]
-  },
-  {
-    "version": "2.0.0",
-    "date": "2026-12-05",
-    "features": [
-      "PIKA is now a real Mac app: press Command-Space and type PIKA",
-      "Starts with your Mac and keeps running in the background",
-      "Three-step setup with Claude"
-    ]
-  },
-  {
-    "version": "1.2.0",
-    "date": "2026-12-04",
-    "features": [
-      "Dark and light themes",
-      "Bigger advice cards that open up for the full text",
-      "Widen the advice panel",
-      "The goat"
-    ]
-  },
-  {
-    "version": "1.1.0",
-    "date": "2026-12-04",
-    "features": [
-      "One-time sign-in",
-      "Always-on listener"
-    ]
-  },
-  {
-    "version": "1.0.0",
-    "date": "2026-12-03",
-    "features": [
-      "Your calls become text on your Mac; no audio is saved and nothing leaves it",
-      "Live advice cards from Claude while you talk",
-      "Ask Claude a question from the page"
-    ]
-  }
+ {
+  "version": "2.6.0",
+  "date": "2026-12-07",
+  "features": [
+   "Listen during Zoom meetings: PIKA starts listening when you join a Zoom meeting and stops when it ends (off until you switch it on)",
+   "Each Zoom meeting gets its own session, and its Zoom notes transcript is fetched when it ends",
+   "The page shows when a Zoom meeting is on and whether PIKA is listening for it"
+  ]
+ },
+ {
+  "version": "2.5.0",
+  "date": "2026-12-06",
+  "features": [
+   "Auto-save every session as a file in a folder you choose, updated as you talk",
+   "Ask Claude to search your saved transcripts",
+   "Zoom notes transcripts, with everyone's name, are saved with the session after the call",
+   "Get Zoom transcript button in History for any session"
+  ]
+ },
+ {
+  "version": "2.4.0",
+  "date": "2026-12-06",
+  "features": [
+   "When someone on the call asks a technical question, an \"Answering\" card appears right away while Claude looks it up",
+   "Cancel a lookup you don't need with one click"
+  ]
+ },
+ {
+  "version": "2.3.0",
+  "date": "2026-12-06",
+  "features": [
+   "PIKA tells you when an update is available",
+   "What's new shows every new feature since your version",
+   "Get update downloads and checks the new version for you"
+  ]
+ },
+ {
+  "version": "2.2.0",
+  "date": "2026-12-05",
+  "features": [
+   "Sessions: start a new session for each call",
+   "Name your sessions",
+   "History: open, copy or download any past session"
+  ]
+ },
+ {
+  "version": "2.1.0",
+  "date": "2026-12-05",
+  "features": [
+   "Reply cards show the question you asked",
+   "Copy and download work everywhere in the app"
+  ]
+ },
+ {
+  "version": "2.0.0",
+  "date": "2026-12-05",
+  "features": [
+   "PIKA is now a real Mac app: press Command-Space and type PIKA",
+   "Starts with your Mac and keeps running in the background",
+   "Three-step setup with Claude"
+  ]
+ },
+ {
+  "version": "1.2.0",
+  "date": "2026-12-04",
+  "features": [
+   "Dark and light themes",
+   "Bigger advice cards that open up for the full text",
+   "Widen the advice panel",
+   "The goat"
+  ]
+ },
+ {
+  "version": "1.1.0",
+  "date": "2026-12-04",
+  "features": [
+   "One-time sign-in",
+   "Always-on listener"
+  ]
+ },
+ {
+  "version": "1.0.0",
+  "date": "2026-12-03",
+  "features": [
+   "Your calls become text on your Mac; no audio is saved and nothing leaves it",
+   "Live advice cards from Claude while you talk",
+   "Ask Claude a question from the page"
+  ]
+ }
 ]

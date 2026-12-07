@@ -90,6 +90,9 @@ swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" \
   -framework ScreenCaptureKit -framework CoreMedia -framework AudioToolbox \
   -o "$HOME_DIR/bin/system-audio" "$HOME_DIR/bin/system-audio.swift" \
   || die "The system-audio helper did not build."
+swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework CoreGraphics \
+  -o "$HOME_DIR/bin/meeting-watch" "$HOME_DIR/bin/meeting-watch.swift" \
+  || die "The Zoom meeting helper did not build."
 
 for f in lines.jsonl cards.jsonl asks.jsonl; do touch "$HOME_DIR/$f"; chmod 600 "$HOME_DIR/$f"; done
 
