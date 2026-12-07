@@ -6,6 +6,9 @@ Calls, in-person conversations and dictation become text on your Mac, and Claude
 puts advice on screen beside them while you talk. Speech-to-text runs locally
 with sherpa-onnx; no audio is ever saved and nothing leaves the Mac.
 
+**Internal use only.** PIKA is built for Percona's own internal calls and meetings.
+Do not use it on customer, partner or other external calls.
+
 ## What is here
 
 | Path | What it is |
