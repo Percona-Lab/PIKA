@@ -17,9 +17,12 @@ Easiest: paste the setup prompt from the PIKA page into Claude Code. Or run it
 yourself:
 
 ```
-./install.sh            # 480 MB speech model, better accuracy
-./install.sh --small    # 128 MB model, faster, more mistakes
+./install.sh            # about 950 MB of speech models, best accuracy
+./install.sh --small    # 128 MB, faster, more mistakes
 ```
+
+Two models work together: a fast one shows words as they are said, and a
+stronger one (NVIDIA Parakeet) writes each finished line again, with punctuation.
 
 Re-running updates PIKA and keeps your transcripts and settings.
 

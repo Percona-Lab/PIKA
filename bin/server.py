@@ -281,6 +281,7 @@ class Supervisor:
         self.clients_lock = threading.Lock()
         self.auto = False          # this capture was started by a Zoom meeting
         self.last_stop = None      # when capture last ended (monotonic)
+        self.next_name = ""        # typed on the page while idle: names the next session
 
     # -- fan-out
 
@@ -322,6 +323,7 @@ class Supervisor:
                 "lookups": open_lookups(),
                 "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
                 "current": cur,
+                "next_name": self.next_name,
             }
 
     # -- reading the child
@@ -466,20 +468,19 @@ def meeting_event(sup):
     sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine))
 
 
-RESUME_GAP = 600     # Start within 10 min of Stop continues the session; later starts a new one
 
 
-def fresh_session(sup, name="", force=False):
-    """Start listening = start a session. Reuses an empty current session (keeping a
-    name typed before Start); continues one stopped less than RESUME_GAP ago."""
+def fresh_session(sup, name=""):
+    """Start listening = start a new session, named with what was typed before Start.
+    An empty current session (nothing said, no cards) is reused rather than piling
+    up empty ones."""
+    name = sup.next_name or name                     # a name typed before a call starts wins
+    sup.next_name = ""
     cur, lines, cards, _ = sessions.contents()
     if cur and not lines and not cards:
-        if name and not cur.get("name"):
-            sessions.rename(cur["id"], name)
-        return
-    if not force and sup.last_stop is not None and time.monotonic() - sup.last_stop < RESUME_GAP:
-        return
-    sessions.new_session(name)
+        sessions.restart(cur["id"], name)
+    else:
+        sessions.new_session(name)
     sup.broadcast(sup.snapshot())
 
 
@@ -489,7 +490,7 @@ def meeting_started(sup):
     with sup.lock:
         if sup.proc is not None and sup.proc.poll() is None:
             return                                  # already listening: leave it as the person set it
-        fresh_session(sup, APP_NAMES.get(MEETING.get("app"), "Call"), force=True)
+        fresh_session(sup, APP_NAMES.get(MEETING.get("app"), "Call"))
         sup.set_sources(["me", "them"])
         sup.auto = True
     print(f"[pika] {APP_NAMES.get(MEETING.get('app'), 'call')} started: listening", file=sys.stderr, flush=True)
@@ -854,6 +855,10 @@ class Handler(BaseHTTPRequestHandler):
             entry = sessions.new_session(body.get("name", ""))
             SUP.broadcast(SUP.snapshot())               # every open PIKA window starts fresh
             return self._send(200, json.dumps(entry).encode(), "application/json")
+        if u.path == "/sessions/next":                  # name for the session Start will open
+            SUP.next_name = sessions.clean_name(body.get("name", ""))
+            SUP.broadcast({"type": "next-name", "name": SUP.next_name})
+            return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/sessions/rename":
             entry = sessions.rename(str(body.get("id", "")), body.get("name", ""))
             if not entry:
@@ -868,6 +873,8 @@ class Handler(BaseHTTPRequestHandler):
         with SUP.lock:
             idle = SUP.proc is None or SUP.proc.poll() is not None
         if sources and idle:
+            if "name" in body:                          # what the box says as Start is pressed
+                SUP.next_name = sessions.clean_name(body.get("name"))
             fresh_session(SUP)
         SUP.set_sources([str(s) for s in sources])
         with SUP.lock:

@@ -44,6 +44,9 @@ def event(obj):
             pass
 
 
+UTT_MAX = 30          # seconds of a line's audio held in memory (never written anywhere)
+
+
 def sentence_case(text):
     """This model emits ALL CAPS with no punctuation; caps carry no information."""
     text = text.lower()
@@ -136,6 +139,61 @@ def build_recognizer(model_dir, int8, threads, trailing_silence):
     )
 
 
+class Refiner:
+    """Second pass: when a line ends, its audio (in memory only) is transcribed again
+    by a stronger offline model (NVIDIA Parakeet TDT 0.6B v2). Live words still come
+    from the fast streaming model; the line that is kept comes from this one, with
+    punctuation and capitals. Both sources share it, one line at a time."""
+
+    def __init__(self, model_dir, threads=2):
+        d = Path(model_dir).expanduser()
+        def one(kind):
+            found = sorted(d.glob(f"{kind}*.onnx"))
+            if not found:
+                raise FileNotFoundError(f"no {kind}*.onnx in {d}")
+            return str(found[0])
+        self.rec = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=one("encoder"), decoder=one("decoder"), joiner=one("joiner"),
+            tokens=str(d / "tokens.txt"), num_threads=threads, sample_rate=SAMPLE_RATE,
+            feature_dim=80, decoding_method="greedy_search", model_type="nemo_transducer")
+        self.lock = threading.Lock()
+        self.name = d.name
+
+    def text(self, audio):
+        with self.lock:
+            st = self.rec.create_stream()
+            st.accept_waveform(SAMPLE_RATE, audio)
+            self.rec.decode_stream(st)
+            return fix_terms(" ".join(st.result.text.split()))
+
+
+# Product names the speech models spell as ordinary words. Only unambiguous ones.
+TERMS = [(re.compile(p, re.I), r) for p, r in (
+    (r"\bextra ?db\b", "XtraDB"), (r"\bextra ?backup\b", "XtraBackup"),
+    (r"\bper ?cona\b", "Percona"), (r"\bpost ?gres ?q ?l\b", "PostgreSQL"),
+    (r"\bmongo ?db\b", "MongoDB"), (r"\bval ?key\b", "Valkey"), (r"\bmy ?sql\b", "MySQL"),
+)]
+
+
+def fix_terms(text):
+    for pat, rep in TERMS:
+        text = pat.sub(rep, text)
+    return text
+
+
+def build_refiner(model_dir, threads=2):
+    if not Path(model_dir).expanduser().is_dir():
+        log("second pass: model not installed, using live text only")
+        return None
+    try:
+        r = Refiner(model_dir, threads)
+    except Exception as e:                  # a broken download must not stop capture
+        log(f"second pass: could not load ({e}); using live text only")
+        return None
+    log(f"second pass: {r.name}")
+    return r
+
+
 def build_vad(model_path, threads=1):
     """Silero or TEN VAD, whichever file was given. Both ship with sherpa-onnx."""
     path = Path(model_path).expanduser()
@@ -174,8 +232,8 @@ class Emitter:
             self.fh = os.fdopen(fd, "a", encoding="utf-8")
             log(f"writing lines to {p}")
 
-    def emit(self, t, text, speaker, voice=None):
-        if not self.raw_case:
+    def emit(self, t, text, speaker, voice=None, cased=False):
+        if not self.raw_case and not cased:
             text = sentence_case(text)
         rec = {
             "t": round(t, 2),
@@ -271,7 +329,7 @@ class SourceWorker(threading.Thread):
     """One audio source -> one recognizer stream -> finished lines."""
 
     def __init__(self, name, recognizer, emitter, show_partials,
-                 vad=None, min_speech=0.3, min_conf=None, voices=None):
+                 vad=None, min_speech=0.3, min_conf=None, voices=None, refiner=None):
         super().__init__(name=f"src-{name}", daemon=True)
         self.name_ = name
         self.recognizer = recognizer
@@ -290,8 +348,11 @@ class SourceWorker(threading.Thread):
         self.ready = threading.Event()
         self.failed = None
         self.voices = voices
-        self.utt = []                 # this line's audio, in memory only, for telling voices apart
+        self.refiner = refiner
+        self.keep_audio = voices is not None or refiner is not None
+        self.utt = []                 # this line's audio, in memory only (voices, second pass)
         self.utt_from = 0             # sample index where self.utt begins
+        self.line_start = 0           # sample index where the current line's audio began
 
     def feed(self, samples):
         self.q.put(samples)
@@ -333,7 +394,7 @@ class SourceWorker(threading.Thread):
         reason = None
         if self.vad is not None and self.speech_samples < self.min_speech_samples:
             reason = f"no speech ({self.speech_samples / SAMPLE_RATE:.2f}s)"
-        elif self.min_conf is not None:
+        elif self.min_conf is not None and self.refiner is None:
             conf = self._confidence()
             if conf is not None and conf < self.min_conf:
                 reason = f"low confidence ({conf:.2f})"
@@ -350,6 +411,25 @@ class SourceWorker(threading.Thread):
         self._finish_line(text)
 
     def _finish_line(self, text):
+        cased = False
+        whole = self.utt_from == self.line_start          # no audio trimmed off the front
+        if self.refiner is not None and self.utt and whole:
+            try:
+                better = self.refiner.text(np.concatenate(self.utt))
+            except Exception as e:
+                better = None
+                log(f"second pass failed [{self.name_}]: {e}")
+            if better == "":                    # the stronger model heard no words
+                self.dropped += 1
+                log(f"dropped [{self.name_}] no words on second pass: {text[:60]}")
+                event({"type": "dropped", "speaker": self.name_, "text": text,
+                       "reason": "no words on second pass"})
+                event({"type": "partial", "speaker": self.name_, "text": ""})
+                self.last_partial = ""
+                self.first_text_sample = None
+                return
+            if better:
+                text, cased = better, True
         event({"type": "partial", "speaker": self.name_, "text": ""})
         if self.show_partials and self.last_partial:
             sys.stderr.write("\r\033[K")
@@ -363,7 +443,7 @@ class SourceWorker(threading.Thread):
             if start is not None:
                 audio = audio[max(0, start - self.utt_from):]
             voice = self.voices.assign(audio)
-        self.emitter.emit(t, text, self.name_, voice)
+        self.emitter.emit(t, text, self.name_, voice, cased=cased)
         self.first_text_sample = None
 
     def run(self):
@@ -372,10 +452,10 @@ class SourceWorker(threading.Thread):
             if chunk is None:
                 break
             n = len(chunk)
-            if self.voices is not None:
+            if self.keep_audio:
                 self.utt.append(chunk)
-                while len(self.utt) > 1 and sum(len(c) for c in self.utt) > 20 * SAMPLE_RATE:
-                    self.utt_from += len(self.utt.pop(0))      # keep at most ~20 s
+                while len(self.utt) > 1 and sum(len(c) for c in self.utt) > UTT_MAX * SAMPLE_RATE:
+                    self.utt_from += len(self.utt.pop(0))      # keep at most UTT_MAX s
             self.stream.accept_waveform(SAMPLE_RATE, chunk)
             before = self.samples_fed
             self.samples_fed += n
@@ -398,7 +478,7 @@ class SourceWorker(threading.Thread):
                 self.last_partial = ""
                 self.speech_samples = 0
                 self.utt = []
-                self.utt_from = self.samples_fed
+                self.utt_from = self.line_start = self.samples_fed
 
         # Ctrl-C: finish any speech still in progress, then exit.
         self.stream.input_finished()
@@ -623,6 +703,9 @@ def main():
     ap.add_argument("--voice-model", default=str(Path.home() / ".pika/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"),
                     help="speaker-embedding model that tells voices apart within a source")
     ap.add_argument("--no-voices", action="store_true", help="do not split lines by voice")
+    ap.add_argument("--refine-model", default=str(Path.home() / ".pika/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"),
+                    help="offline model that re-transcribes each finished line (second pass)")
+    ap.add_argument("--no-refine", action="store_true", help="keep the live model's text only")
     ap.add_argument("--voice-threshold", type=float, default=0.45,
                     help="cosine similarity a line needs to join a voice already heard")
     ap.add_argument("--voice-min", type=float, default=1.0,
@@ -654,6 +737,7 @@ def main():
         log(f"no VAD model at {args.vad}; transcribing every sound")
 
     extractor = None if args.no_voices else build_voices(args.voice_model)
+    refiner = None if args.no_refine else build_refiner(args.refine_model)
 
     def new_worker(name):
         return SourceWorker(name, recognizer, emitter, show_partials,
@@ -662,7 +746,8 @@ def main():
                             vad=build_vad(args.vad) if use_vad else None,
                             min_speech=args.min_speech,
                             min_conf=(None if args.min_confidence == float("-inf")
-                                      else args.min_confidence))
+                                      else args.min_confidence),
+                            refiner=refiner)
 
     emitter = Emitter(None if args.no_file else args.out, session,
                       (args.stdout or args.no_file) and not args.events, args.raw_case)

@@ -15,9 +15,9 @@ for a in "$@"; do
   case "$a" in
     --no-app|--no-listener) APP=0 ;;
     --no-open) OPEN=0 ;;
-    --small) MODEL="sherpa-onnx-streaming-zipformer-en-20M-2023-02-17" ;;
+    --small) MODEL="sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"; NO_REFINE=1 ;;
     -h|--help) echo "usage: install.sh [--small] [--no-app] [--no-open]"
-               echo "  --small    128 MB speech model instead of 480 MB"
+               echo "  --small    128 MB live model instead of 480 MB, and no 460 MB second pass"
                echo "  --no-app   skip the PIKA app (Claude starts PIKA when asked)"
                echo "  --no-open  do not open PIKA when done"; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
@@ -84,6 +84,18 @@ if [ ! -f "$HOME_DIR/models/$VOICE" ]; then
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/$VOICE" \
     && mv "$HOME_DIR/models/$VOICE.part" "$HOME_DIR/models/$VOICE" \
     || { rm -f "$HOME_DIR/models/$VOICE.part"; say "  (skipped: lines will not be split by voice)"; }
+fi
+REFINE=sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
+if [ -z "${NO_REFINE:-}" ] && [ ! -d "$HOME_DIR/models/$REFINE" ]; then
+  say "Downloading the accurate speech model (460 MB, once)"
+  T="$HOME_DIR/models/.$REFINE.part"; rm -rf "$T"; mkdir -p "$T"
+  if curl -fL --retry 3 --progress-bar -o "$T/m.tar.bz2" "$REL/$REFINE.tar.bz2" \
+     && tar xjf "$T/m.tar.bz2" -C "$T" && [ -f "$T/$REFINE/encoder.int8.onnx" ]; then
+    rm -rf "$T/$REFINE/test_wavs"; mv "$T/$REFINE" "$HOME_DIR/models/$REFINE"
+  else
+    say "  (skipped: lines keep the live model's text; run the installer again to retry)"
+  fi
+  rm -rf "$T"
 fi
 
 # ---- PIKA itself --------------------------------------------------------------

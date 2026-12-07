@@ -227,10 +227,10 @@
   #adv-toggle[aria-pressed="false"] { opacity: .55; }
   @media (min-width: 1101px) {
     #adv-wide { display: block; }
-    body.adv-wide .layout { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.7fr); }
-    body.adv-wide .wrap { max-width: none; }
-    body.adv-wide .inputs { grid-template-columns: 1fr; }
-    body.adv-wide .lede { display: none; }
+    body.adv-wide:not(.adv-hidden) .layout { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.7fr); }
+    body.adv-wide:not(.adv-hidden) .wrap { max-width: none; }
+    body.adv-wide:not(.adv-hidden) .inputs { grid-template-columns: 1fr; }
+    body.adv-wide:not(.adv-hidden) .lede { display: none; }
   }
   .advisor .empty { font-size: calc(16px * var(--adv-scale)); line-height: 1.5; }
   .advisor .empty b { color: var(--p-tx); font-weight: 600; }
@@ -476,7 +476,7 @@
 <main class="wrap">
   <section class="session-bar" aria-label="Session">
     <div class="sb-name">
-      <label class="sb-lbl" for="sess-name">Session</label>
+      <label class="sb-lbl" for="sess-name" id="sess-lbl">Session</label>
       <input id="sess-name" class="sess-name" type="text" maxlength="80" autocomplete="off"
              placeholder="Name this session" title="Click to rename">
       <span class="sb-when" id="sess-when"></span>
@@ -607,7 +607,9 @@ function post(path, obj) {
 
 async function control(sources) {
   $("go").disabled = true;
-  try { await post("/control", {sources}); } finally { $("go").disabled = false; }
+  const body = {sources};
+  if (!running && sources.length) body.name = $("sess-name").value.replace(/\s+/g, " ").trim();
+  try { await post("/control", body); } finally { $("go").disabled = false; }
 }
 
 /* ---- advisor ---- */
@@ -802,6 +804,7 @@ for (const s of ["me", "them"]) {
 
 function setRunning(on) {
   running = on;
+  renderHeader();
   $("go").textContent = on ? "Stop" : "Start listening";
   $("go").className = "btn " + (on ? "btn-stop" : "btn-primary");
 }
@@ -847,7 +850,7 @@ function addLine(ev) {
   ul.scrollTop = ul.scrollHeight;
 }
 /* ---- sessions: name, new, history ---- */
-let current = null, drawerView = null;
+let current = null, drawerView = null, nextName = "";
 const fmtDay = (iso) => { const d = new Date(iso); return isNaN(d) ? "" :
   d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"}) + ", " +
   d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
@@ -855,17 +858,31 @@ const untitled = (sess) => "Session " + fmtDay(sess.started);
 function setCurrent(sess) {
   if (!sess) return;
   current = sess;
+  renderHeader();
+}
+/* Listening: the header is the live session, renamable as it runs.
+   Idle: it is the next session. Start (or a call) opens it with this name. */
+function renderHeader() {
   const inp = $("sess-name");
-  if (document.activeElement !== inp) inp.value = sess.name || "";
-  inp.placeholder = untitled(sess) + " (click to name)";
-  $("sess-when").textContent = "Started " + fmtDay(sess.started);
-  document.title = (sess.name ? sess.name + " · " : "") + "PIKA";
+  const typing = document.activeElement === inp;
+  $("sess-lbl").textContent = running ? "Session" : "New session";
+  if (running && current) {
+    if (!typing) inp.value = current.name || "";
+    inp.placeholder = untitled(current) + " (click to name)";
+    $("sess-when").textContent = "Started " + fmtDay(current.started);
+    document.title = (current.name ? current.name + " · " : "") + "PIKA";
+  } else {
+    if (!typing) inp.value = nextName;
+    inp.placeholder = "Name it now or while you talk";
+    $("sess-when").textContent = "Starts when you press Start listening or join a call";
+    document.title = "PIKA";
+  }
 }
 async function renameSession(id, name) {
   const r = await post("/sessions/rename", {id, name});
   return r && r.ok;
 }
-function wireName(inp, getId) {
+function wireName(inp, getId, idle) {
   let before = inp.value;
   inp.addEventListener("focus", () => { before = inp.value; });
   inp.addEventListener("keydown", (e) => {
@@ -875,10 +892,13 @@ function wireName(inp, getId) {
   inp.addEventListener("blur", () => {
     const v = inp.value.replace(/\s+/g, " ").trim();
     inp.value = v;
-    if (v !== before) renameSession(getId(), v);
+    if (v !== before && !(idle && idle(v))) renameSession(getId(), v);
   });
 }
-wireName($("sess-name"), () => current && current.id);
+wireName($("sess-name"), () => current && current.id, (v) => {
+  if (running) return false;                        // live: rename the running session
+  nextName = v; post("/sessions/next", {name: v}); return true;
+});
 
 const drawer = $("drawer");
 function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-history").focus(); }
@@ -996,11 +1016,13 @@ function apply(ev) {
     $("cards-empty").style.display = "";
     (ev.cards || []).forEach((c) => addCard(c));
     (ev.lookups || []).forEach(addLookup);
+    nextName = ev.next_name || "";
     setCurrent(ev.current);
     setMeeting(ev.meeting);
     if (!$("drawer").hidden && drawerView === "list") openHistory();
     return;
   }
+  if (ev.type === "next-name") { nextName = ev.name || ""; renderHeader(); return; }
   if (ev.type === "session-renamed") {
     if (current && ev.id === current.id) setCurrent(Object.assign(current, {name: ev.name}));
     if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());

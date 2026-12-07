@@ -108,6 +108,21 @@ def new_session(name=""):
         return entry
 
 
+def restart(sid, name=""):
+    """Reuse an empty session for a new start: it starts now, with this name."""
+    with LOCK:
+        data = load()
+        for i, s in enumerate(data["sessions"]):
+            if s["id"] == sid:
+                start, prev = now(), parse(data["sessions"][i - 1]["started"]) if i else None
+                if prev and start <= prev:
+                    start = prev + datetime.timedelta(seconds=1)
+                s["started"], s["name"] = iso(start), clean_name(name)
+                _write(data)
+                return s
+        return None
+
+
 def clean_name(name):
     return " ".join(str(name or "").split())[:80]
 

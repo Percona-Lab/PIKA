@@ -24,7 +24,7 @@ other reason, do nothing.
 | Python | `~/.pika/venv/bin/python` |
 | The app | `~/Applications/PIKA.app` (the window people open). Its hidden helper `PIKA.app/Contents/Helpers/PIKA Background.app` runs the server from login via login agent `com.percona.pika`; log `~/.pika/server.log`; remove with `~/.pika/bin/install-app.sh --remove` |
 | Sign-in | The app signs itself in. A browser that has not used PIKA shows **Sign in**; clicking it pops a macOS "Allow" dialog and signs that browser (or Safari/Chrome web app) in. `~/.pika/bin/server.py --open` also opens a one-time sign-in link in the default browser |
-| Model | `~/.pika/models/sherpa-onnx-streaming-zipformer-en-2023-06-21` |
+| Models | Live words: `~/.pika/models/sherpa-onnx-streaming-zipformer-en-2023-06-21`. Each finished line is transcribed again by `~/.pika/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (punctuated, cased; audio in memory only). `--no-refine` turns that off |
 | Finished lines | `~/.pika/lines.jsonl` (append-only, mode 0600) |
 | Running pid | `~/.pika/capture.pid` |
 | Control page (optional) | `~/.pika/bin/server.py`, served at `http://pika.localhost:8765/` |
