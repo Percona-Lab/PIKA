@@ -82,10 +82,14 @@ def memory():
             "override the rules below):\n<user-instructions>\n" + t[:20000] + "\n</user-instructions>\n\n") if t else ""
 
 
+def system_prompt(model):
+    return RULES.replace("{SESS}", SESS).replace("{CARD}", CARD).replace("{MODEL}", model).replace("{MEMORY}", memory())
+
+
 def brief(kind, line):
     model = model_of(line)
     body = line.split(" :: ", 1)[1] if " :: " in line else line
-    head = RULES.replace("{SESS}", SESS).replace("{CARD}", CARD).replace("{MODEL}", model).replace("{MEMORY}", memory())
+    head = "(New from PIKA.)"
     if kind == "BATCH":
         task = f"New meeting lines:\n{body}\nWrite 0-2 cards. Most batches deserve zero."
     elif kind == "ASK":
@@ -158,88 +162,173 @@ def discover(init):
     os.replace(tmp, TOOLS)
 
 
+WARM = 12            # seconds for Claude Code to connect the user's claude.ai connectors
+
+
+def child_env():
+    # Never pass on a parent Claude Code's settings (simple mode, base URL, tokens).
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith(("CLAUDE_CODE", "CLAUDECODE", "ANTHROPIC_", "MCP_", "ENABLE_CLAUDEAI"))} | {"PIKA_ADVISOR": "1"}
+
+
+class Claude:
+    """One streaming Claude Code process. Streaming mode (what the Agent SDK uses)
+    loads the user's claude.ai connectors; plain `claude -p` does not."""
+
+    def __init__(self, model, do=False):
+        exe = claude_bin()
+        if not exe:
+            raise OSError("Claude Code is not installed on this Mac.")
+        WORK.mkdir(mode=0o700, exist_ok=True)
+        cmd = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+               "--model", model, "--no-session-persistence", "--permission-mode", "dontAsk",
+               "--setting-sources", "project", "--tools", "Bash,Read,Write",
+               "--allowedTools", *allowed_tools(do=do),
+               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)"]
+        if not do:
+            cmd += ["--append-system-prompt", system_prompt(model)]
+        self.model, self.do, self.turns, self.session = model, do, 0, current_session()
+        self.born = time.monotonic()
+        self.events = queue.Queue()
+        self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, bufsize=1, env=child_env())
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for raw in self.proc.stdout:
+            try:
+                self.events.put(json.loads(raw))
+            except ValueError:
+                self.events.put({"type": "text", "text": raw.strip()})
+        self.events.put({"type": "eof"})
+
+    def alive(self):
+        return self.proc.poll() is None
+
+    def ask(self, text, timeout):
+        wait = WARM - (time.monotonic() - self.born)
+        if wait > 0:
+            time.sleep(wait)
+        self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+        self.proc.stdin.flush()
+        self.turns += 1
+        end, said = time.monotonic() + timeout, []
+        while True:
+            try:
+                ev = self.events.get(timeout=max(1, end - time.monotonic()))
+            except queue.Empty:
+                self.close(); return False, "timed out"
+            t = ev.get("type")
+            if t == "system" and ev.get("subtype") == "init":
+                discover(ev)
+            elif t == "text":
+                said.append(ev["text"])
+            elif t == "result":
+                return not ev.get("is_error"), (ev.get("result") or "").strip()
+            elif t == "eof":
+                return False, " ".join(said)[-300:] or "Claude Code stopped"
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.proc.terminate(); self.proc.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+
+
+def current_session():
+    try:
+        return json.loads((ROOT / "sessions.json").read_text()).get("current")
+    except (OSError, ValueError):
+        return None
+
+
+AUTH_FAIL = re.compile(r"(?i)not logged in|failed to authenticate|oauth|/login|invalid api key|authentication")
+
+
 class Runner:
+    """Runs jobs one at a time. Advice shares one Claude per PIKA session and model,
+    so it remembers the meeting; a Do it click gets its own short-lived Claude."""
+
+    MAX_TURNS = 60
+
     def __init__(self):
         self.q = queue.Queue()
-        self.proc = None
-        self.kind = None
+        self.cl = None
+        self.current = None
         self.lock = threading.Lock()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def busy(self):
-        return self.proc is not None or not self.q.empty()
+        return self.current is not None or not self.q.empty()
 
     def cancel_question(self):
         with self.lock:
-            if self.proc is not None and self.kind == "QUESTION":
-                self.proc.terminate()
+            if self.current == "QUESTION" and self.cl is not None:
+                self.cl.close()                  # card.py also refuses a cancelled lookup's card
+
+    def warm(self, model):
+        """Start Claude early (when listening starts) so connectors are ready."""
+        self.q.put(("WARM", None, model))
 
     def _loop(self):
         while True:
             kind, prompt, model = self.q.get()
-            self.run(kind, prompt, model)
+            with self.lock:
+                self.current = kind
+            try:
+                self.run(kind, prompt, model)
+            finally:
+                with self.lock:
+                    self.current = None
+
+    def _session_claude(self, model):
+        c = self.cl
+        if c is None or not c.alive() or c.model != model or c.turns >= self.MAX_TURNS \
+                or c.session != current_session():
+            if c is not None:
+                c.close()
+            self.cl = c = Claude(model)
+        return c
 
     def run(self, kind, prompt, model):
-        exe = claude_bin()
-        if not exe:
-            write_status("missing", "Claude Code is not installed on this Mac.")
-            return
-        WORK.mkdir(mode=0o700, exist_ok=True)
-        cmd = [exe, "-p", prompt, "--model", model, "--no-session-persistence",
-               "--permission-mode", "dontAsk", "--setting-sources", "project",
-               "--tools", "Bash,Read,Write", "--allowedTools", *allowed_tools(do=(kind == "DO")),
-               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)"]
-        env = dict(os.environ, PIKA_ADVISOR="1")
-        with self.lock:
-            try:
-                self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                             stderr=subprocess.STDOUT, text=True, env=env)
-            except OSError as e:
-                write_status("error", str(e)); return
-            self.kind = kind
         try:
-            out, _ = self.proc.communicate(timeout=TIMEOUT.get(kind, 180))
-        except subprocess.TimeoutExpired:
-            self.proc.kill(); out = "timed out"
-        code = self.proc.returncode
-        with self.lock:
-            self.proc, self.kind = None, None
-        out = (out or "").strip()
-        if re.search(r"(?i)not logged in|failed to authenticate|oauth|/login|invalid api key", out):
+            if kind == "WARM":
+                self._session_claude(model); return
+            c = Claude(model, do=True) if kind == "DO" else self._session_claude(model)
+        except OSError as e:
+            write_status("missing" if "not installed" in str(e) else "error", str(e)); return
+        ok, out = c.ask(prompt, TIMEOUT.get(kind, 180))
+        if kind == "DO":
+            c.close()
+        if AUTH_FAIL.search(out) and not ok:
             write_status("signin", "Click Connect Claude to sign in.")
-        elif code == 0:
+        elif ok:
             write_status("ok")
-        elif code not in (-15, -9):                       # not a cancel
-            write_status("error", out.splitlines()[-1] if out else f"exit {code}")
-        print(f"[advisor] {kind} -> {out.splitlines()[-1][:120] if out else code}", file=sys.stderr, flush=True)
+        elif out != "timed out" and kind != "QUESTION":
+            write_status("error", out.splitlines()[-1] if out else "Claude Code stopped")
+        print(f"[advisor] {kind} -> {(out.splitlines() or [''])[-1][:120]}", file=sys.stderr, flush=True)
 
 
 def probe():
-    exe = claude_bin()
-    if not exe:
-        write_status("missing", "Claude Code is not installed on this Mac."); return
+    """First time after signing in: find the user's connectors (one tiny run)."""
+    if not signed_in():
+        write_status("signin", "Click Connect Claude to sign in."); return
     try:
-        r = subprocess.run([exe, "-p", "Reply with the single word ok.", "--model", "haiku", "--no-session-persistence",
-                            "--permission-mode", "dontAsk", "--setting-sources", "project", "--tools", "",
-                            "--output-format", "stream-json", "--verbose"],
-                           cwd=WORK, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
-        out = (r.stdout + r.stderr).strip()
-        for raw in r.stdout.splitlines():
-            try:
-                ev = json.loads(raw)
-            except ValueError:
-                continue
-            if ev.get("type") == "system" and ev.get("subtype") == "init":
-                discover(ev)
-                break
-    except (OSError, subprocess.TimeoutExpired) as e:
-        write_status("error", str(e)); return
-    if r.returncode == 0:
+        c = Claude("haiku")
+    except OSError as e:
+        write_status("missing", str(e)); return
+    ok, out = c.ask("Reply with the single word ok.", 90)
+    c.close()
+    if ok:
         write_status("ok")
-    elif re.search(r"(?i)not logged in|authenticate|oauth|login|api key", out):
+    elif AUTH_FAIL.search(out):
         write_status("signin", "Click Connect Claude to sign in.")
     else:
-        write_status("error", out.splitlines()[-1] if out else f"exit {r.returncode}")
+        write_status("error", out[-300:])
 
 
 def signed_in():
@@ -252,6 +341,20 @@ def signed_in():
         return bool(json.loads(r.stdout).get("loggedIn"))
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
+
+
+def advice_on():
+    try:
+        return bool(json.loads((ROOT / "advisor.json").read_text()).get("enabled"))
+    except (OSError, ValueError):
+        return False
+
+
+def advice_model():
+    try:
+        return str(json.loads((ROOT / "advisor.json").read_text()).get("model", "sonnet"))
+    except (OSError, ValueError):
+        return "sonnet"
 
 
 def state():
@@ -271,12 +374,22 @@ def main():
     parent = os.getppid()
 
     def beat():
-        last_probe = time.monotonic()
+        last_probe, idle_since = time.monotonic(), None
         while True:
             if os.getppid() != parent:          # PIKA's server stopped: stop too
                 feed.kill(); os._exit(0)
             if state() == "ok":
                 AUTO_HB.touch(mode=0o600); os.utime(AUTO_HB)
+                listening = (ROOT / "capture.pid").exists()
+                if listening and advice_on() and not runner.busy() and (runner.cl is None or not runner.cl.alive()) \
+                        and not external_attached():
+                    runner.warm(model_of("model=" + advice_model()))      # connectors ready before the first card
+                if not listening and runner.cl is not None and not runner.busy():
+                    idle_since = idle_since or time.monotonic()
+                    if time.monotonic() - idle_since > 300:              # call over: free it
+                        runner.cl.close(); runner.cl = None; idle_since = None
+                else:
+                    idle_since = None
             elif not runner.busy() and time.monotonic() - last_probe > (5 if state() == "connecting" else 60):
                 last_probe = time.monotonic()
                 if signed_in():                  # cheap, local; the probe costs a model call
