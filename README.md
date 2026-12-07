@@ -36,3 +36,7 @@ launchctl kickstart -k gui/$(id -u)/com.percona.pika   # after server.py changes
 
 `chaos/publish.sh` reads the CHAOS token from `~/.config/chaos/token` and keeps the
 page private unless `CHAOS_SHARED=true` is set.
+
+## License
+
+Apache License 2.0. See LICENSE and NOTICE.
