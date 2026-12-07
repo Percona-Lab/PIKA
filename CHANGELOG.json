@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.9.1",
+  "date": "2026-12-07",
+  "features": [
+   "Call sessions take the meeting's name from your calendar, or from the Zoom topic when the Zoom transcript arrives",
+   "Advice from Claude is optional: hide the advice panel from the header or its ×",
+   "Apache License 2.0; PIKA is for internal calls only"
+  ]
+ },
+ {
   "version": "2.9.0",
   "date": "2026-12-07",
   "features": [
