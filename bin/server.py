@@ -44,6 +44,8 @@ ASKS = ROOT / "asks.jsonl"
 LOOKUPS = ROOT / "lookups.jsonl"
 LOOKUP_TTL = 300          # an "Answering" card older than this is given up on
 ADVISOR = ROOT / "advisor.json"
+AUTO_HB = ROOT / "advisor-auto.heartbeat"
+AUTO_STATUS = ROOT / "advisor-auto.json"
 AUTO = ROOT / "auto.json"               # {"zoom": true}: listen during Zoom meetings by itself
 WATCHER = ROOT / "bin" / "meeting-watch"
 MEETING_END_GRACE = 20                  # seconds of no Zoom meeting before auto-stop
@@ -188,12 +190,41 @@ def advisor_state():
     return {"enabled": bool(st.get("enabled")), "model": model}
 
 
-def advisor_linked():
-    """True while a Claude session is running advise-feed.py (it touches this)."""
+def _fresh(path, secs=12):
     try:
-        return time.time() - HEARTBEAT.stat().st_mtime < 12
+        return time.time() - path.stat().st_mtime < secs
     except OSError:
         return False
+
+
+def advisor_linked():
+    """True while Claude answers the feed: a Claude Code session running
+    advise-feed.py, or PIKA's built-in advisor (advisor.py), once signed in."""
+    return _fresh(HEARTBEAT) or _fresh(AUTO_HB)
+
+
+def advisor_auto():
+    """How the built-in advisor is doing, for the page."""
+    try:
+        st = json.loads(AUTO_STATUS.read_text())
+    except (OSError, ValueError):
+        st = {}
+    return {"state": st.get("state") or "starting", "detail": st.get("detail", ""),
+            "session": _fresh(HEARTBEAT), "builtin": _fresh(AUTO_HB) and not _fresh(HEARTBEAT)}
+
+
+def keep_advisor():
+    """Keep PIKA's built-in advisor running, so Live advice needs no Claude Code window."""
+    script = ROOT / "bin" / "advisor.py"
+    while True:
+        if not script.exists():
+            time.sleep(60); continue
+        try:
+            p = subprocess.Popen([str(PYBIN), "-I", "-u", str(script)], stdout=subprocess.DEVNULL)
+            p.wait()
+        except OSError as e:
+            print(f"[pika] advisor: {e}", file=sys.stderr, flush=True)
+        time.sleep(10)
 
 
 class Supervisor:
@@ -250,7 +281,7 @@ class Supervisor:
                 "partials": dict(self.partials),
                 "lines": cur_lines[-300:],
                 "log": list(self.log),
-                "advisor": dict(advisor_state(), linked=advisor_linked()),
+                "advisor": dict(advisor_state(), linked=advisor_linked(), auto=advisor_auto()),
                 "cards": cur_cards[-60:],
                 "lookups": open_lookups(),
                 "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
@@ -534,10 +565,10 @@ def follow_cards(sup):
                         pass
         except OSError:
             pass
-        now_linked = advisor_linked()
+        now_linked = (advisor_linked(), json.dumps(advisor_auto(), sort_keys=True))
         if now_linked != linked:
             linked = now_linked
-            sup.broadcast(dict(advisor_state(), type="advisor", linked=linked))
+            sup.broadcast(dict(advisor_state(), type="advisor", linked=linked[0], auto=advisor_auto()))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -687,7 +718,7 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("model") in MODELS:
                 st["model"] = body["model"]
             write_private(ADVISOR, json.dumps(st))
-            out = dict(st, type="advisor", linked=advisor_linked())
+            out = dict(st, type="advisor", linked=advisor_linked(), auto=advisor_auto())
             SUP.broadcast(out)
             return self._send(200, json.dumps(out).encode(), "application/json")
         if u.path == "/ask":
@@ -753,9 +784,12 @@ class Handler(BaseHTTPRequestHandler):
         sources = body.get("sources") or []
         if not isinstance(sources, list):
             return self._send(400, b"bad sources", "text/plain")
-        with SUP.lock:
-            SUP.auto = False                # the person took over: a meeting ending won't stop this
         SUP.set_sources([str(s) for s in sources])
+        with SUP.lock:
+            # Started (or restarted) during a Zoom meeting with auto on: it ends with the
+            # meeting. A Stop, or listening that began before the meeting, is left alone.
+            SUP.auto = bool(sources) and MEETING["on"] and auto_state()["zoom"]
+        meeting_event(SUP)
         self._send(200, json.dumps(SUP.snapshot()).encode(), "application/json")
 
     def _signin_cookie(self):
@@ -847,6 +881,7 @@ def main():
     threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
+    threading.Thread(target=keep_advisor, daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
     print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
     print(f"[pika] first visit in a browser: {url}", flush=True)

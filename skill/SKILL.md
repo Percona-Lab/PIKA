@@ -474,6 +474,26 @@ line it responds to in `--ref`. If a card rests on a word that may have been
 misheard, say so in the body. Prefer silence over a weak card; never repeat
 one.
 
+## Built-in advisor (no Claude Code window needed)
+
+PIKA's server runs `~/.pika/bin/advisor.py`, which reads the same feed and
+answers each line with a headless `claude -p` run: permission mode `dontAsk`,
+tools limited to Bash (only `card.py`, `sessions.py`, `zoom_import.py`), Read
+(`~/.pika` only) and Write (`~/.pika/advisor-work`), plus any read-only
+connector tools listed in `~/.pika/advisor-tools.json` `{"allow": [...]}`. Its
+state is in `~/.pika/advisor-auto.json` (`ok`, `signin`, `missing`, `error`).
+It needs Claude Code signed in on this Mac (`claude`, then `/login`). When a
+Claude Code session runs the feed itself ("start PIKA"), the built-in advisor
+stands aside, so no card is written twice.
+
+## Voices
+
+Lines may carry `"voice": N`: capture.py groups lines from one input by how the
+voice sounds (speaker embeddings, in memory only, model
+`~/.pika/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`). They show
+as `me 2`, `them 3`. Numbers are guesses, restart with each capture run, and
+are not names: never say who a voice is unless the user tells you.
+
 ## Listening during Zoom meetings (auto-start)
 
 `~/.pika/bin/meeting-watch` (built from `meeting-watch.swift`) runs under the
@@ -482,8 +502,9 @@ Meeting" window is on screen. If the user switched on **Listen during Zoom
 meetings** on the page (`~/.pika/auto.json` `{"zoom": true}`), the server then
 starts a new session named "Zoom meeting", starts listening on both inputs,
 and stops 20 s after the meeting ends; the feed's `ZOOM ... auto` line follows,
-so the Zoom notes transcript is fetched as below. It never stops a capture the
-user started, and a manual Start or Stop takes over. The switch is the user's:
+so the Zoom notes transcript is fetched as below. Listening started or
+restarted during the meeting also stops when it ends; listening that began
+before the meeting is left alone. The switch is the user's:
 never turn it on for them. It does not start Zoom notes in the meeting; that
 stays the user's decision.
 

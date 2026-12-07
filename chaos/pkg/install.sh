@@ -77,6 +77,15 @@ if [ ! -f "$HOME_DIR/models/silero_vad.onnx" ]; then
   curl -fsSL -o "$HOME_DIR/models/silero_vad.onnx" "$REL/silero_vad.onnx"
 fi
 
+VOICE=3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
+if [ ! -f "$HOME_DIR/models/$VOICE" ]; then
+  say "Downloading the model that tells voices apart (30 MB)"
+  curl -fL --retry 3 --progress-bar -o "$HOME_DIR/models/$VOICE.part" \
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/$VOICE" \
+    && mv "$HOME_DIR/models/$VOICE.part" "$HOME_DIR/models/$VOICE" \
+    || { rm -f "$HOME_DIR/models/$VOICE.part"; say "  (skipped: lines will not be split by voice)"; }
+fi
+
 # ---- PIKA itself --------------------------------------------------------------
 say "Installing PIKA"
 cp "$SRC"/bin/*.py "$SRC"/bin/*.swift "$SRC"/bin/*.sh "$HOME_DIR/bin/"

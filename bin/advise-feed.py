@@ -32,6 +32,8 @@ ap.add_argument("--min-gap", type=float, default=30.0, help="minimum seconds bet
 ap.add_argument("--max-wait", type=float, default=60.0, help="send anyway once the oldest line is this old")
 ap.add_argument("--max-chars", type=int, default=2400)
 ap.add_argument("--lookups", default=str(ROOT / "lookups.jsonl"))
+ap.add_argument("--heartbeat", default=str(ROOT / "advisor.heartbeat"),
+                help="file touched every few seconds while this feed runs")
 args = ap.parse_args()
 
 
@@ -126,7 +128,7 @@ def current_session():
         return ""
 
 
-HEARTBEAT = ROOT / "advisor.heartbeat"   # tells the page a Claude session is attached
+HEARTBEAT = Path(args.heartbeat)          # tells the page a Claude session is attached
 lines, asks, lookups = Follower(args.lines), Follower(args.asks), Follower(args.lookups)
 pending, first_at, last_at, last_sent, batch_no = [], 0.0, 0.0, 0.0, 0
 was_on, beat = None, 0.0
@@ -181,8 +183,8 @@ while True:
 
     if question is not None and pending:
         batch_no += 1
-        q = f"{question.get('speaker', '?')}: {one_line(question['text'])}"
-        before = [f"{e.get('speaker', '?')}: {one_line(e['text'])}" for e in pending if e is not question]
+        q = f"{question.get('speaker', '?')}{' ' + str(question['voice']) if question.get('voice') else ''}: {one_line(question['text'])}"
+        before = [f"{e.get('speaker', '?')}{' ' + str(e['voice']) if e.get('voice') else ''}: {one_line(e['text'])}" for e in pending if e is not question]
         while len(" // ".join(before)) > args.max_chars and before:
             before.pop(0)
         emit(f"QUESTION id={batch_no} model={model} lines={len(pending)} :: {q}"
@@ -194,7 +196,7 @@ while True:
         or now - first_at >= args.max_wait)
     if ready:
         batch_no += 1
-        parts = [f"{e.get('speaker', '?')}: {one_line(e['text'])}" for e in pending]
+        parts = [f"{e.get('speaker', '?')}{' ' + str(e['voice']) if e.get('voice') else ''}: {one_line(e['text'])}" for e in pending]
         dropped = 0
         while len(" // ".join(parts)) > args.max_chars and len(parts) > 1:
             parts.pop(0)

@@ -176,6 +176,8 @@
           padding: 3px 10px; border-radius: 999px; flex: none; }
   .chip.me { background: var(--p-pur); color: #fff; }
   .chip.them { background: var(--p-yellow); color: var(--p-carbon); }
+  .chip.me[data-v="even"] { background: #b9a6fa; color: var(--p-carbon); }
+  .chip.them[data-v="even"] { background: #fbffb8; }
   .partial .text { font-size: var(--text-body-lg); line-height: 1.35; }
   .partial .text:empty::after { content: "listening"; color: rgba(255, 255, 255, .38); font-size: var(--text-body); }
 
@@ -208,6 +210,8 @@
   .link-state { font-size: var(--text-caption); color: var(--p-mu); display: flex; align-items: center;
                 gap: var(--spacing-2); width: 100%; }
   .link-state .dot { margin-top: 0; }
+  .link-state { flex-wrap: wrap; }
+  .link-how { width: 100%; padding-left: 16px; color: var(--p-mu); }
   .sizer { display: flex; gap: 4px; margin-left: auto; }
   .sizer button { font-family: var(--font-poppins); font-weight: 600; font-size: var(--text-caption);
                   width: 34px; height: 34px; border: 1px solid var(--p-hair2); background: transparent;
@@ -568,8 +572,7 @@
       </span>
     </div>
   </div>
-  <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.
-    In Claude Code, say <b>"start PIKA"</b> to attach a session.</p>
+  <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.</p>
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
     <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
@@ -614,8 +617,18 @@ function setAdvisor(st) {
     const dot = document.createElement("span");
     dot.className = "dot " + (linked ? "ready" : "");
     const txt = document.createElement("span");
-    txt.textContent = linked ? "Claude attached" : "no Claude session attached";
+    const au = st.auto || {};
+    txt.textContent = !linked ? (au.state === "signin" ? "Claude can't answer yet: Claude Code on this Mac is signed out"
+                                : au.state === "missing" ? "Claude Code is not installed on this Mac"
+                                : au.state === "error" ? "Claude can't answer right now" : "connecting to Claude")
+                    : au.session ? "Claude attached (your Claude Code session)" : "Claude attached";
+    if (!linked && au.detail) txt.title = au.detail;
     el.append(dot, txt);
+    if (!linked && au.state === "signin") {
+      const how = el.appendChild(document.createElement("span"));
+      how.className = "link-how";
+      how.textContent = "Open Terminal, run claude, then type /login. PIKA picks it up within 5 minutes.";
+    }
   }
 }
 $("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
@@ -785,7 +798,9 @@ function lineRow(ev) {
   const li = document.createElement("li");
   const chip = document.createElement("span");
   chip.className = "chip " + (ev.speaker === "them" ? "them" : "me");
-  chip.textContent = ev.speaker;
+  chip.textContent = ev.speaker + (ev.voice ? " " + ev.voice : "");
+  if (ev.voice) { chip.title = "Voice " + ev.voice + (ev.speaker === "them" ? " in the call audio" : " on the microphone");
+                  chip.dataset.v = ev.voice % 2 ? "odd" : "even"; }
   const t = document.createElement("span");
   t.className = "t";
   t.textContent = lineClock(ev);

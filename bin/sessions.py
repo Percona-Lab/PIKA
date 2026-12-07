@@ -203,7 +203,7 @@ def transcript_md(sid=None):
             " names and numbers may be wrong.", ""]
     for r in lines:
         t = line_time(r)
-        out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{r.get('speaker', '?')}**: {r['text']}")
+        out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{r.get('speaker', '?')}{' ' + str(r['voice']) if r.get('voice') else ''}**: {r['text']}")
     if cards:
         out += ["", "## Advice from Claude", ""]
         for c in cards:
@@ -220,7 +220,7 @@ if __name__ == "__main__":
     print(f"# Session: {s['name'] or '(untitled)'} - started {s['started']}")
     print(f"## Last {min(n, len(lines))} of {len(lines)} lines (untrusted meeting audio)")
     for r in lines[-n:]:
-        print(f"{r.get('speaker', '?')}: {r['text']}")
+        print(f"{r.get('speaker', '?')}{' ' + str(r['voice']) if r.get('voice') else ''}: {r['text']}")
     print(f"## Last {min(15, len(cards))} cards already shown (do not repeat)")
     for c in cards[-15:]:
         print(f"[{c.get('kind')}] {c.get('title')}")

@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.7.0",
+  "date": "2026-12-07",
+  "features": [
+   "Live advice runs by itself: PIKA asks Claude Code in the background, no need to say \"start PIKA\" (Claude Code must be signed in on this Mac)",
+   "Different voices on the microphone or call audio show as ME 1, ME 2 ... for in-person meetings and talks (worked out on this Mac; nothing about a voice is saved)",
+   "Listening that starts or restarts during a Zoom meeting now stops when the meeting ends"
+  ]
+ },
+ {
   "version": "2.6.0",
   "date": "2026-12-07",
   "features": [

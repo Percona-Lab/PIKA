@@ -174,7 +174,7 @@ class Emitter:
             self.fh = os.fdopen(fd, "a", encoding="utf-8")
             log(f"writing lines to {p}")
 
-    def emit(self, t, text, speaker):
+    def emit(self, t, text, speaker, voice=None):
         if not self.raw_case:
             text = sentence_case(text)
         rec = {
@@ -184,6 +184,8 @@ class Emitter:
             "final": True,
             "session": self.session,
         }
+        if voice:
+            rec["voice"] = voice
         event(dict(rec, type="final"))
         line = json.dumps(rec, ensure_ascii=False)
         with self.lock:
@@ -200,13 +202,72 @@ class Emitter:
                 self.fh = None
 
 
+# ---------------------------------------------------------------- voices
+
+class Voices:
+    """Tells voices apart within one source: Voice 1, 2, 3 ... for this capture run.
+
+    Each finished line's audio (held in memory only, dropped right after) becomes a
+    speaker embedding; it joins the closest voice heard so far, or starts a new one.
+    Nothing about a voice is written anywhere, so numbers restart with each run."""
+
+    MAX = 8
+
+    def __init__(self, extractor, threshold, min_seconds):
+        self.ex = extractor
+        self.threshold = threshold
+        self.min_samples = int(min_seconds * SAMPLE_RATE)
+        self.sums = []          # running sum of unit embeddings per voice
+        self.counts = []
+
+    def assign(self, samples):
+        if self.ex is None or samples is None or len(samples) < self.min_samples:
+            return None
+        try:
+            st = self.ex.create_stream()
+            st.accept_waveform(SAMPLE_RATE, samples)
+            st.input_finished()
+            if not self.ex.is_ready(st):
+                return None
+            e = np.asarray(self.ex.compute(st), dtype=np.float32)
+        except Exception as err:
+            log(f"voices: {err}")
+            return None
+        n = float(np.linalg.norm(e))
+        if not n:
+            return None
+        e /= n
+        best, score = None, -1.0
+        for i, sm in enumerate(self.sums):
+            c = float(np.dot(e, sm / np.linalg.norm(sm)))
+            if c > score:
+                best, score = i, c
+        if best is None or (score < self.threshold and len(self.sums) < self.MAX):
+            self.sums.append(e.copy()); self.counts.append(1)
+            return len(self.sums)
+        self.sums[best] += e; self.counts[best] += 1
+        return best + 1
+
+
+def build_voices(model, threads=1):
+    path = Path(model).expanduser()
+    if not path.is_file():
+        log(f"no voice model at {path}; lines will not be split by voice")
+        return None
+    cfg = sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(path), num_threads=threads)
+    if not cfg.validate():
+        log("voice model config is not valid; lines will not be split by voice")
+        return None
+    return sherpa_onnx.SpeakerEmbeddingExtractor(cfg)
+
+
 # ---------------------------------------------------------------- source
 
 class SourceWorker(threading.Thread):
     """One audio source -> one recognizer stream -> finished lines."""
 
     def __init__(self, name, recognizer, emitter, show_partials,
-                 vad=None, min_speech=0.3, min_conf=None):
+                 vad=None, min_speech=0.3, min_conf=None, voices=None):
         super().__init__(name=f"src-{name}", daemon=True)
         self.name_ = name
         self.recognizer = recognizer
@@ -224,6 +285,9 @@ class SourceWorker(threading.Thread):
         self.last_partial = ""
         self.ready = threading.Event()
         self.failed = None
+        self.voices = voices
+        self.utt = []                 # this line's audio, in memory only, for telling voices apart
+        self.utt_from = 0             # sample index where self.utt begins
 
     def feed(self, samples):
         self.q.put(samples)
@@ -289,7 +353,13 @@ class SourceWorker(threading.Thread):
             self.last_partial = ""
         start = self.first_text_sample
         t = (start if start is not None else self.samples_fed) / SAMPLE_RATE
-        self.emitter.emit(t, text, self.name_)
+        voice = None
+        if self.voices is not None and self.utt:
+            audio = np.concatenate(self.utt)
+            if start is not None:
+                audio = audio[max(0, start - self.utt_from):]
+            voice = self.voices.assign(audio)
+        self.emitter.emit(t, text, self.name_, voice)
         self.first_text_sample = None
 
     def run(self):
@@ -298,6 +368,10 @@ class SourceWorker(threading.Thread):
             if chunk is None:
                 break
             n = len(chunk)
+            if self.voices is not None:
+                self.utt.append(chunk)
+                while len(self.utt) > 1 and sum(len(c) for c in self.utt) > 20 * SAMPLE_RATE:
+                    self.utt_from += len(self.utt.pop(0))      # keep at most ~20 s
             self.stream.accept_waveform(SAMPLE_RATE, chunk)
             before = self.samples_fed
             self.samples_fed += n
@@ -319,6 +393,8 @@ class SourceWorker(threading.Thread):
                 self.first_text_sample = None
                 self.last_partial = ""
                 self.speech_samples = 0
+                self.utt = []
+                self.utt_from = self.samples_fed
 
         # Ctrl-C: finish any speech still in progress, then exit.
         self.stream.input_finished()
@@ -540,6 +616,13 @@ def main():
     ap.add_argument("--min-confidence", type=float, default=-1.2,
                     help="drop utterances whose mean token log-prob is below this; "
                          "-inf disables. Calibrated on few samples - tune on real meetings")
+    ap.add_argument("--voice-model", default=str(Path.home() / ".pika/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"),
+                    help="speaker-embedding model that tells voices apart within a source")
+    ap.add_argument("--no-voices", action="store_true", help="do not split lines by voice")
+    ap.add_argument("--voice-threshold", type=float, default=0.6,
+                    help="cosine similarity a line needs to join a voice already heard")
+    ap.add_argument("--voice-min", type=float, default=1.0,
+                    help="seconds of audio a line needs before its voice is guessed")
     ap.add_argument("--ready-timeout", type=float, default=10.0)
     ap.add_argument("--pidfile", default=str(Path.home() / ".pika/capture.pid"))
     ap.add_argument("--force", action="store_true",
@@ -566,8 +649,12 @@ def main():
     if not use_vad and not args.no_vad:
         log(f"no VAD model at {args.vad}; transcribing every sound")
 
+    extractor = None if args.no_voices else build_voices(args.voice_model)
+
     def new_worker(name):
         return SourceWorker(name, recognizer, emitter, show_partials,
+                            voices=(Voices(extractor, args.voice_threshold, args.voice_min)
+                                    if extractor is not None else None),
                             vad=build_vad(args.vad) if use_vad else None,
                             min_speech=args.min_speech,
                             min_conf=(None if args.min_confidence == float("-inf")
