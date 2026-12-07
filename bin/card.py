@@ -80,6 +80,8 @@ ap.add_argument("--ref", default="")
 ap.add_argument("--model", default="")
 ap.add_argument("--ask", default="", help="id of the page question this answers")
 ap.add_argument("--lookup", default="", help="id of the lookup this answers")
+ap.add_argument("--offer", default="",
+                help="an action Claude could take, in exact words; the page shows a Do it button")
 a = ap.parse_args()
 
 if a.lookup and lookup_state(a.lookup) == "cancelled":
@@ -103,6 +105,7 @@ def question(ask_id):
     return ""
 
 card = {
+    "id": secrets.token_hex(4),
     "ts": now(),
     "kind": a.kind,
     "title": clip(a.title, 90),
@@ -114,6 +117,8 @@ card = {
 }
 if a.lookup:
     card["lookup"] = clip(a.lookup, 20)
+if a.offer.strip():
+    card["offer"] = clip(a.offer, 500)
 append(OUT, card)
 if a.lookup and lookup_state(a.lookup) == "looking":
     append(LOOKUPS, {"id": a.lookup, "state": "done", "ts": now()})

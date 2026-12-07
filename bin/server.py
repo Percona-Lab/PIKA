@@ -213,6 +213,41 @@ def advisor_auto():
             "session": _fresh(HEARTBEAT), "builtin": _fresh(AUTO_HB) and not _fresh(HEARTBEAT)}
 
 
+CARDS_FILE = ROOT / "cards.jsonl"
+DONE_OFFERS, DONE_LOCK = set(), threading.Lock()
+CONNECT = {"proc": None}
+
+
+def claude_bin():
+    import shutil
+    for c in (shutil.which("claude"), str(Path.home() / ".local/bin/claude"),
+              "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
+        if c and Path(c).exists():
+            return c
+    return None
+
+
+def claude_connect():
+    """Start Claude Code's own browser sign-in. PIKA never sees a password or token."""
+    exe = claude_bin()
+    if not exe:
+        return {"ok": False, "error": "Claude Code is not installed. Reinstall PIKA to add it."}
+    p = CONNECT["proc"]
+    if p is not None and p.poll() is None:
+        return {"ok": True, "waiting": True}
+    try:
+        CONNECT["proc"] = subprocess.Popen([exe, "auth", "login", "--claudeai"], cwd=str(ROOT),
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        return {"ok": False, "error": str(e)}
+    write_private(AUTO_STATUS, json.dumps({"state": "connecting", "detail": "Waiting for you to authorize in your browser."}))
+    # Live advice on by default once connected: this is what people install PIKA for.
+    st = advisor_state(); st["enabled"] = True
+    write_private(ADVISOR, json.dumps(st))
+    return {"ok": True, "waiting": True}
+
+
 def keep_advisor():
     """Keep PIKA's built-in advisor running, so Live advice needs no Claude Code window."""
     script = ROOT / "bin" / "advisor.py"
@@ -737,6 +772,22 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=archive.sync, daemon=True).start()      # write everything now
             SUP.broadcast({"type": "archive", "dir": msg})
             return self._send(200, json.dumps({"dir": msg}).encode(), "application/json")
+        if u.path == "/cards/do":
+            cid = str(body.get("id", ""))[:20]
+            card = next((c for c in sessions.read_jsonl(CARDS_FILE) if c.get("id") == cid and c.get("offer")), None)
+            if not card:
+                return self._send(404, b"no such offer", "text/plain")
+            with DONE_LOCK:
+                if cid in DONE_OFFERS:
+                    return self._send(409, b"already done", "text/plain")
+                DONE_OFFERS.add(cid)
+            req = {"id": secrets.token_hex(3), "kind": "do", "card": cid, "text": card["offer"],
+                   "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+            append_private(ASKS, req)
+            SUP.broadcast(dict(req, type="ask", text="Do: " + card["offer"], linked=advisor_linked()))
+            return self._send(200, json.dumps(req).encode(), "application/json")
+        if u.path == "/claude/connect":
+            return self._send(200, json.dumps(claude_connect()).encode(), "application/json")
         if u.path == "/auto":
             st = auto_state()
             if "zoom" in body:

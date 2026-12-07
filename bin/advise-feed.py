@@ -7,6 +7,7 @@ what keeps advising affordable. Prints:
   ASK id=<id> model=<m> :: <question typed on the control page>
   BATCH id=<n> model=<m> lines=<k> :: them: ... // me: ...
   QUESTION id=<n> model=<m> lines=<k> :: <speaker>: <the question> || before: them: ... // me: ...
+  DO id=<id> card=<card> :: <action>   the user clicked "Do it" on a card: do exactly that
   CANCEL lookup=<id>         the user cancelled that lookup on the page: stop it
   ZOOM session=<id> start=<utc> end=<utc> [auto]   fetch the Zoom notes transcript
                              for that time and attach it (auto: listening just stopped)
@@ -159,6 +160,9 @@ while True:
         if q.get("kind") == "zoom":
             emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
                  f"end={one_line(q.get('end', ''))}")
+            continue
+        if q.get("kind") == "do":
+            emit(f"DO id={one_line(q.get('id', '?'))} card={one_line(q.get('card', '?'))} :: {one_line(q.get('text', ''))}")
             continue
         text = one_line(q.get("text", ""))
         if text:

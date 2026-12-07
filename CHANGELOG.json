@@ -1,5 +1,15 @@
 [
  {
+  "version": "2.8.0",
+  "date": "2026-12-07",
+  "features": [
+   "Connect Claude: one click and your browser's Authorize, and PIKA's advice uses your own Claude, with your connectors (Drive, Slack, Jira, Salesforce, Gmail, Zoom...) and your Claude instructions",
+   "Live advice turns on by itself once Claude is connected",
+   "Do it: when Claude can take an action (an email, a ticket, an invite), the card shows exactly what it would do, and it only happens when you click",
+   "The PIKA installer adds Claude Code if it is missing"
+  ]
+ },
+ {
   "version": "2.7.0",
   "date": "2026-12-07",
   "features": [

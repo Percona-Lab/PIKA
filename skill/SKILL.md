@@ -486,6 +486,20 @@ It needs Claude Code signed in on this Mac (`claude`, then `/login`). When a
 Claude Code session runs the feed itself ("start PIKA"), the built-in advisor
 stands aside, so no card is written twice.
 
+Cards can carry an offer (`card.py ... --offer "<exact action>"`): the page
+shows a **Do it** button. A click is the user's approval of that exact action
+and nothing more; the feed then prints `DO id=<id> card=<card> :: <action>`.
+Do exactly that with the connected tools (ask nothing, invent nothing: if a
+detail is missing, do nothing and say so), then report with
+`card.py reply "Done: ..." "<what you did>" --ask <id>`. Advice itself never
+takes an action: it offers one.
+
+Sign-in is one click: **Connect Claude** on the page runs `claude auth login`
+(Claude's own browser sign-in) and turns Live advice on. The advisor then reads
+the connector tools from Claude Code's init message and allows only the ones
+whose names say they read (`~/.pika/advisor-tools.json`); writes only run
+through Do it. It also gets the user's `~/.claude/CLAUDE.md` as context.
+
 ## Voices
 
 Lines may carry `"voice": N`: capture.py groups lines from one input by how the

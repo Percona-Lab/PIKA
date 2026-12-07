@@ -105,6 +105,15 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework 
 
 for f in lines.jsonl cards.jsonl asks.jsonl; do touch "$HOME_DIR/$f"; chmod 600 "$HOME_DIR/$f"; done
 
+# ---- Claude Code: PIKA's advisor runs your own Claude through it ---------------
+CLAUDE_BIN="$(command -v claude || true)"
+[ -z "$CLAUDE_BIN" ] && [ -x "$HOME/.local/bin/claude" ] && CLAUDE_BIN="$HOME/.local/bin/claude"
+if [ -z "$CLAUDE_BIN" ]; then
+  say "Installing Claude Code (Anthropic's official installer)"
+  curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1 \
+    || say "  (Claude Code did not install; Live advice will ask for it)"
+fi
+
 say "Teaching Claude Code about PIKA"
 mkdir -p "$SKILL_DIR"; cp "$SRC/skill/SKILL.md" "$SKILL_DIR/"
 

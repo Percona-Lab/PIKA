@@ -211,7 +211,9 @@
                 gap: var(--spacing-2); width: 100%; }
   .link-state .dot { margin-top: 0; }
   .link-state { flex-wrap: wrap; }
-  .link-how { width: 100%; padding-left: 16px; color: var(--p-mu); }
+  .link-how { width: 100%; padding-left: 16px; color: var(--p-mu); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  .offer { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--p-hair2); border-radius: 8px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  .offer-t { margin: 0; font-size: var(--text-caption); }
   .sizer { display: flex; gap: 4px; margin-left: auto; }
   .sizer button { font-family: var(--font-poppins); font-weight: 600; font-size: var(--text-caption);
                   width: 34px; height: 34px; border: 1px solid var(--p-hair2); background: transparent;
@@ -624,10 +626,20 @@ function setAdvisor(st) {
                     : au.session ? "Claude attached (your Claude Code session)" : "Claude attached";
     if (!linked && au.detail) txt.title = au.detail;
     el.append(dot, txt);
-    if (!linked && au.state === "signin") {
+    if (!linked && au.state === "connecting") txt.textContent = "Waiting for you to authorize Claude in your browser";
+    if (!linked && (au.state === "signin" || au.state === "connecting")) {
       const how = el.appendChild(document.createElement("span"));
       how.className = "link-how";
-      how.textContent = "Open Terminal, run claude, then type /login. PIKA picks it up within 5 minutes.";
+      const b = how.appendChild(document.createElement("button"));
+      b.type = "button"; b.className = "btn btn-primary btn-sm";
+      b.textContent = au.state === "connecting" ? "Open the sign-in again" : "Connect Claude";
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        const r = await post("/claude/connect", {});
+        let out = {}; try { out = await r.json(); } catch (e) {}
+        if (!out.ok) { b.disabled = false; how.append(" " + (out.error || "Couldn't start the sign-in.")); }
+      });
+      how.append(" One click, then Authorize in your browser. PIKA then uses your Claude, with your connectors.");
     }
   }
 }
@@ -675,6 +687,20 @@ function addCard(c, pending, fresh) {
     box.className = "detail";
     if (c.body) { const p = document.createElement("p"); p.className = "body"; p.textContent = c.body; box.append(p); }
     if (c.ref) { const r = document.createElement("p"); r.className = "ref"; r.textContent = "“" + c.ref + "”"; box.append(r); }
+    if (c.offer && c.id) {
+      const o = document.createElement("div"); o.className = "offer";
+      const ot = document.createElement("p"); ot.className = "offer-t";
+      const ob = document.createElement("b"); ob.textContent = "Claude can do this: ";
+      ot.append(ob, c.offer);
+      const go = document.createElement("button"); go.type = "button"; go.className = "btn btn-primary btn-sm";
+      go.textContent = "Do it";
+      go.addEventListener("click", async () => {
+        go.disabled = true; go.textContent = "Sent to Claude";
+        const r = await post("/cards/do", {id: c.id});
+        if (!r || !r.ok) { go.textContent = r && r.status === 409 ? "Already done" : "Couldn't send"; }
+      });
+      o.append(ot, go); box.append(o);
+    }
     d.append(box);
   }
   li.append(d);
