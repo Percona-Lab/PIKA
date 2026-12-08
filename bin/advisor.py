@@ -20,6 +20,7 @@ import json, os, queue, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connectors  # noqa: E402
+import usage  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 BIN = ROOT / "bin"
@@ -196,6 +197,7 @@ class Claude:
             cmd += ["--append-system-prompt", system_prompt(model)]
         self.model, self.do, self.turns, self.session = model, do, 0, current_session()
         self.on = connectors_on()
+        self.cost = 0.0                          # the run's cumulative cost so far
         self.born = time.monotonic()
         self.events = queue.Queue()
         self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -232,6 +234,10 @@ class Claude:
             elif t == "text":
                 said.append(ev["text"])
             elif t == "result":
+                try:
+                    self.cost = usage.from_result(ev, current_session() or self.session, self.model, self.cost)
+                except Exception as e:           # counting must never break advice
+                    print(f"[advisor] usage: {e}", file=sys.stderr, flush=True)
                 return not ev.get("is_error"), (ev.get("result") or "").strip()
             elif t == "eof":
                 return False, " ".join(said)[-300:] or "Claude Code stopped"

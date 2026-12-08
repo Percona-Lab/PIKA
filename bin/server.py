@@ -31,6 +31,7 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
 import sessions  # noqa: E402
 import connectors  # noqa: E402
+import usage  # noqa: E402
 import archive  # noqa: E402
 
 ROOT = Path.home() / ".pika"
@@ -229,6 +230,7 @@ def advisor_view():
     st["on"] = connectors.as_list(connectors.effective(raw), ids)
     d = connectors.default_on(raw)
     st["default_on"] = connectors.as_list(connectors.ALL if d is None else d, ids)
+    st["usage"] = usage.summary()
     return st
 
 
@@ -679,8 +681,16 @@ def follow_cards(sup):
     pos = CARDS.stat().st_size if CARDS.exists() else 0
     buf = ""
     linked = None
+    used = None
     while True:
         time.sleep(0.7)
+        try:                                   # token use changed: refresh the usage bar
+            m = (usage.FILE.stat().st_mtime, sessions.load()["current"])
+        except (OSError, KeyError, ValueError):
+            m = None
+        if m != used:
+            used = m
+            sup.broadcast({"type": "usage", **usage.summary()})
         try:
             size = CARDS.stat().st_size
             if size < pos:

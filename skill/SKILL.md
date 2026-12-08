@@ -409,6 +409,8 @@ all connectors are allowed.
 
 When a subagent finishes, its notification is not a message to the user: say
 nothing in chat.
+Do log its token use for the page's usage bar, silently:
+`~/.pika/venv/bin/python -I ~/.pika/bin/usage.py add --tokens <subagent_tokens> --model <model>`.
 
 ## Answering a question
 

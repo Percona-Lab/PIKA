@@ -124,6 +124,8 @@ ol.steps p{margin:0}
 .small{font-size:14px;color:var(--p-mu);margin-top:10px !important}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.grid.g2{grid-template-columns:repeat(2,1fr)}
+@media (max-width:640px){.grid.g2{grid-template-columns:1fr}}
 .card{background:var(--p-well);border:1px solid var(--p-hair);border-radius:8px;padding:22px;
   transition:transform .2s var(--p-ease),border-color .12s ease}
 .card:hover{transform:translateY(-2px);border-color:var(--p-hair2)}
@@ -233,6 +235,24 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <li><h3>Click Allow</h3><p>PIKA opens by itself. The first time it listens, click <b>Allow</b> when your Mac asks. If System Settings opens, switch <b>PIKA</b> on.</p></li>
       <li><h3>Connect Claude <span class="opt">optional</span></h3><p>Want live advice? In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. Advice then uses your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more). Just want transcripts? Skip this, and hide the advice panel with the panel button at the top.</p></li>
     </ol>
+  </section>
+
+  <section class="panel">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M9 10l2 2 4-4"/></svg></span>
+      <h2 class="head">Why not just Zoom notes?</h2>
+    </div>
+    <p class="sub">Even with live advice switched off, PIKA gives you a transcript you keep.</p>
+    <div class="grid g2">
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></span>
+        <h3>Yours, for as long as you want</h3><p>Every session is saved as a file in a folder you choose, and stays until you delete it. Zoom keeps notes only as long as the company's retention setting allows, and they can go when the host deletes the meeting's files.</p></div>
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+        <h3>Every conversation, not only Zoom</h3><p>Google Meet, Slack huddles, meetings in a room and talks at a conference. One place for all of them, in the same format.</p></div>
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></span>
+        <h3>Search and ask later</h3><p>Plain files on your Mac work with any tool. Ask Claude to "search my PIKA transcripts" and it reads them right there, months later.</p></div>
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+        <h3>Nothing leaves your Mac</h3><p>Speech becomes text on your Mac, no audio is ever saved, and no bot joins the call. If you connect Claude, Zoom's own transcript is added to the session too.</p></div>
+    </div>
   </section>
 
   <section class="panel">

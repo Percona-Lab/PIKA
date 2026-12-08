@@ -220,6 +220,12 @@
   .offer-t { margin: 0; font-size: var(--text-caption); }
   .sizer { display: flex; gap: 4px; margin-left: auto; }
   .srcs { position: relative; }
+  .usage { margin-top: 12px; }
+  .usage[hidden] { display: none; }
+  .u-bar { height: 6px; border-radius: 3px; background: var(--p-hair); overflow: hidden; }
+  .u-bar span { display: block; height: 100%; width: 0; background: var(--p-pur); border-radius: 3px; transition: width .4s ease; }
+  .u-txt { margin: 6px 0 0; font-size: var(--text-caption); color: var(--p-mu); }
+  .u-txt b { color: var(--p-tx); font-weight: 600; }
   .srcs > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
   .srcs > summary::-webkit-details-marker { display: none; }
   .srcs > summary::after { content: ""; width: 6px; height: 6px; border: solid var(--p-mu); border-width: 0 1.5px 1.5px 0;
@@ -613,6 +619,10 @@
         <button type="button" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
       </span>
     </div>
+    <div class="usage" id="usage" hidden>
+      <div class="u-bar" aria-hidden="true"><span id="u-sess"></span></div>
+      <p class="u-txt" id="u-txt"></p>
+    </div>
   </div>
   <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.</p>
   <ul class="cards" id="cards"></ul>
@@ -655,6 +665,7 @@ function setAdvisor(st) {
   if ("enabled" in st) $("adv-on").checked = !!st.enabled;
   if (st.model) $("model").value = st.model;
   setConns(st);
+  if (st.usage) setUsage(st.usage);
   if ("linked" in st) {
     linked = !!st.linked;
     const el = $("link");
@@ -688,6 +699,25 @@ function setAdvisor(st) {
 }
 $("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
 $("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
+
+/* ---- token use of live advice: this meeting, today, all time ---- */
+function fmtTok(n) {
+  return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0);
+}
+function setUsage(u) {
+  const box = $("usage"), s = u.session || {}, t = u.today || {}, a = u.all || {};
+  box.hidden = !a.tokens;
+  if (!a.tokens) return;
+  $("u-sess").style.width = (t.tokens ? Math.min(100, 100 * (s.tokens || 0) / t.tokens) : 0) + "%";
+  const txt = $("u-txt");
+  txt.innerHTML = "";
+  const b = (v) => { const el = document.createElement("b"); el.textContent = fmtTok(v); return el; };
+  txt.append("Advice tokens: this meeting ", b(s.tokens), " · today ", b(t.tokens), " · all time ", b(a.tokens));
+  const usd = (v) => "$" + (v || 0).toFixed(2);
+  box.title = `The bar is this meeting's share of today's advice tokens.\n` +
+              `At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}` +
+              ` (${s.turns || 0} / ${t.turns || 0} / ${a.turns || 0} Claude turns).`;
+}
 
 /* ---- connectors advice may read from: this meeting's set, and the default ---- */
 let conns = [], connOn = new Set(), connDef = new Set();
@@ -1180,6 +1210,7 @@ function apply(ev) {
     else if (!$("drawer").hidden && drawerView === "list") openHistory(); return; }
   if (ev.type === "lookup") { if (ev.state === "looking") addLookup(ev); else endLookup(ev); return; }
   if (ev.type === "advisor") { setAdvisor(ev); return; }
+  if (ev.type === "usage") { setUsage(ev); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text,
              body: ev.linked ? "Sent to Claude, waiting for an answer." :
