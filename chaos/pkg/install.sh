@@ -133,14 +133,11 @@ fi
 
 say "Teaching Claude Code about PIKA"
 mkdir -p "$SKILL_DIR"; cp "$SRC/skill/SKILL.md" "$SKILL_DIR/"
-[ -z "$CLAUDE_BIN" ] && CLAUDE_BIN="$(command -v claude || true)"
-[ -z "$CLAUDE_BIN" ] && [ -x "$HOME/.local/bin/claude" ] && CLAUDE_BIN="$HOME/.local/bin/claude"
-if [ -n "$CLAUDE_BIN" ] && ! "$CLAUDE_BIN" mcp get pika-transcripts >/dev/null 2>&1; then
-  # A local, read-only MCP server so Claude can search your saved transcripts.
-  "$CLAUDE_BIN" mcp add -s user pika-transcripts -- "$HOME_DIR/venv/bin/python" -I "$HOME_DIR/bin/mcp_server.py" >/dev/null 2>&1 \
-    && say "  Claude can now search your PIKA transcripts (local MCP server: pika-transcripts)" \
-    || say "  (could not add the transcript search server to Claude Code; PIKA still works)"
-fi
+# Claude Code and the Claude desktop app's Chat can search your saved transcripts
+# through a local, read-only MCP server (pika-transcripts). Only that entry is touched.
+say "Letting Claude search your PIKA transcripts"
+"$HOME_DIR/venv/bin/python" -I "$HOME_DIR/bin/register_mcp.py" \
+  || say "  (could not register the transcript search server; PIKA still works)"
 
 rm -f "$HOME_DIR/bin/install-listener.sh" "$HOME_DIR/bin/pika-listener.swift"   # older versions
 

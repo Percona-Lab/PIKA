@@ -10,7 +10,7 @@ files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pk
          ("skill/SKILL.md", H / "skill/SKILL.md"),
          ("VERSION", H / "VERSION"), ("CHANGELOG.json", H / "CHANGELOG.json"),
          ("LICENSE", H / "LICENSE"), ("NOTICE", H / "NOTICE")]
-for n in ("capture.py", "server.py", "sessions.py", "archive.py", "zoom_import.py", "advise-feed.py", "advisor.py", "connectors.py", "usage.py", "search.py", "mcp_server.py", "names.py", "card.py", "embed.swift", "system-audio.swift", "meeting-watch.swift",
+for n in ("capture.py", "server.py", "sessions.py", "archive.py", "zoom_import.py", "advise-feed.py", "advisor.py", "connectors.py", "usage.py", "search.py", "mcp_server.py", "names.py", "register_mcp.py", "card.py", "embed.swift", "system-audio.swift", "meeting-watch.swift",
           "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
 for p in sorted((H / "ui").rglob("*")):

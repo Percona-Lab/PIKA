@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.16.1",
+  "date": "2026-12-08",
+  "features": [
+   "The Claude desktop app's Chat can search your PIKA transcripts too, not just Claude Code. Installing or updating PIKA sets this up for both, touching nothing else in their settings. Quit and reopen Claude once to pick it up"
+  ]
+ },
+ {
   "version": "2.16.0",
   "date": "2026-12-08",
   "features": [
