@@ -162,6 +162,9 @@
   .btn-primary:hover { background: var(--p-pur-h); }
   .btn-stop { background: var(--p-yellow); color: var(--p-carbon); }
   .btn-stop:hover { background: #e9f23a; }
+  #pause[aria-pressed="true"] { border-color: var(--p-yellow); color: var(--p-yellow); }
+  .meta.paused { color: var(--p-yellow); font-weight: 600; }
+  .meta .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--p-purt); text-decoration: underline; cursor: pointer; }
   .btn:disabled { background: var(--p-hair2); color: var(--p-mu); cursor: not-allowed; }
   .btn-sm { padding: 8px 18px; font-size: var(--text-caption); }
   .btn-ghost { background: transparent; color: var(--p-tx); border-color: var(--p-hair2); }
@@ -215,6 +218,25 @@
   .offer { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--p-hair2); border-radius: 8px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
   .offer-t { margin: 0; font-size: var(--text-caption); }
   .sizer { display: flex; gap: 4px; margin-left: auto; }
+  .srcs { position: relative; }
+  .srcs > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .srcs > summary::-webkit-details-marker { display: none; }
+  .srcs > summary::after { content: ""; width: 6px; height: 6px; border: solid var(--p-mu); border-width: 0 1.5px 1.5px 0;
+                           transform: rotate(45deg) translateY(-2px); margin-left: 2px; }
+  .srcs[open] > summary { border-color: var(--p-pur); }
+  .srcs[open] { flex-basis: 100%; order: 10; }   /* opens in place: the advice panel clips anything floating */
+  .srcs-pop { margin-top: 8px; max-height: 300px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+              gap: 0 8px; background: var(--p-card); border: 1px solid var(--p-hair2); border-radius: 8px; padding: 10px;
+              font-size: var(--text-caption); }
+  .srcs-pop > p, .srcs-pop > .all { grid-column: 1 / -1; }
+  #srcs-list { display: contents; }
+  #srcs-list > p { grid-column: 1 / -1; }
+  .srcs-pop p { margin: 0 0 8px; color: var(--p-mu); }
+  .srcs-pop label { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 4px; cursor: pointer; }
+  .srcs-pop label:hover { background: var(--p-alt); }
+  .srcs-pop input { accent-color: var(--p-pur); width: 16px; height: 16px; margin: 0; }
+  .srcs-pop .all { display: flex; gap: 12px; margin-bottom: 6px; }
+  .srcs-pop .all button { background: none; border: 0; padding: 0; color: var(--p-purt); font: inherit; cursor: pointer; text-decoration: underline; }
   .sizer button { font-family: var(--font-poppins); font-weight: 600; font-size: var(--text-caption);
                   width: 34px; height: 34px; border: 1px solid var(--p-hair2); background: transparent;
                   border-radius: 999px; cursor: pointer; color: var(--p-tx); }
@@ -521,6 +543,7 @@
 
   <div class="actions">
     <button class="btn btn-primary" id="go">Start listening</button>
+    <button class="btn btn-ghost" id="pause" type="button" hidden aria-pressed="false" title="Stop transcribing for now; the session stays open">Pause</button>
     <span class="meta" id="session"></span>
     <span class="spacer"></span>
     <button class="btn btn-ghost btn-sm" id="copy-tx" type="button">Copy transcript</button>
@@ -570,6 +593,14 @@
         <option value="sonnet">Sonnet: balanced</option>
         <option value="opus">Opus: deepest</option>
       </select>
+      <details class="srcs" id="srcs">
+        <summary class="select" id="srcs-sum" title="Which connectors Claude may read from for advice">Connectors: all</summary>
+        <div class="srcs-pop" id="srcs-pop" role="group" aria-label="Connectors for advice">
+          <p>Claude reads these for advice. It never writes to them.</p>
+          <div class="all"><button type="button" id="srcs-all">All</button><button type="button" id="srcs-none">None</button></div>
+          <div id="srcs-list"></div>
+        </div>
+      </details>
       <span class="sizer">
         <button type="button" id="txt-down" aria-label="Smaller advice text">A&minus;</button>
         <button type="button" id="txt-up" aria-label="Larger advice text">A+</button>
@@ -618,6 +649,7 @@ function setAdvisor(st) {
   if (!st) return;
   if ("enabled" in st) $("adv-on").checked = !!st.enabled;
   if (st.model) $("model").value = st.model;
+  setConns(st);
   if ("linked" in st) {
     linked = !!st.linked;
     const el = $("link");
@@ -651,6 +683,41 @@ function setAdvisor(st) {
 }
 $("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
 $("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
+
+/* ---- connectors advice may read from ---- */
+let conns = [], connOff = new Set();
+function renderConns() {
+  const list = $("srcs-list");
+  list.innerHTML = "";
+  if (!conns.length) {
+    const p = list.appendChild(document.createElement("p"));
+    p.textContent = "Your connectors show up here once Claude has answered once.";
+  }
+  for (const c of conns) {
+    const lab = list.appendChild(document.createElement("label"));
+    const cb = lab.appendChild(document.createElement("input"));
+    cb.type = "checkbox"; cb.checked = !connOff.has(c.id); cb.dataset.id = c.id;
+    lab.append(c.label);
+  }
+  const on = conns.filter(c => !connOff.has(c.id)).length;
+  $("srcs-sum").textContent = !conns.length || on === conns.length ? "Connectors: all"
+                            : on === 0 ? "Connectors: none" : `Connectors: ${on} of ${conns.length}`;
+}
+function setConns(st) {
+  if (Array.isArray(st.connectors)) conns = st.connectors;
+  if (Array.isArray(st.off)) connOff = new Set(st.off);
+  if (Array.isArray(st.connectors) || Array.isArray(st.off)) renderConns();
+}
+function saveConns() { renderConns(); post("/advisor", {off: [...connOff]}); }
+$("srcs-list").addEventListener("change", e => {
+  const id = e.target.dataset.id; if (!id) return;
+  e.target.checked ? connOff.delete(id) : connOff.add(id);
+  saveConns();
+});
+$("srcs-all").addEventListener("click", () => { connOff.clear(); saveConns(); });
+$("srcs-none").addEventListener("click", () => { connOff = new Set(conns.map(c => c.id)); saveConns(); });
+document.addEventListener("click", e => { if (!$("srcs").contains(e.target)) $("srcs").open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("srcs").open = false; });
 
 function ago(ts) {
   const d = new Date(ts);
@@ -805,8 +872,45 @@ for (const s of ["me", "them"]) {
 function setRunning(on) {
   running = on;
   renderHeader();
-  $("go").textContent = on ? "Stop" : "Start listening";
+  $("go").textContent = on ? "End session" : "Start listening";
+  $("go").title = on ? "Stop listening and close this session; it stays in History" : "";
   $("go").className = "btn " + (on ? "btn-stop" : "btn-primary");
+  $("pause").hidden = !on;
+  if (!on) setPaused(false);
+}
+let paused = false;
+function setPaused(p) {
+  paused = !!p;
+  const b = $("pause");
+  b.textContent = paused ? "Resume" : "Pause";
+  b.setAttribute("aria-pressed", String(paused));
+  const m = $("session");
+  if (paused) { m.textContent = "Paused: nothing is being transcribed"; m.className = "meta paused"; }
+  else if (m.classList.contains("paused")) { m.textContent = ""; m.className = "meta"; }
+  for (const s of ["me", "them"]) if (paused) $("p-" + s).textContent = "";
+}
+$("pause").addEventListener("click", async () => {
+  $("pause").disabled = true;
+  try { await post("/pause", {on: !paused}); } finally { $("pause").disabled = false; }
+});
+/* End session: the page starts blank; the session is kept in History. */
+let endedNote = false;
+function sessionEnded() {
+  const was = current;
+  endedNote = !!was;
+  $("lines").innerHTML = "";
+  $("empty").style.display = "";
+  $("cards").innerHTML = "";
+  $("cards-empty").style.display = "";
+  for (const s of ["me", "them"]) $("p-" + s).textContent = "";
+  const m = $("session");
+  m.className = "meta"; m.textContent = "";
+  if (was) {
+    m.append("Session saved. ");
+    const b = m.appendChild(document.createElement("button"));
+    b.type = "button"; b.className = "linkish"; b.textContent = "Open it in History";
+    b.addEventListener("click", () => openSession(was.id));
+  }
 }
 
 function setState(src, state, detail) {
@@ -1001,6 +1105,7 @@ async function openSession(id) {
 function apply(ev) {
   if (ev.type === "snapshot") {
     setRunning(!!ev.running);
+    setPaused(!!ev.paused);
     for (const s of ["me", "them"]) {
       const st = ev.status[s];
       setState(s, st ? st.state : "", st ? st.detail : "");
@@ -1010,7 +1115,7 @@ function apply(ev) {
     $("lines").innerHTML = "";
     (ev.lines || []).forEach(addLine);
     $("empty").style.display = (ev.lines || []).length ? "none" : "";
-    $("session").textContent = "";
+    if (!ev.paused) { $("session").textContent = ""; $("session").className = "meta"; }
     setAdvisor(ev.advisor);
     $("cards").innerHTML = "";
     $("cards-empty").style.display = "";
@@ -1046,11 +1151,17 @@ function apply(ev) {
     const el = $("p-" + ev.speaker);
     if (el) el.textContent = ev.text || "";
   } else if (ev.type === "final") {
-    addLine(ev);
+    if (running) addLine(ev);        // a line finished after End session is saved, not shown
   } else if (ev.type === "status") {
     if (ev.event === "starting") {
+      endedNote = false;
       setRunning(true);
       for (const s of ev.sources) setState(s, "starting", "");
+    } else if (ev.event === "paused" || ev.event === "resumed") {
+      setPaused(ev.event === "paused");
+    } else if (ev.event === "ended") {
+      setRunning(false);
+      sessionEnded();
     } else if (ev.event === "ready") {
       setState(ev.source, "ready", ev.detail);
     } else if (ev.event === "failed") {
@@ -1060,13 +1171,15 @@ function apply(ev) {
       $("session").textContent = "";
     } else if (ev.event === "stopped") {
       setRunning(false);
-      $("session").textContent = "";
+      if (!endedNote) $("session").textContent = "";
     } else if (ev.event === "exited") {
       setRunning(false);
       // A deliberate Stop and a crash must never look the same here.
       const bad = ev.expected === false;
-      $("session").textContent = bad ? "capture stopped unexpectedly" : "";
-      $("session").className = bad ? "meta failed" : "meta";
+      if (bad || !endedNote) {
+        $("session").textContent = bad ? "capture stopped unexpectedly" : "";
+        $("session").className = bad ? "meta failed" : "meta";
+      }
       for (const s of ["me", "them"]) {
         setState(s, "", "");
         $("p-" + s).textContent = "";

@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.11.0",
+  "date": "2026-12-08",
+  "features": [
+   "Choose which connectors Claude reads from for live advice: a Connectors picker next to the model in the advice panel",
+   "Pause and Resume while listening: nothing is transcribed while paused, and the session stays open",
+   "Stop is now End session: the page starts blank and the session is saved in History, with a link to open it"
+  ]
+ },
+ {
   "version": "2.10.3",
   "date": "2026-12-08",
   "features": [

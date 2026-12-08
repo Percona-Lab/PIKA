@@ -88,8 +88,12 @@ class Follower:
 def state():
     try:
         s = json.loads(Path(args.state).read_text())
-        return bool(s.get("enabled")), str(s.get("model") or "session")
-    except (OSError, ValueError):
+        model = str(s.get("model") or "session")
+        off = [str(x) for x in s.get("off", []) if isinstance(x, str)]
+        if off:                       # connectors switched off on the page ride along with the model
+            model += " off=" + ",".join(off)
+        return bool(s.get("enabled")), model
+    except (OSError, ValueError, AttributeError):
         return False, "session"
 
 

@@ -104,6 +104,7 @@ def new_session(name=""):
         entry["name"] = clean_name(name)
         data["sessions"].append(entry)
         data["current"] = entry["id"]
+        data.pop("closed", None)
         _write(data)
         return entry
 
@@ -118,9 +119,27 @@ def restart(sid, name=""):
                 if prev and start <= prev:
                     start = prev + datetime.timedelta(seconds=1)
                 s["started"], s["name"] = iso(start), clean_name(name)
+                data.pop("closed", None)
                 _write(data)
                 return s
         return None
+
+
+def close():
+    """End session: the current session is finished and the page starts blank.
+    It stays in History; the next Start opens a new one."""
+    with LOCK:
+        data = load()
+        if not data.get("closed"):
+            data["closed"] = True
+            _write(data)
+
+
+def is_closed():
+    try:
+        return bool(load().get("closed"))
+    except Exception:
+        return False
 
 
 def clean_name(name):

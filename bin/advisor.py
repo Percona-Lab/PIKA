@@ -137,13 +137,21 @@ def tool_info():
         return {}
 
 
+def connectors_off():
+    """Connectors the user switched off for advice on the page."""
+    try:
+        return frozenset(str(x) for x in json.loads((ROOT / "advisor.json").read_text()).get("off", []))
+    except (OSError, ValueError, AttributeError):
+        return frozenset()
+
+
 def allowed_tools(do=False):
     allow = [f"Bash({CARD}:*)", f"Bash({SESS}:*)", f"Bash({ZIMP}:*)", f"Read(/{ROOT}/**)", f"Write(/{WORK}/**)"]
-    info = tool_info()
+    info, off = tool_info(), connectors_off()
     if do:
         allow += [f"mcp__{n}" for n in info.get("servers", [])]       # the click approved one action
     else:
-        allow += info.get("read", [])
+        allow += [t for t in info.get("read", []) if t.count("__") < 2 or t.split("__")[1] not in off]
     allow += [str(t) for t in info.get("allow", [])][:60]
     return allow
 
@@ -188,6 +196,7 @@ class Claude:
         if not do:
             cmd += ["--append-system-prompt", system_prompt(model)]
         self.model, self.do, self.turns, self.session = model, do, 0, current_session()
+        self.off = connectors_off()
         self.born = time.monotonic()
         self.events = queue.Queue()
         self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -288,7 +297,7 @@ class Runner:
     def _session_claude(self, model):
         c = self.cl
         if c is None or not c.alive() or c.model != model or c.turns >= self.MAX_TURNS \
-                or c.session != current_session():
+                or c.session != current_session() or c.off != connectors_off():
             if c is not None:
                 c.close()
             self.cl = c = Claude(model)

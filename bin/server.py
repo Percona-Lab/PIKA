@@ -16,6 +16,7 @@ import json
 import mimetypes
 import os
 import queue
+import re
 import secrets
 import signal
 import subprocess
@@ -187,7 +188,28 @@ def advisor_state():
     except (OSError, ValueError):
         st = {}
     model = st.get("model") if st.get("model") in MODELS else "session"
-    return {"enabled": bool(st.get("enabled")), "model": model}
+    off = [str(x) for x in st.get("off", []) if isinstance(x, str)][:60]
+    return {"enabled": bool(st.get("enabled")), "model": model, "off": off}
+
+
+def connector_label(sid):
+    """claude_ai_Salesforce_Read_Only -> Salesforce Read Only"""
+    name = sid[len("claude_ai_"):] if sid.startswith("claude_ai_") else sid
+    return name.replace("_", " ").replace(" v2", "").strip() or sid
+
+
+def advisor_view():
+    """Advisor state for the page, with the connectors advice can read from."""
+    st = advisor_state()
+    try:
+        info = json.loads((ROOT / "advisor-tools.json").read_text())
+    except (OSError, ValueError):
+        info = {}
+    counts = collections.Counter(t.split("__")[1] for t in info.get("read", [])
+                                 if isinstance(t, str) and t.count("__") >= 2)
+    st["connectors"] = sorted(({"id": sid, "label": connector_label(sid), "tools": n}
+                               for sid, n in counts.items()), key=lambda c: c["label"].lower())
+    return st
 
 
 def _fresh(path, secs=12):
@@ -271,6 +293,7 @@ class Supervisor:
         self.proc = None
         self.expect_exit = False
         self.sources = []
+        self.paused = False
         self.status = {}
         self.session = None
         self.pid = None
@@ -308,9 +331,13 @@ class Supervisor:
     def snapshot(self):
         cur, cur_lines, cur_cards, _ = sessions.contents()
         with self.lock:
+            running = self.proc is not None and self.proc.poll() is None
+            if not running and sessions.is_closed():      # ended: start blank, it's in History
+                cur_lines, cur_cards = [], []
             return {
                 "type": "snapshot",
-                "running": self.proc is not None and self.proc.poll() is None,
+                "running": running,
+                "paused": running and self.paused,
                 "sources": list(self.sources),
                 "status": dict(self.status),
                 "session": self.session,
@@ -318,7 +345,7 @@ class Supervisor:
                 "partials": dict(self.partials),
                 "lines": cur_lines[-300:],
                 "log": list(self.log),
-                "advisor": dict(advisor_state(), linked=advisor_linked(), auto=advisor_auto()),
+                "advisor": dict(advisor_view(), linked=advisor_linked(), auto=advisor_auto()),
                 "cards": cur_cards[-60:],
                 "lookups": open_lookups(),
                 "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
@@ -351,7 +378,10 @@ class Supervisor:
                     elif name == "failed":
                         self.status[ev.get("source")] = {"state": "failed",
                                                          "detail": ev.get("detail", "")}
+                    elif name in ("paused", "resumed"):
+                        self.paused = name == "paused"
                     elif name == "listening":
+                        self.paused = False
                         self.session = ev.get("session")
                         self.pid = ev.get("pid")
                         self.sources = ev.get("sources", [])
@@ -385,8 +415,11 @@ class Supervisor:
             self.partials = {}
             self.session = None
             self.sources = wanted
+            self.paused = False
             if not wanted:
+                sessions.close()
                 self.broadcast({"type": "status", "event": "stopped"})
+                self.broadcast({"type": "status", "event": "ended"})
                 return
             cmd = [str(PYBIN), "-I", str(CAPTURE), "--events"]
             if "me" not in wanted:
@@ -420,6 +453,15 @@ class Supervisor:
     def stop(self):
         with self.lock:
             self._stop()
+
+    def pause(self, on):
+        """Pause or resume transcription without ending the session."""
+        with self.lock:
+            proc = self.proc
+            if proc is None or proc.poll() is not None:
+                return False
+            proc.send_signal(signal.SIGUSR1 if on else signal.SIGUSR2)
+            return True
 
 
 SUP = None
@@ -634,7 +676,7 @@ def follow_cards(sup):
         now_linked = (advisor_linked(), json.dumps(advisor_auto(), sort_keys=True))
         if now_linked != linked:
             linked = now_linked
-            sup.broadcast(dict(advisor_state(), type="advisor", linked=linked[0], auto=advisor_auto()))
+            sup.broadcast(dict(advisor_view(), type="advisor", linked=linked[0], auto=advisor_auto()))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -790,8 +832,11 @@ class Handler(BaseHTTPRequestHandler):
                 st["enabled"] = bool(body["enabled"])
             if body.get("model") in MODELS:
                 st["model"] = body["model"]
+            if isinstance(body.get("off"), list):
+                st["off"] = sorted({str(x) for x in body["off"]
+                                    if isinstance(x, str) and re.fullmatch(r"[\w.-]{1,80}", x)})[:60]
             write_private(ADVISOR, json.dumps(st))
-            out = dict(st, type="advisor", linked=advisor_linked(), auto=advisor_auto())
+            out = dict(advisor_view(), type="advisor", linked=advisor_linked(), auto=advisor_auto())
             SUP.broadcast(out)
             return self._send(200, json.dumps(out).encode(), "application/json")
         if u.path == "/ask":
@@ -872,6 +917,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             SUP.broadcast(dict(entry, type="session-renamed"))
             return self._send(200, json.dumps(entry).encode(), "application/json")
+        if u.path == "/pause":
+            if not SUP.pause(bool(body.get("on"))):
+                return self._send(409, b"not listening", "text/plain")
+            return self._send(200, b'{"ok": true}', "application/json")
         if u.path != "/control":
             return self._send(404, b"not found", "text/plain")
         sources = body.get("sources") or []

@@ -325,6 +325,9 @@ def build_voices(model, threads=1):
 
 # ---------------------------------------------------------------- source
 
+PAUSED = threading.Event()        # set by SIGUSR1 (pause), cleared by SIGUSR2 (resume)
+
+
 class SourceWorker(threading.Thread):
     """One audio source -> one recognizer stream -> finished lines."""
 
@@ -355,7 +358,13 @@ class SourceWorker(threading.Thread):
         self.line_start = 0           # sample index where the current line's audio began
 
     def feed(self, samples):
+        if PAUSED.is_set():           # paused: the audio is dropped unheard
+            return
         self.q.put(samples)
+
+    def flush(self):
+        """Pausing: a little silence so the line being spoken ends and is written."""
+        self.q.put(np.zeros(int(1.5 * SAMPLE_RATE), dtype=np.float32))
 
     def finish(self):
         self.q.put(None)
@@ -804,6 +813,9 @@ def main():
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    toggles = queue.Queue()
+    signal.signal(signal.SIGUSR1, lambda *_: toggles.put(True))
+    signal.signal(signal.SIGUSR2, lambda *_: toggles.put(False))
 
     live = ",".join(w.name_ for w in workers)
     log(f"pid {os.getpid()}")
@@ -812,7 +824,20 @@ def main():
            "sources": [w.name_ for w in workers], "pid": os.getpid()})
     try:
         while not stop.is_set():
-            time.sleep(0.2)
+            try:
+                pause = toggles.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if pause and not PAUSED.is_set():
+                PAUSED.set()
+                for w in workers:
+                    w.flush()
+                log("paused: audio is dropped until resumed")
+                event({"type": "status", "event": "paused"})
+            elif not pause and PAUSED.is_set():
+                PAUSED.clear()
+                log("resumed")
+                event({"type": "status", "event": "resumed"})
     finally:
         if show_partials:
             sys.stderr.write("\r\033[K")

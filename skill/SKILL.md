@@ -235,6 +235,12 @@ exit notification reaches you on its own.
 sentence, and stop the Monitor. Then stay quiet. Do not restart it unless the
 user asks. Never keep implying you are listening after capture is gone.
 
+## Pause
+
+If the user asks to pause or mute, send `kill -USR1 <the exact pid>`; to
+resume, `kill -USR2 <the exact pid>`. While paused the audio is dropped unheard
+and the session stays open. (On the page this is the Pause button.)
+
 ## Stop
 
 When the user asks you to stop:
@@ -386,7 +392,9 @@ ZOOM session=20261206T183400Z start=2026-12-06T18:34:00Z end=2026-12-06T19:10:00
 
 ## Which model answers
 
-`model=` is what the user picked on the page.
+`model=` is what the user picked on the page. An `off=a,b` after it lists
+connectors the user switched off for advice on the page (server names such as
+`claude_ai_Slack`): never use those, and pass the list on in the brief.
 
 - `session`: handle the batch yourself, in this turn.
 - `haiku`, `sonnet`, `opus`: hand the batch to a **background subagent** with
@@ -448,6 +456,7 @@ with read-only lookups only, exactly like any other card.
 > `~/.pika/venv/bin/python -I ~/.pika/bin/card.py KIND "title" "body" --ref "<short quote>" --model <model>`
 > (for an ASK, use kind `reply` and add `--ask <id>`). Most batches deserve
 > **zero** cards - only write one that the user would be glad to see mid-call.
+> Do not use these connectors, which the user switched off: `<the off= list, or none>`.
 > You may use **read-only** lookups from the connected tools to make advice
 > specific and correct (Percona docs, Jira/Confluence search, Salesforce
 > records, Drive/Slack search). Never create, send, post, update, delete or
