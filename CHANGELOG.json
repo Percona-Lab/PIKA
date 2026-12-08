@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.10.2",
+  "date": "2026-12-07",
+  "features": [
+   "New icon: the G.O.A.T. in a Percona-yellow speech bubble. Updating keeps your Microphone and Screen Recording permissions"
+  ]
+ },
+ {
   "version": "2.10.1",
   "date": "2026-12-07",
   "features": [

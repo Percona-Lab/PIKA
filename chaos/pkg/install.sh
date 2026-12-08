@@ -134,6 +134,9 @@ rm -f "$HOME_DIR/bin/install-listener.sh" "$HOME_DIR/bin/pika-listener.swift"   
 if [ "$APP" -eq 1 ]; then
   say "Installing the PIKA app"
   "$HOME_DIR/bin/install-app.sh" >/dev/null || die "The PIKA app did not install."
+  # The current icon as a Finder custom icon: it sits outside the app's signed
+  # contents, so a new icon never costs the Microphone or Screen Recording grants.
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile("'"$HOME_DIR"'/ui/icons/icon-1024.png"), "'"$HOME"'/Applications/PIKA.app", 0)' >/dev/null 2>&1 || true
   cat <<DONE
 
 PIKA $(cat "$HOME_DIR/VERSION") is installed. Open it any time: press Command-Space and type PIKA.
