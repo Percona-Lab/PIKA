@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.10.3",
+  "date": "2026-12-08",
+  "features": [
+   "Simpler icon in PIKA's own colours: a white speech bubble on carbon with the purple corner. Updating keeps your Microphone and Screen Recording permissions"
+  ]
+ },
+ {
   "version": "2.10.2",
   "date": "2026-12-07",
   "features": [
