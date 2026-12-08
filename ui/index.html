@@ -220,8 +220,15 @@
   .offer-t { margin: 0; font-size: var(--text-caption); }
   .sizer { display: flex; gap: 4px; margin-left: auto; }
   .srcs { position: relative; }
-  .usage { margin-top: 12px; }
+  .usage { width: min(360px, calc(100vw - 16px)); }
   .usage[hidden] { display: none; }
+  .u-chip { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .u-chip[hidden] { display: none; }
+  .u-chip[aria-expanded="true"] { border-color: var(--p-pur); }
+  .u-mini { display: flex; width: 36px; height: 5px; border-radius: 3px; background: var(--p-hair); overflow: hidden; }
+  .u-mini span { display: block; height: 100%; width: 0; }
+  .u-mini span:first-child { background: #4f8ff7; }
+  .u-mini span:last-child { background: var(--u-sess, #f6fe54); }
   .usage { --u-other: #4f8ff7; --u-pika: var(--p-pur); --u-sess: #f6fe54; }
   .u-head { margin: 0 0 8px; font-size: var(--text-caption); color: var(--p-mu); }
   .u-row { margin-bottom: 10px; }
@@ -246,8 +253,12 @@
   .srcs > summary::after { content: ""; width: 6px; height: 6px; border: solid var(--p-mu); border-width: 0 1.5px 1.5px 0;
                            transform: rotate(45deg) translateY(-2px); margin-left: 2px; }
   .srcs[open] > summary { border-color: var(--p-pur); }
-  .srcs[open] { flex-basis: 100%; order: 10; }   /* opens in place: the advice panel clips anything floating */
-  .srcs-pop { margin-top: 8px; max-height: 300px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  /* Popovers float above the page (position: fixed), so the advice panel never clips them
+     and the cards keep their room. placePop() puts them under their button. */
+  .floatpop { position: fixed; z-index: 60; background: var(--p-card); border: 1px solid var(--p-hair2);
+              border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,.4); padding: 12px 14px;
+              max-height: min(70vh, 460px); overflow: auto; }
+  .srcs-pop { width: min(400px, calc(100vw - 16px)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
               gap: 0 8px; background: var(--p-card); border: 1px solid var(--p-hair2); border-radius: 8px; padding: 10px;
               font-size: var(--text-caption); }
   .srcs-pop > p, .srcs-pop > .all { grid-column: 1 / -1; }
@@ -291,7 +302,14 @@
   .cards li.action { --edge: var(--p-act); border-left-color: var(--p-act); }
   .cards li.risk { --edge: var(--p-badt); border-left-color: var(--p-badt); }
   .cards li.decision { --edge: var(--p-purt); border-left-color: var(--p-purt); }
-  .cards li.fresh { background: var(--p-tint); transition: none; }
+  /* New advice: drops in and flashes yellow three times, then keeps a yellow edge until you look */
+  .cards li.fresh { animation: cardin .45s var(--p-ease), flash 1s ease .1s 3; transition: none; }
+  .cards li.unseen { border-left-color: #f6fe54 !important; }
+  @keyframes cardin { from { transform: translateY(-10px) scale(.98); opacity: 0; } }
+  @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(246, 254, 84, 0); background: var(--p-card); }
+                     40% { box-shadow: 0 0 0 3px rgba(246, 254, 84, .95); background: var(--p-tint); } }
+  @media (prefers-reduced-motion: reduce) { .cards li.fresh { animation: none; background: var(--p-tint); } }
+  #notify[aria-pressed="true"] { color: var(--p-carbon, #282727); background: #f6fe54; border-color: #f6fe54; }
   .cards details { padding: 0 var(--spacing-4); }
   .cards summary { list-style: none; cursor: pointer; display: flex; align-items: center;
                    gap: var(--spacing-3); padding: var(--spacing-4) 0; }
@@ -619,7 +637,7 @@
       </select>
       <details class="srcs" id="srcs">
         <summary class="select" id="srcs-sum" title="Which connectors Claude may read from for advice">Connectors: all</summary>
-        <div class="srcs-pop" id="srcs-pop" role="group" aria-label="Connectors for advice">
+        <div class="srcs-pop floatpop" id="srcs-pop" role="group" aria-label="Connectors for advice">
           <p>Claude reads the ticked ones for advice in this meeting. It never writes to them.</p>
           <div class="all"><button type="button" id="srcs-all">All</button><button type="button" id="srcs-none">None</button></div>
           <div id="srcs-list"></div>
@@ -627,14 +645,17 @@
             <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
+      <button type="button" class="select u-chip" id="u-chip" hidden aria-expanded="false" aria-controls="usage"
+              title="Your usage limits and what PIKA used. Click for details."><span class="u-mini" aria-hidden="true"><span></span><span></span></span><span id="u-chip-txt"></span></button>
       <span class="sizer">
-        <button type="button" id="txt-down" aria-label="Smaller advice text">A&minus;</button>
-        <button type="button" id="txt-up" aria-label="Larger advice text">A+</button>
+        <button type="button" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
+        <button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button>
+        <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button>
         <button type="button" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <button type="button" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
       </span>
     </div>
-    <div class="usage" id="usage" hidden>
+    <div class="usage floatpop" id="usage" hidden role="dialog" aria-label="Usage">
       <div id="u-limits" hidden>
         <p class="u-head">Your usage limits</p>
         <div class="u-row" id="u-five_hour"><div class="u-top"><span class="u-name">5-hour limit</span><span class="u-meta"></span></div>
@@ -722,6 +743,76 @@ function setAdvisor(st) {
 $("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
 $("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
 
+/* ---- new advice: Mac notifications while you look elsewhere, and a title that says so ---- */
+let notifyOn = false, unseen = 0;
+try { notifyOn = localStorage.getItem("pika-notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (e) {}
+function renderNotify() {
+  const b = $("notify");
+  b.setAttribute("aria-pressed", String(notifyOn));
+  b.title = "Mac notifications for new advice: " + (notifyOn ? "on. Click to turn off." : "off. Click to turn on.");
+}
+$("notify").addEventListener("click", async () => {
+  if (!("Notification" in window)) { $("notify").title = "This browser can't show notifications."; return; }
+  if (!notifyOn && Notification.permission !== "granted") {
+    const r = await Notification.requestPermission();
+    if (r !== "granted") { $("notify").title = "Notifications are blocked for PIKA. Allow them in the browser's site settings."; return; }
+  }
+  notifyOn = !notifyOn;
+  try { localStorage.setItem("pika-notify", notifyOn ? "1" : "0"); } catch (e) {}
+  renderNotify();
+});
+renderNotify();
+function looking() { return document.visibilityState === "visible" && document.hasFocus(); }
+function notifyCard(c) {
+  if (looking()) return;
+  unseen++;
+  document.title = `(${unseen}) New advice · PIKA`;
+  if (!notifyOn) return;
+  try {
+    const n = new Notification((c.kind ? c.kind[0].toUpperCase() + c.kind.slice(1) + ": " : "") + (c.title || "New advice"),
+                               {body: c.body || "", tag: c.id || undefined, icon: "/ui/icons/icon-192.png", silent: false});
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch (e) {}
+}
+function seen() {
+  if (!looking()) return;
+  unseen = 0;
+  renderHeader();                                    // puts the normal title back
+}
+addEventListener("focus", seen);
+document.addEventListener("visibilitychange", seen);
+$("cards").addEventListener("mouseenter", () => {
+  for (const li of document.querySelectorAll("#cards li.unseen")) li.classList.remove("unseen");
+});
+
+/* ---- floating popovers: under their button, closed by a click outside or Esc ---- */
+function placePop(pop, trigger) {
+  const r = trigger.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  const below = r.bottom + 6, above = r.top - 6 - h;
+  pop.style.left = left + "px";
+  pop.style.top = (below + h <= innerHeight - 8 || above < 8 ? below : above) + "px";
+}
+function toggleUsage(open) {
+  const pop = $("usage"), chip = $("u-chip");
+  open = open === undefined ? pop.hidden : open;
+  pop.hidden = !open;
+  chip.setAttribute("aria-expanded", String(open));
+  if (open) { $("srcs").open = false; placePop(pop, chip); }
+}
+$("u-chip").addEventListener("click", (e) => { e.stopPropagation(); toggleUsage(); });
+$("srcs").addEventListener("toggle", () => {
+  if ($("srcs").open) { toggleUsage(false); placePop($("srcs-pop"), $("srcs-sum")); }
+});
+document.addEventListener("click", (e) => {
+  if (!$("usage").hidden && !$("usage").contains(e.target)) toggleUsage(false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleUsage(false); });
+for (const ev of ["resize", "scroll"]) addEventListener(ev, () => {
+  if (!$("usage").hidden) placePop($("usage"), $("u-chip"));
+  if ($("srcs").open) placePop($("srcs-pop"), $("srcs-sum"));
+}, true);
+
 /* ---- token use of live advice: this meeting, today, all time ---- */
 function fmtTok(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0);
@@ -729,8 +820,19 @@ function fmtTok(n) {
 function setUsage(u) {
   const box = $("usage"), s = u.session || {}, t = u.today || {}, a = u.all || {}, L = u.limits || {};
   const haveLimits = !!(L.five_hour || L.seven_day);
-  box.hidden = !a.tokens && !haveLimits;
-  if (box.hidden) return;
+  $("u-chip").hidden = !a.tokens && !haveLimits;
+  if ($("u-chip").hidden) return;
+  { // the chip: the 5-hour limit at a glance, this session in yellow
+    const w = L.five_hour, [o, ss] = $("u-chip").querySelectorAll(".u-mini span");
+    if (w) {
+      const used = Math.min(1, w.used || 0), sp = Math.min(used, w.session_pct || 0);
+      o.style.width = 100 * (used - sp) + "%"; ss.style.width = 100 * sp + "%";
+      $("u-chip-txt").textContent = "Usage " + Math.round(100 * used) + "%";
+      $("u-chip").title = `5-hour limit ${Math.round(100 * used)}% used; this PIKA session ${fmtTok(w.session_tokens)} tokens. Click for details.`;
+    } else {
+      $("u-chip-txt").textContent = "Usage " + fmtTok(s.tokens);
+    }
+  }
   const pct = (v) => Math.round(100 * (v || 0)) + "%";
   const usd = (v) => "$" + (v || 0).toFixed(2);
   $("u-limits").hidden = !haveLimits;
@@ -875,7 +977,11 @@ function addCard(c, pending, fresh) {
   }
   li.append(d);
   if (pending) li.dataset.ask = pending;
-  if (fresh) { li.classList.add("fresh"); setTimeout(() => li.classList.remove("fresh"), 2500); }
+  if (fresh) {
+    li.classList.add("fresh", "unseen");
+    setTimeout(() => li.classList.remove("fresh"), 3600);
+    notifyCard(c);
+  }
   ul.prepend(li);
   ul.scrollTop = 0;
   while (ul.children.length > 30) ul.lastChild.remove();

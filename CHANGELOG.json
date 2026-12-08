@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.15.0",
+  "date": "2026-12-08",
+  "features": [
+   "More room for advice: usage limits sit behind a small Usage button, and the connector list opens as a popover",
+   "New advice drops in and flashes yellow, keeps a yellow edge until you look, and the tab title counts unseen advice",
+   "Mac notifications for new advice while you're in another app: the bell in the advice panel"
+  ]
+ },
+ {
   "version": "2.14.0",
   "date": "2026-12-08",
   "features": [
