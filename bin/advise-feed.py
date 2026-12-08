@@ -22,6 +22,8 @@ because the user asked them.
 """
 import argparse, json, os, re, sys, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connectors  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 ap = argparse.ArgumentParser()
@@ -88,13 +90,16 @@ class Follower:
 def state():
     try:
         s = json.loads(Path(args.state).read_text())
-        model = str(s.get("model") or "session")
-        off = [str(x) for x in s.get("off", []) if isinstance(x, str)]
-        if off:                       # connectors switched off on the page ride along with the model
-            model += " off=" + ",".join(off)
+        model = str(s.get("model") or "haiku")
+        eff = connectors.effective(s)  # this meeting's connectors ride along with the model
+        if eff is not connectors.ALL:
+            if isinstance(eff, tuple):
+                model += " off=" + ",".join(sorted(eff[1]))
+            else:
+                model += " connectors=" + (",".join(sorted(eff)) or "none")
         return bool(s.get("enabled")), model
     except (OSError, ValueError, AttributeError):
-        return False, "session"
+        return False, "haiku"
 
 
 def one_line(s):

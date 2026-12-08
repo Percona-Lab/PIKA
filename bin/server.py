@@ -30,6 +30,7 @@ from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
 import sessions  # noqa: E402
+import connectors  # noqa: E402
 import archive  # noqa: E402
 
 ROOT = Path.home() / ".pika"
@@ -187,9 +188,24 @@ def advisor_state():
         st = json.loads(ADVISOR.read_text())
     except (OSError, ValueError):
         st = {}
-    model = st.get("model") if st.get("model") in MODELS else "session"
-    off = [str(x) for x in st.get("off", []) if isinstance(x, str)][:60]
-    return {"enabled": bool(st.get("enabled")), "model": model, "off": off}
+    model = st.get("model") if st.get("model") in MODELS else "haiku"    # Haiku unless chosen
+    return {"enabled": bool(st.get("enabled")), "model": model}
+
+
+def advisor_raw():
+    try:
+        st = json.loads(ADVISOR.read_text())
+        return st if isinstance(st, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def advisor_save(**changes):
+    """Update advisor.json, keeping every key the page does not send."""
+    st = advisor_raw()
+    st.update(changes)
+    st.setdefault("model", advisor_state()["model"])
+    write_private(ADVISOR, json.dumps(st))
 
 
 def connector_label(sid):
@@ -209,6 +225,10 @@ def advisor_view():
                                  if isinstance(t, str) and t.count("__") >= 2)
     st["connectors"] = sorted(({"id": sid, "label": connector_label(sid), "tools": n}
                                for sid, n in counts.items()), key=lambda c: c["label"].lower())
+    raw, ids = advisor_raw(), [c["id"] for c in st["connectors"]]
+    st["on"] = connectors.as_list(connectors.effective(raw), ids)
+    d = connectors.default_on(raw)
+    st["default_on"] = connectors.as_list(connectors.ALL if d is None else d, ids)
     return st
 
 
@@ -265,8 +285,7 @@ def claude_connect():
         return {"ok": False, "error": str(e)}
     write_private(AUTO_STATUS, json.dumps({"state": "connecting", "detail": "Waiting for you to authorize in your browser."}))
     # Live advice on by default once connected: this is what people install PIKA for.
-    st = advisor_state(); st["enabled"] = True
-    write_private(ADVISOR, json.dumps(st))
+    advisor_save(enabled=True)
     return {"ok": True, "waiting": True}
 
 
@@ -332,12 +351,17 @@ class Supervisor:
         cur, cur_lines, cur_cards, _ = sessions.contents()
         with self.lock:
             running = self.proc is not None and self.proc.poll() is None
+            resume = None
             if not running and sessions.is_closed():      # ended: start blank, it's in History
                 cur_lines, cur_cards = [], []
+                r = sessions.resumable()
+                if r:
+                    resume = {"id": r[0]["id"], "name": r[0].get("name", ""), "started": r[0]["started"], "until": r[1]}
             return {
                 "type": "snapshot",
                 "running": running,
                 "paused": running and self.paused,
+                "resumable": resume,
                 "sources": list(self.sources),
                 "status": dict(self.status),
                 "session": self.session,
@@ -420,6 +444,7 @@ class Supervisor:
                 sessions.close()
                 self.broadcast({"type": "status", "event": "stopped"})
                 self.broadcast({"type": "status", "event": "ended"})
+                self.broadcast(self.snapshot())          # blank page, with Continue for 30 min
                 return
             cmd = [str(PYBIN), "-I", str(CAPTURE), "--events"]
             if "me" not in wanted:
@@ -827,15 +852,18 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._send(400, b"bad json", "text/plain")
         if u.path == "/advisor":
-            st = advisor_state()
+            ch = {}
             if "enabled" in body:
-                st["enabled"] = bool(body["enabled"])
+                ch["enabled"] = bool(body["enabled"])
             if body.get("model") in MODELS:
-                st["model"] = body["model"]
-            if isinstance(body.get("off"), list):
-                st["off"] = sorted({str(x) for x in body["off"]
-                                    if isinstance(x, str) and re.fullmatch(r"[\w.-]{1,80}", x)})[:60]
-            write_private(ADVISOR, json.dumps(st))
+                ch["model"] = body["model"]
+            if isinstance(body.get("on"), list):              # this meeting's connectors
+                ch["on"] = sorted({str(x) for x in body["on"]
+                                   if isinstance(x, str) and re.fullmatch(r"[\w.-]{1,80}", x)})[:60]
+                ch["on_session"] = sessions.load()["current"]
+                if body.get("save_default"):                  # and every meeting from now on
+                    ch["default_on"] = ch["on"]
+            advisor_save(**ch)
             out = dict(advisor_view(), type="advisor", linked=advisor_linked(), auto=advisor_auto())
             SUP.broadcast(out)
             return self._send(200, json.dumps(out).encode(), "application/json")
@@ -929,9 +957,12 @@ class Handler(BaseHTTPRequestHandler):
         with SUP.lock:
             idle = SUP.proc is None or SUP.proc.poll() is not None
         if sources and idle:
-            if "name" in body:                          # what the box says as Start is pressed
-                SUP.next_name = sessions.clean_name(body.get("name"))
-            fresh_session(SUP)
+            if body.get("resume") and sessions.reopen():  # Continue the session that just ended
+                SUP.broadcast(SUP.snapshot())            # its lines and cards come back
+            else:
+                if "name" in body:                      # what the box says as Start is pressed
+                    SUP.next_name = sessions.clean_name(body.get("name"))
+                fresh_session(SUP)
         SUP.set_sources([str(s) for s in sources])
         with SUP.lock:
             # Started (or restarted) during a Zoom meeting with auto on: it ends with the

@@ -18,6 +18,8 @@ answers and this one stands aside, so no card is written twice.
 """
 import json, os, queue, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connectors  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 BIN = ROOT / "bin"
@@ -137,21 +139,18 @@ def tool_info():
         return {}
 
 
-def connectors_off():
-    """Connectors the user switched off for advice on the page."""
-    try:
-        return frozenset(str(x) for x in json.loads((ROOT / "advisor.json").read_text()).get("off", []))
-    except (OSError, ValueError, AttributeError):
-        return frozenset()
+def connectors_on():
+    """This meeting's connector choice from the page (see connectors.py)."""
+    return connectors.effective()
 
 
 def allowed_tools(do=False):
     allow = [f"Bash({CARD}:*)", f"Bash({SESS}:*)", f"Bash({ZIMP}:*)", f"Read(/{ROOT}/**)", f"Write(/{WORK}/**)"]
-    info, off = tool_info(), connectors_off()
+    info, on = tool_info(), connectors_on()
     if do:
         allow += [f"mcp__{n}" for n in info.get("servers", [])]       # the click approved one action
     else:
-        allow += [t for t in info.get("read", []) if t.count("__") < 2 or t.split("__")[1] not in off]
+        allow += [t for t in info.get("read", []) if t.count("__") >= 2 and connectors.allows(on, t.split("__")[1])]
     allow += [str(t) for t in info.get("allow", [])][:60]
     return allow
 
@@ -196,7 +195,7 @@ class Claude:
         if not do:
             cmd += ["--append-system-prompt", system_prompt(model)]
         self.model, self.do, self.turns, self.session = model, do, 0, current_session()
-        self.off = connectors_off()
+        self.on = connectors_on()
         self.born = time.monotonic()
         self.events = queue.Queue()
         self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -297,7 +296,7 @@ class Runner:
     def _session_claude(self, model):
         c = self.cl
         if c is None or not c.alive() or c.model != model or c.turns >= self.MAX_TURNS \
-                or c.session != current_session() or c.off != connectors_off():
+                or c.session != current_session() or c.on != connectors_on():
             if c is not None:
                 c.close()
             self.cl = c = Claude(model)
@@ -379,9 +378,9 @@ def advice_on():
 
 def advice_model():
     try:
-        return str(json.loads((ROOT / "advisor.json").read_text()).get("model", "sonnet"))
+        return str(json.loads((ROOT / "advisor.json").read_text()).get("model", "haiku"))
     except (OSError, ValueError):
-        return "sonnet"
+        return "haiku"
 
 
 def state():

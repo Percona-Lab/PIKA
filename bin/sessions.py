@@ -105,6 +105,7 @@ def new_session(name=""):
         data["sessions"].append(entry)
         data["current"] = entry["id"]
         data.pop("closed", None)
+        data.pop("closed_at", None)
         _write(data)
         return entry
 
@@ -120,6 +121,7 @@ def restart(sid, name=""):
                     start = prev + datetime.timedelta(seconds=1)
                 s["started"], s["name"] = iso(start), clean_name(name)
                 data.pop("closed", None)
+                data.pop("closed_at", None)
                 _write(data)
                 return s
         return None
@@ -132,7 +134,39 @@ def close():
         data = load()
         if not data.get("closed"):
             data["closed"] = True
+            data["closed_at"] = iso(now())
             _write(data)
+
+
+REOPEN_MIN = 30     # an ended session can be continued for this many minutes
+
+
+def resumable():
+    """The session just ended, if it can still be continued: (entry, until) or None."""
+    try:
+        data = load()
+    except Exception:
+        return None
+    at = parse(data.get("closed_at", "")) if data.get("closed") else None
+    if not at:
+        return None
+    until = at + datetime.timedelta(minutes=REOPEN_MIN)
+    if now() >= until:
+        return None
+    cur = next((s for s in data["sessions"] if s["id"] == data["current"]), None)
+    return (cur, iso(until)) if cur else None
+
+
+def reopen():
+    """Continue the session that just ended (within REOPEN_MIN). Returns it, or None."""
+    with LOCK:
+        if not resumable():
+            return None
+        data = load()
+        data.pop("closed", None)
+        data.pop("closed_at", None)
+        _write(data)
+        return next((s for s in data["sessions"] if s["id"] == data["current"]), None)
 
 
 def is_closed():

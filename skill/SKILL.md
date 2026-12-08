@@ -392,9 +392,11 @@ ZOOM session=20261206T183400Z start=2026-12-06T18:34:00Z end=2026-12-06T19:10:00
 
 ## Which model answers
 
-`model=` is what the user picked on the page. An `off=a,b` after it lists
-connectors the user switched off for advice on the page (server names such as
-`claude_ai_Slack`): never use those, and pass the list on in the brief.
+`model=` is what the user picked on the page. A `connectors=a,b` after it
+lists the only connectors the user allows for this meeting (server names such as
+`claude_ai_Slack`; `connectors=none` means none): use no others, and pass the
+list on in the brief. An older `off=a,b` lists ones not to use. With neither,
+all connectors are allowed.
 
 - `session`: handle the batch yourself, in this turn.
 - `haiku`, `sonnet`, `opus`: hand the batch to a **background subagent** with
@@ -456,7 +458,7 @@ with read-only lookups only, exactly like any other card.
 > `~/.pika/venv/bin/python -I ~/.pika/bin/card.py KIND "title" "body" --ref "<short quote>" --model <model>`
 > (for an ASK, use kind `reply` and add `--ask <id>`). Most batches deserve
 > **zero** cards - only write one that the user would be glad to see mid-call.
-> Do not use these connectors, which the user switched off: `<the off= list, or none>`.
+> Connectors you may use for lookups: `<the connectors= list, "none", or "all except" the off= list>`; use no others.
 > You may use **read-only** lookups from the connected tools to make advice
 > specific and correct (Percona docs, Jira/Confluence search, Salesforce
 > records, Drive/Slack search). Never create, send, post, update, delete or

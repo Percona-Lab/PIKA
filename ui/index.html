@@ -162,6 +162,7 @@
   .btn-primary:hover { background: var(--p-pur-h); }
   .btn-stop { background: var(--p-yellow); color: var(--p-carbon); }
   .btn-stop:hover { background: #e9f23a; }
+  #pause[hidden] { display: none; }
   #pause[aria-pressed="true"] { border-color: var(--p-yellow); color: var(--p-yellow); }
   .meta.paused { color: var(--p-yellow); font-weight: 600; }
   .meta .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--p-purt); text-decoration: underline; cursor: pointer; }
@@ -231,6 +232,8 @@
   .srcs-pop > p, .srcs-pop > .all { grid-column: 1 / -1; }
   #srcs-list { display: contents; }
   #srcs-list > p { grid-column: 1 / -1; }
+  .srcs-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+               flex-wrap: wrap; border-top: 1px solid var(--p-hair); margin-top: 8px; padding-top: 10px; color: var(--p-mu); }
   .srcs-pop p { margin: 0 0 8px; color: var(--p-mu); }
   .srcs-pop label { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 4px; cursor: pointer; }
   .srcs-pop label:hover { background: var(--p-alt); }
@@ -589,16 +592,18 @@
       <label class="switch"><input class="toggle" type="checkbox" id="adv-on" aria-label="Live advice">Live advice</label>
       <select class="select" id="model" aria-label="Advisor model">
         <option value="session">Session's model</option>
-        <option value="haiku">Haiku: fastest</option>
+        <option value="haiku" selected>Haiku: fastest</option>
         <option value="sonnet">Sonnet: balanced</option>
         <option value="opus">Opus: deepest</option>
       </select>
       <details class="srcs" id="srcs">
         <summary class="select" id="srcs-sum" title="Which connectors Claude may read from for advice">Connectors: all</summary>
         <div class="srcs-pop" id="srcs-pop" role="group" aria-label="Connectors for advice">
-          <p>Claude reads these for advice. It never writes to them.</p>
+          <p>Claude reads the ticked ones for advice in this meeting. It never writes to them.</p>
           <div class="all"><button type="button" id="srcs-all">All</button><button type="button" id="srcs-none">None</button></div>
           <div id="srcs-list"></div>
+          <div class="srcs-foot"><span id="srcs-def"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
       <span class="sizer">
@@ -684,8 +689,9 @@ function setAdvisor(st) {
 $("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
 $("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
 
-/* ---- connectors advice may read from ---- */
-let conns = [], connOff = new Set();
+/* ---- connectors advice may read from: this meeting's set, and the default ---- */
+let conns = [], connOn = new Set(), connDef = new Set();
+const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 function renderConns() {
   const list = $("srcs-list");
   list.innerHTML = "";
@@ -696,26 +702,36 @@ function renderConns() {
   for (const c of conns) {
     const lab = list.appendChild(document.createElement("label"));
     const cb = lab.appendChild(document.createElement("input"));
-    cb.type = "checkbox"; cb.checked = !connOff.has(c.id); cb.dataset.id = c.id;
+    cb.type = "checkbox"; cb.checked = connOn.has(c.id); cb.dataset.id = c.id;
     lab.append(c.label);
   }
-  const on = conns.filter(c => !connOff.has(c.id)).length;
-  $("srcs-sum").textContent = !conns.length || on === conns.length ? "Connectors: all"
+  const on = conns.filter(c => connOn.has(c.id)).length;
+  $("srcs-sum").textContent = !conns.length ? "Connectors" : on === conns.length ? "Connectors: all"
                             : on === 0 ? "Connectors: none" : `Connectors: ${on} of ${conns.length}`;
+  const isDef = sameSet(connOn, connDef);
+  $("srcs-def").textContent = isDef ? "This is your default." : "Only this meeting.";
+  $("srcs-save").disabled = isDef || !conns.length;
+  $("srcs-save").textContent = isDef ? "Saved as default" : "Save as default for all meetings";
 }
 function setConns(st) {
   if (Array.isArray(st.connectors)) conns = st.connectors;
-  if (Array.isArray(st.off)) connOff = new Set(st.off);
-  if (Array.isArray(st.connectors) || Array.isArray(st.off)) renderConns();
+  if (Array.isArray(st.on)) connOn = new Set(st.on);
+  if (Array.isArray(st.default_on)) connDef = new Set(st.default_on);
+  if (Array.isArray(st.connectors) || Array.isArray(st.on)) renderConns();
 }
-function saveConns() { renderConns(); post("/advisor", {off: [...connOff]}); }
+function saveConns(asDefault) {
+  if (asDefault) connDef = new Set(connOn);
+  renderConns();
+  post("/advisor", asDefault ? {on: [...connOn], save_default: true} : {on: [...connOn]});
+}
 $("srcs-list").addEventListener("change", e => {
   const id = e.target.dataset.id; if (!id) return;
-  e.target.checked ? connOff.delete(id) : connOff.add(id);
-  saveConns();
+  e.target.checked ? connOn.add(id) : connOn.delete(id);
+  saveConns(false);
 });
-$("srcs-all").addEventListener("click", () => { connOff.clear(); saveConns(); });
-$("srcs-none").addEventListener("click", () => { connOff = new Set(conns.map(c => c.id)); saveConns(); });
+$("srcs-all").addEventListener("click", () => { connOn = new Set(conns.map(c => c.id)); saveConns(false); });
+$("srcs-none").addEventListener("click", () => { connOn.clear(); saveConns(false); });
+$("srcs-save").addEventListener("click", () => saveConns(true));
 document.addEventListener("click", e => { if (!$("srcs").contains(e.target)) $("srcs").open = false; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("srcs").open = false; });
 
@@ -894,7 +910,30 @@ $("pause").addEventListener("click", async () => {
   try { await post("/pause", {on: !paused}); } finally { $("pause").disabled = false; }
 });
 /* End session: the page starts blank; the session is kept in History. */
-let endedNote = false;
+/* An ended session can be continued for 30 minutes. */
+let endedNote = false, resumeTimer = null;
+function renderResume(r) {
+  clearTimeout(resumeTimer);
+  const left = r ? Date.parse(r.until) - Date.now() : 0;
+  if (!r || !(left > 0)) { if (endedNote) { $("session").textContent = ""; endedNote = false; } return; }
+  endedNote = true;
+  const m = $("session");
+  m.className = "meta"; m.textContent = "";
+  m.append((r.name ? `"${r.name}"` : "Session") + " saved. ");
+  const open = m.appendChild(document.createElement("button"));
+  open.type = "button"; open.className = "linkish"; open.textContent = "Open in History";
+  open.addEventListener("click", () => openSession(r.id));
+  m.append(" · ");
+  const go = m.appendChild(document.createElement("button"));
+  go.type = "button"; go.className = "linkish";
+  go.textContent = "Continue it (until " + new Date(r.until).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + ")";
+  go.title = "Start listening again in the same session";
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    try { await post("/control", {sources: wanted(), resume: true}); } finally { go.disabled = false; }
+  });
+  resumeTimer = setTimeout(() => renderResume(null), left);
+}
 function sessionEnded() {
   const was = current;
   endedNote = !!was;
@@ -1116,6 +1155,7 @@ function apply(ev) {
     (ev.lines || []).forEach(addLine);
     $("empty").style.display = (ev.lines || []).length ? "none" : "";
     if (!ev.paused) { $("session").textContent = ""; $("session").className = "meta"; }
+    renderResume(ev.running ? null : ev.resumable);
     setAdvisor(ev.advisor);
     $("cards").innerHTML = "";
     $("cards-empty").style.display = "";
