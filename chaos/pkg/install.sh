@@ -114,6 +114,11 @@ swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" \
 swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework CoreGraphics \
   -o "$HOME_DIR/bin/meeting-watch" "$HOME_DIR/bin/meeting-watch.swift" \
   || die "The Zoom meeting helper did not build."
+# Search by meaning uses Apple's on-device language model (macOS 14+). Without it,
+# transcript search still works, by exact words.
+swiftc -O -target "$(uname -m)-apple-macos14.0" -framework NaturalLanguage \
+  -o "$HOME_DIR/bin/embed" "$HOME_DIR/bin/embed.swift" 2>/dev/null \
+  || { rm -f "$HOME_DIR/bin/embed"; say "  (search by meaning needs macOS 14; search will use exact words)"; }
 
 for f in lines.jsonl cards.jsonl asks.jsonl; do touch "$HOME_DIR/$f"; chmod 600 "$HOME_DIR/$f"; done
 
@@ -128,6 +133,14 @@ fi
 
 say "Teaching Claude Code about PIKA"
 mkdir -p "$SKILL_DIR"; cp "$SRC/skill/SKILL.md" "$SKILL_DIR/"
+[ -z "$CLAUDE_BIN" ] && CLAUDE_BIN="$(command -v claude || true)"
+[ -z "$CLAUDE_BIN" ] && [ -x "$HOME/.local/bin/claude" ] && CLAUDE_BIN="$HOME/.local/bin/claude"
+if [ -n "$CLAUDE_BIN" ] && ! "$CLAUDE_BIN" mcp get pika-transcripts >/dev/null 2>&1; then
+  # A local, read-only MCP server so Claude can search your saved transcripts.
+  "$CLAUDE_BIN" mcp add -s user pika-transcripts -- "$HOME_DIR/venv/bin/python" -I "$HOME_DIR/bin/mcp_server.py" >/dev/null 2>&1 \
+    && say "  Claude can now search your PIKA transcripts (local MCP server: pika-transcripts)" \
+    || say "  (could not add the transcript search server to Claude Code; PIKA still works)"
+fi
 
 rm -f "$HOME_DIR/bin/install-listener.sh" "$HOME_DIR/bin/pika-listener.swift"   # older versions
 

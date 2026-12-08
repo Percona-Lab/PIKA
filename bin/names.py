@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Who is speaking: real names for PIKA's voice labels (me 1, them 2 ...).
+
+Three sources, strongest first:
+  you    - a name the user typed on a voice badge (kept in sessions.json)
+  zoom   - matched against the imported Zoom notes transcript, which has
+           participant names: same words at the same point in the meeting
+  guess  - inferred from greetings ("Hey Mike" -> the voice that answers is
+           probably Mike); shown with a question mark
+
+A voice is identified by capture run + input + voice number, because voice
+numbers restart each time capture starts.
+"""
+import re, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sessions  # noqa: E402
+
+WORD = re.compile(r"[a-z0-9']{3,}")
+GREET = re.compile(r"^(?:hey|hi|hello|hiya|morning|good morning|good afternoon|thanks|thank you)[\s,]+"
+                   r"([A-Za-z][a-z]{2,14})\b", re.I)
+NOT_NAMES = {"there", "everyone", "everybody", "guys", "all", "team", "folks", "you", "man", "again",
+             "for", "so", "very", "much", "again", "both", "the", "and", "how", "yes", "yeah", "okay",
+             "sir", "buddy", "friend", "dude", "mate", "again"}
+
+
+def key(r):
+    return f"{r.get('session', '')}|{r.get('speaker', '')}|{r.get('voice') or ''}"
+
+
+def _words(text):
+    return set(WORD.findall(text.lower()))
+
+
+def _zoom_sec(v):
+    if isinstance(v, str) and ":" in v:
+        try:
+            h, m, s = v.split(":")
+            return int(h) * 3600 + int(m) * 60 + float(s)
+        except ValueError:
+            return None
+    try:
+        return float(v) / 1000
+    except (TypeError, ValueError):
+        return None
+
+
+def from_zoom(lines, zoom):
+    """{key: name} by matching each PIKA line to the Zoom line with the same words."""
+    zl = [(_zoom_sec(z.get("start")), z.get("name") or "", _words(z.get("text", ""))) for z in zoom.get("lines", [])]
+    zl = [z for z in zl if z[1] and z[2]]
+    if not zl:
+        return {}
+    cand = []                                   # (key, name, score, offset seconds)
+    for r in lines:
+        a = _words(r.get("text", ""))
+        if len(a) < 3:
+            continue
+        best = None
+        for i, (zs, name, b) in enumerate(zl):
+            # a PIKA line can span two Zoom lines
+            both = b | zl[i + 1][2] if i + 1 < len(zl) and zl[i + 1][1] == name else b
+            hit = len(a & both)
+            if hit < 3:
+                continue
+            sc = hit / len(a)
+            if not best or sc > best[0]:
+                best = (sc, name, zs)
+        if best and best[0] >= 0.5:
+            t = sessions.line_time(r)
+            off = (t.timestamp() - best[2]) if (t and best[2] is not None) else None
+            cand.append((key(r), best[1], best[0], off))
+    # Same meeting, same clock: keep matches that agree on the offset between the two.
+    offs = sorted(c[3] for c in cand if c[3] is not None and c[2] >= 0.7)
+    if offs:
+        mid = offs[len(offs) // 2]
+        cand = [c for c in cand if c[3] is None or abs(c[3] - mid) <= 120]
+    votes = defaultdict(Counter)
+    for k, name, sc, _ in cand:
+        votes[k][name] += sc
+    out = {}
+    for k, c in votes.items():
+        name, top = c.most_common(1)[0]
+        total = sum(c.values())
+        if top / total >= 0.6 and (top >= 1.5 or (total == top and top >= 0.8)):
+            out[k] = name
+    return out
+
+
+def from_greetings(lines):
+    """{key: name}: "Hey Mike" said by one voice names the voice that answers."""
+    votes = defaultdict(Counter)
+    for i, r in enumerate(lines):
+        m = GREET.match(r.get("text", "").strip())
+        if not m or m.group(1).lower() in NOT_NAMES:
+            continue
+        name, me = m.group(1).capitalize(), key(r)
+        other = next((key(x) for x in lines[i + 1:i + 4] if key(x) != me and x.get("session") == r.get("session")), None) \
+            or next((key(x) for x in reversed(lines[max(0, i - 3):i]) if key(x) != me and x.get("session") == r.get("session")), None)
+        if other:
+            votes[other][name] += 1
+    return {k: c.most_common(1)[0][0] for k, c in votes.items()}
+
+
+def for_session(sid, lines):
+    """{key: {"name": str, "how": "you"|"zoom"|"guess"}} for a session's lines."""
+    data = sessions.load()
+    s = next((x for x in data["sessions"] if x["id"] == sid), None)
+    if not s:
+        return {}
+    out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines).items()}
+    z = sessions.zoom_for(sid)
+    if z:
+        out.update({k: {"name": n, "how": "zoom"} for k, n in from_zoom(lines, z).items()})
+    for k, n in (s.get("names") or {}).items():
+        if n:
+            out[k] = {"name": n, "how": "you"}
+        else:
+            out.pop(k, None)                     # cleared by the user: show the voice label
+    return out
+
+
+def set_name(sid, k, name):
+    """The user's own name for a voice; "" clears it (back to Zoom, a guess or the label)."""
+    name = " ".join(str(name or "").split())[:60]
+    if not isinstance(k, str) or k.count("|") != 2 or len(k) > 120:
+        return None
+    with sessions.LOCK:
+        data = sessions.load()
+        for s in data["sessions"]:
+            if s["id"] == sid:
+                names = s.setdefault("names", {})
+                if name:
+                    names[k] = name
+                else:
+                    names.pop(k, None)
+                if not names:
+                    s.pop("names")
+                sessions._write(data)
+                return True
+    return None
+
+
+def label(r, nm):
+    """How a line's speaker reads in text: "Mike (them 1)", "Mike? (them 1)" or "them 1"."""
+    base = f"{r.get('speaker', '?')}{' ' + str(r['voice']) if r.get('voice') else ''}"
+    n = nm.get(key(r))
+    return f"{n['name']}{'?' if n['how'] == 'guess' else ''} ({base})" if n else base

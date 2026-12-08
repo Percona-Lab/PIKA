@@ -192,7 +192,9 @@ class Claude:
                "--model", model, "--no-session-persistence", "--permission-mode", "dontAsk",
                "--setting-sources", "project", "--tools", "Bash,Read,Write",
                "--allowedTools", *allowed_tools(do=do),
-               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)"]
+               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)",
+               "--mcp-config", json.dumps({"mcpServers": {"pika-transcripts": {   # past meetings, on this Mac
+                   "command": PY.split()[0], "args": ["-I", str(BIN / "mcp_server.py")]}}})]
         if not do:
             cmd += ["--append-system-prompt", system_prompt(model)]
         self.model, self.do, self.turns, self.session = model, do, 0, current_session()

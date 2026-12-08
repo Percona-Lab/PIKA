@@ -31,6 +31,7 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
 import sessions  # noqa: E402
 import connectors  # noqa: E402
+import names  # noqa: E402
 import usage  # noqa: E402
 import archive  # noqa: E402
 
@@ -53,7 +54,7 @@ AUTO = ROOT / "auto.json"               # {"zoom": true}: listen during Zoom mee
 WATCHER = ROOT / "bin" / "meeting-watch"
 MEETING_END_GRACE = 5                   # seconds of no Zoom meeting before auto-stop
 HEARTBEAT = ROOT / "advisor.heartbeat"
-MODELS = ("session", "haiku", "sonnet", "opus")
+MODELS = ("haiku", "sonnet", "opus")      # Haiku unless the user picks another
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 # Shown instead of the app when this browser has no sign-in cookie yet.
@@ -211,6 +212,8 @@ def advisor_save(**changes):
 
 def connector_label(sid):
     """claude_ai_Salesforce_Read_Only -> Salesforce Read Only"""
+    if sid == "pika-transcripts":
+        return "PIKA transcripts"
     name = sid[len("claude_ai_"):] if sid.startswith("claude_ai_") else sid
     return name.replace("_", " ").replace(" v2", "").strip() or sid
 
@@ -376,6 +379,7 @@ class Supervisor:
                 "lookups": open_lookups(),
                 "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
                 "current": cur,
+                "names": names.for_session(cur["id"], cur_lines) if cur else {},
                 "next_name": self.next_name,
             }
 
@@ -412,6 +416,8 @@ class Supervisor:
                         self.pid = ev.get("pid")
                         self.sources = ev.get("sources", [])
             self.broadcast(ev)
+            if ev.get("type") == "final" and names.GREET.match(str(ev.get("text", "")).strip()):
+                self.broadcast(current_names())          # "Hey Mike": a new guess at who's who
         with self.lock:
             self.partials = {}
             self.pid = None
@@ -444,6 +450,7 @@ class Supervisor:
             self.paused = False
             if not wanted:
                 sessions.close()
+                threading.Thread(target=reindex, daemon=True).start()   # the ended session becomes searchable
                 self.broadcast({"type": "status", "event": "stopped"})
                 self.broadcast({"type": "status", "event": "ended"})
                 self.broadcast(self.snapshot())          # blank page, with Continue for 30 min
@@ -537,6 +544,20 @@ def meeting_event(sup):
     sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine))
 
 
+
+
+def current_names():
+    cur, lines, _, _ = sessions.contents()
+    return {"type": "names", "session": cur["id"] if cur else None,
+            "names": names.for_session(cur["id"], lines) if cur else {}}
+
+
+def reindex():
+    try:
+        import search
+        search.update()
+    except Exception as e:
+        print(f"[pika] search index: {e}", file=sys.stderr, flush=True)
 
 
 def fresh_session(sup, name=""):
@@ -642,6 +663,7 @@ def keep_archive(sup):
         seen = now_files
         for sid in changed:
             sup.broadcast({"type": "zoom", "session": sid})
+            sup.broadcast(current_names())          # Zoom notes carry names: relabel the voices
         if changed or time.monotonic() - last_sync >= 15:
             last_sync = time.monotonic()
             try:
@@ -822,6 +844,17 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 ver, log = "", []
             return self._send(200, json.dumps({"version": ver, "changelog": log}).encode(), "application/json")
+        if u.path == "/search":
+            try:
+                import search
+                res = search.search((q.get("q") or [""])[0], int((q.get("n") or ["12"])[0]))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": str(e)}).encode(), "application/json")
+            return self._send(200, json.dumps({"results": res, "semantic": search.semantic_on()}).encode(),
+                              "application/json")
+        if u.path == "/search/settings":
+            import search
+            return self._send(200, json.dumps(search.stats()).encode(), "application/json")
         if u.path == "/sessions":
             # History lists only sessions with something in them. The live one stays,
             # even before its first line, so it can be opened and renamed.
@@ -836,7 +869,8 @@ class Handler(BaseHTTPRequestHandler):
             if not sess:
                 return self._send(404, b"no such session", "text/plain")
             return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
-                                               "asks": asks, "zoom": sessions.zoom_for(sess["id"])}).encode(),
+                                               "asks": asks, "zoom": sessions.zoom_for(sess["id"]),
+                                               "names": names.for_session(sess["id"], lines)}).encode(),
                               "application/json")
         self._send(404, b"not found", "text/plain")
 
@@ -957,6 +991,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             SUP.broadcast(dict(entry, type="session-renamed"))
             return self._send(200, json.dumps(entry).encode(), "application/json")
+        if u.path == "/names":
+            sid = str(body.get("session") or "")
+            if not names.set_name(sid, body.get("key"), body.get("name")):
+                return self._send(400, b"bad name", "text/plain")
+            n = current_names()
+            if n["session"] == sid:
+                SUP.broadcast(n)
+            ss, ls, _, _ = sessions.contents(sid)
+            return self._send(200, json.dumps({"names": names.for_session(sid, ls)}).encode(), "application/json")
+        if u.path == "/search/settings":
+            import search
+            search.set_semantic(bool(body.get("semantic")))
+            threading.Thread(target=reindex, daemon=True).start()   # build or drop vectors
+            return self._send(200, json.dumps(search.stats()).encode(), "application/json")
         if u.path == "/pause":
             if not SUP.pause(bool(body.get("on"))):
                 return self._send(409, b"not listening", "text/plain")

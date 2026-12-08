@@ -285,9 +285,11 @@ def transcript_md(sid=None):
         out += ["", "## PIKA transcript (this Mac)", ""]
     out += ["`me` is the microphone, `them` is the Mac's own sound. Machine transcription:"
             " names and numbers may be wrong.", ""]
+    import names as _names                   # who's who: typed, from Zoom, or a guess
+    nm = _names.for_session(s["id"], lines) if s else {}
     for r in lines:
         t = line_time(r)
-        out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{r.get('speaker', '?')}{' ' + str(r['voice']) if r.get('voice') else ''}**: {r['text']}")
+        out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{_names.label(r, nm)}**: {r['text']}")
     if cards:
         out += ["", "## Advice from Claude", ""]
         for c in cards:

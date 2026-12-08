@@ -91,6 +91,8 @@ def state():
     try:
         s = json.loads(Path(args.state).read_text())
         model = str(s.get("model") or "haiku")
+        if model not in ("haiku", "sonnet", "opus"):   # "session" was removed in 2.16
+            model = "haiku"
         eff = connectors.effective(s)  # this meeting's connectors ride along with the model
         if eff is not connectors.ALL:
             if isinstance(eff, tuple):
