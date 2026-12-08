@@ -222,10 +222,25 @@
   .srcs { position: relative; }
   .usage { margin-top: 12px; }
   .usage[hidden] { display: none; }
-  .u-bar { height: 6px; border-radius: 3px; background: var(--p-hair); overflow: hidden; }
-  .u-bar span { display: block; height: 100%; width: 0; background: var(--p-pur); border-radius: 3px; transition: width .4s ease; }
-  .u-txt { margin: 6px 0 0; font-size: var(--text-caption); color: var(--p-mu); }
+  .usage { --u-other: #4f8ff7; --u-pika: var(--p-pur); --u-sess: #f6fe54; }
+  .u-head { margin: 0 0 8px; font-size: var(--text-caption); color: var(--p-mu); }
+  .u-row { margin-bottom: 10px; }
+  .u-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+           font-size: var(--text-caption); margin-bottom: 5px; }
+  .u-name { color: var(--p-tx); font-weight: 600; }
+  .u-meta { color: var(--p-mu); }
+  .u-meta b { color: var(--p-tx); font-weight: 600; margin-left: 10px; }
+  .u-bar { display: flex; height: 6px; border-radius: 3px; background: var(--p-hair); overflow: hidden; }
+  .u-bar span { display: block; height: 100%; width: 0; transition: width .4s ease; }
+  .u-bar .u-other { background: var(--u-other); }
+  .u-bar .u-pika { background: var(--u-pika); }
+  .u-bar .u-sess { background: var(--u-sess); }
+  .u-legend { margin: 2px 0 0; font-size: var(--text-caption); color: var(--p-mu); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .u-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .u-legend b { color: var(--p-tx); font-weight: 600; }
+  .u-txt { margin: 8px 0 0; font-size: var(--text-caption); color: var(--p-mu); }
   .u-txt b { color: var(--p-tx); font-weight: 600; }
+  :root[data-theme="light"] .usage { --u-sess: #c9d100; }
   .srcs > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
   .srcs > summary::-webkit-details-marker { display: none; }
   .srcs > summary::after { content: ""; width: 6px; height: 6px; border: solid var(--p-mu); border-width: 0 1.5px 1.5px 0;
@@ -620,7 +635,14 @@
       </span>
     </div>
     <div class="usage" id="usage" hidden>
-      <div class="u-bar" aria-hidden="true"><span id="u-sess"></span></div>
+      <div id="u-limits" hidden>
+        <p class="u-head">Your usage limits</p>
+        <div class="u-row" id="u-five_hour"><div class="u-top"><span class="u-name">5-hour limit</span><span class="u-meta"></span></div>
+          <div class="u-bar" aria-hidden="true"><span class="u-other"></span><span class="u-pika"></span><span class="u-sess"></span></div></div>
+        <div class="u-row" id="u-seven_day"><div class="u-top"><span class="u-name">Weekly · all models</span><span class="u-meta"></span></div>
+          <div class="u-bar" aria-hidden="true"><span class="u-other"></span><span class="u-pika"></span><span class="u-sess"></span></div></div>
+        <p class="u-legend" id="u-legend"></p>
+      </div>
       <p class="u-txt" id="u-txt"></p>
     </div>
   </div>
@@ -705,18 +727,47 @@ function fmtTok(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0);
 }
 function setUsage(u) {
-  const box = $("usage"), s = u.session || {}, t = u.today || {}, a = u.all || {};
-  box.hidden = !a.tokens;
-  if (!a.tokens) return;
-  $("u-sess").style.width = (t.tokens ? Math.min(100, 100 * (s.tokens || 0) / t.tokens) : 0) + "%";
+  const box = $("usage"), s = u.session || {}, t = u.today || {}, a = u.all || {}, L = u.limits || {};
+  const haveLimits = !!(L.five_hour || L.seven_day);
+  box.hidden = !a.tokens && !haveLimits;
+  if (box.hidden) return;
+  const pct = (v) => Math.round(100 * (v || 0)) + "%";
+  const usd = (v) => "$" + (v || 0).toFixed(2);
+  $("u-limits").hidden = !haveLimits;
+  let sessTok = 0, pikaTok = 0;
+  for (const k of ["five_hour", "seven_day"]) {
+    const row = $("u-" + k), w = L[k];
+    row.hidden = !w;
+    if (!w) continue;
+    const used = Math.min(1, w.used || 0), sp = Math.min(used, w.session_pct || 0),
+          pp = Math.min(used - sp, w.pika_pct || 0), other = Math.max(0, used - sp - pp);
+    const [o, p, ss] = row.querySelectorAll(".u-bar span");
+    o.style.width = 100 * other + "%"; p.style.width = 100 * pp + "%"; ss.style.width = 100 * sp + "%";
+    const when = new Date(w.resets * 1000);
+    const soon = when - Date.now() < 86400000;
+    const meta = row.querySelector(".u-meta");
+    meta.textContent = "Resets " + (soon ? "at " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
+                                         : when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}));
+    const b = meta.appendChild(document.createElement("b")); b.textContent = pct(used);
+    row.title = `${pct(used)} of this limit used. This PIKA session: about ${pct(sp)} (${fmtTok(w.session_tokens)} tokens). ` +
+                `Earlier PIKA advice: about ${pct(pp)}. The rest is your other Claude use.`;
+    if (k === "five_hour") { sessTok = w.session_tokens; pikaTok = w.pika_tokens - w.session_tokens; }
+  }
+  const lg = $("u-legend");
+  lg.innerHTML = "";
+  const key = (cls, label, tok) => {
+    const sp = lg.appendChild(document.createElement("span"));
+    const i = sp.appendChild(document.createElement("i")); i.style.background = `var(--u-${cls})`;
+    sp.append(label);
+    if (tok != null) { sp.append(" "); const b = sp.appendChild(document.createElement("b")); b.textContent = fmtTok(tok); }
+  };
+  key("sess", "This session", sessTok); key("pika", "Earlier PIKA", pikaTok); key("other", "Other Claude use");
   const txt = $("u-txt");
   txt.innerHTML = "";
   const b = (v) => { const el = document.createElement("b"); el.textContent = fmtTok(v); return el; };
   txt.append("Advice tokens: this meeting ", b(s.tokens), " · today ", b(t.tokens), " · all time ", b(a.tokens));
-  const usd = (v) => "$" + (v || 0).toFixed(2);
-  box.title = `The bar is this meeting's share of today's advice tokens.\n` +
-              `At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}` +
-              ` (${s.turns || 0} / ${t.turns || 0} / ${a.turns || 0} Claude turns).`;
+  txt.title = `At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}.` +
+              (L.as_of ? `\nLimits as of ${new Date(L.as_of * 1000).toLocaleTimeString()}; PIKA's part is estimated from how much they moved during its turns.` : "");
 }
 
 /* ---- connectors advice may read from: this meeting's set, and the default ---- */

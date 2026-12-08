@@ -230,7 +230,7 @@ def advisor_view():
     st["on"] = connectors.as_list(connectors.effective(raw), ids)
     d = connectors.default_on(raw)
     st["default_on"] = connectors.as_list(connectors.ALL if d is None else d, ids)
-    st["usage"] = usage.summary()
+    st["usage"] = dict(usage.summary(), limits=usage.limits_summary())
     return st
 
 
@@ -684,13 +684,15 @@ def follow_cards(sup):
     used = None
     while True:
         time.sleep(0.7)
-        try:                                   # token use changed: refresh the usage bar
-            m = (usage.FILE.stat().st_mtime, sessions.load()["current"])
+        try:                                   # token use or limits changed: refresh the usage bars
+            m = (usage.FILE.stat().st_mtime if usage.FILE.exists() else 0,
+                 usage.LIMITS.stat().st_mtime if usage.LIMITS.exists() else 0,
+                 sessions.load()["current"], int(time.time() // 60))
         except (OSError, KeyError, ValueError):
             m = None
         if m != used:
             used = m
-            sup.broadcast({"type": "usage", **usage.summary()})
+            sup.broadcast({"type": "usage", **usage.summary(), "limits": usage.limits_summary()})
         try:
             size = CARDS.stat().st_size
             if size < pos:

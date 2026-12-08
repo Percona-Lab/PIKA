@@ -222,7 +222,7 @@ class Claude:
         self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
         self.proc.stdin.flush()
         self.turns += 1
-        end, said = time.monotonic() + timeout, []
+        end, said, limit_info = time.monotonic() + timeout, [], None
         while True:
             try:
                 ev = self.events.get(timeout=max(1, end - time.monotonic()))
@@ -233,9 +233,12 @@ class Claude:
                 discover(ev)
             elif t == "text":
                 said.append(ev["text"])
+            elif t == "rate_limit_event":
+                limit_info = ev.get("rate_limit_info")
             elif t == "result":
                 try:
-                    self.cost = usage.from_result(ev, current_session() or self.session, self.model, self.cost)
+                    self.cost = usage.from_result(ev, current_session() or self.session, self.model, self.cost,
+                                                  limit_info)
                 except Exception as e:           # counting must never break advice
                     print(f"[advisor] usage: {e}", file=sys.stderr, flush=True)
                 return not ev.get("is_error"), (ev.get("result") or "").strip()

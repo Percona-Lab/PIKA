@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.14.0",
+  "date": "2026-12-08",
+  "features": [
+   "Your usage limits in the advice panel: the 5-hour and weekly limits with reset times, coloured to show this PIKA session (yellow), earlier PIKA advice and your other Claude use, with token counts"
+  ]
+ },
+ {
   "version": "2.13.0",
   "date": "2026-12-08",
   "features": [
