@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.18.1",
+  "date": "2026-12-09",
+  "features": [
+   "The words pop-out in the PIKA app shows only the live words and finished lines, not the whole page"
+  ]
+ },
+ {
   "version": "2.18.0",
   "date": "2026-12-09",
   "features": [

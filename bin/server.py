@@ -849,7 +849,8 @@ class Handler(BaseHTTPRequestHandler):
             # swap the URL token for a cookie and a clean, bookmarkable address
             self.send_response(303)
             self.send_header(*self._signin_cookie())
-            self.send_header("Location", "/")
+            view = (q.get("view") or [""])[0]       # keep a pop-out a pop-out
+            self.send_header("Location", "/?view=" + view if view in ("words", "advice") else "/")
             self.send_header("Content-Length", "0")
             self.end_headers()
             return

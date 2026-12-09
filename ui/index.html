@@ -1944,7 +1944,7 @@ es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
 <!-- The Percona G.O.A.T. by Doug: shared file, loaded unchanged. -->
 <script src="/ui/percona-goat.js"></script>
 <script>
-PerconaGoat.init({
+if (!POP) PerconaGoat.init({
   surfaces: ".inputs .card, .live, .lines-card",
   toggle: "#goat-btn",
   size: 88,
