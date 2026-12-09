@@ -224,6 +224,70 @@ final class Updates: NSObject, WKNavigationDelegate {
     }
 }
 
+// ---------------------------------------------------------------- pop-outs
+// Live words or advice in a small window that floats above other apps (a full-screen
+// Zoom included), on every desktop. Move and resize it anywhere; PIKA remembers where.
+final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
+    let view: String
+    let panel: NSPanel
+    let web: WKWebView
+    var onClose: (() -> Void)?
+
+    init(view: String, handler: WKScriptMessageHandler) {
+        self.view = view
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(handler, name: "pika")
+        cfg.userContentController.addUserScript(WKUserScript(
+            source: "window.PIKA_APP = {popout: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web = WKWebView(frame: .zero, configuration: cfg)
+        web.underPageBackgroundColor = carbon
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: view == "advice" ? 620 : 520),
+                        styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        super.init()
+        web.navigationDelegate = self
+        panel.title = view == "advice" ? "PIKA · Advice" : "PIKA · Words"
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.titlebarAppearsTransparent = true
+        panel.backgroundColor = carbon
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.minSize = NSSize(width: 260, height: 180)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = web
+        panel.delegate = self
+        panel.center()
+        panel.setFrameAutosaveName("PIKA-pop-\(view)")
+        load()
+        panel.orderFrontRegardless()
+    }
+
+    func load() {
+        let tok = (try? String(contentsOfFile: tokenFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var c = URLComponents(string: origin + "/")!
+        c.queryItems = [URLQueryItem(name: "view", value: view)] + (tok.isEmpty ? [] : [URLQueryItem(name: "t", value: tok)])
+        web.load(URLRequest(url: c.url!))
+    }
+
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = a.request.url else { decisionHandler(.cancel); return }
+        if (url.host == "127.0.0.1" && url.port == port) || url.scheme == "about" { decisionHandler(.allow); return }
+        if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+        decisionHandler(.cancel)
+    }
+    // PIKA restarting: try again shortly.
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        if (e as NSError).code == NSURLErrorCancelled { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.load() }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { load() }
+    func windowWillClose(_ n: Notification) { onClose?() }
+}
+
 final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                      WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
@@ -232,11 +296,21 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var downloads: [ObjectIdentifier: URL] = [:]
     var connecting = false
     let updates = Updates()
+    var pops: [String: PopOut] = [:]
+
+    func popOut(_ view: String) {
+        if let p = pops[view] { p.panel.orderFrontRegardless(); return }
+        let p = PopOut(view: view, handler: self)
+        p.onClose = { [weak self] in self?.pops[view] = nil }
+        pops[view] = p
+    }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "pika")
+        cfg.userContentController.addUserScript(WKUserScript(   // the page offers what this app can do
+            source: "window.PIKA_APP = {popout: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -247,6 +321,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "PIKA"
+        window.isReleasedWhenClosed = false            // reopened from the Dock while a pop-out stays
         window.titlebarAppearsTransparent = true       // blends into PIKA's dark header
         window.backgroundColor = carbon
         window.appearance = NSAppearance(named: .darkAqua)
@@ -351,6 +426,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if let force = body["checkUpdates"] { updates.check(force: (force as? Bool) ?? false) }
         if body["signin"] != nil { updates.signin() }
         if body["getUpdate"] != nil { updates.download() }
+        if let v = body["popout"] as? String, v == "words" || v == "advice" { popOut(v) }
         if let cur = body["chooseArchive"] { chooseArchive(current: cur as? String ?? "") }
         if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
         if body["showDownload"] != nil, let file = body["showDownload"] as? String {
@@ -402,7 +478,12 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         a.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    // Closing the main window quits PIKA unless a pop-out is still open.
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { pops.isEmpty }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
+        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        return true
+    }
     func applicationWillTerminate(_ n: Notification) { if ownServer?.isRunning == true { ownServer?.interrupt() } }
 
     @objc func reloadPage() { if serverUp() { load() } else { connect() } }

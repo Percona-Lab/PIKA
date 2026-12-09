@@ -1,5 +1,15 @@
 [
  {
+  "version": "2.18.0",
+  "date": "2026-12-09",
+  "features": [
+   "Words PIKA should know: a list of your team's names and acronyms (PXB, PSMDB, clib, CVE and more to start). PIKA listens for them and spells them right, even when heard as \"P X B\" or \"see lib\". Edit it from the book button at the top",
+   "Pop out the words or the advice into a small window that floats above other apps, a full-screen Zoom included. Move and resize it anywhere; PIKA remembers where. In Chrome it floats too; other browsers get a normal window",
+   "Names from the start of a call: PIKA reads who's on the calendar invite. With one other person, every call voice is them and the microphone is you; on group calls, click a voice badge to pick from the invite's names",
+   "Names from Zoom notes arrive more reliably: if Zoom hasn't finished the transcript when the call ends, PIKA tries again after 5, 15 and 30 minutes"
+  ]
+ },
+ {
   "version": "2.17.0",
   "date": "2026-12-08",
   "features": [

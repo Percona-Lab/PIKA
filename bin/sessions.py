@@ -207,6 +207,21 @@ def rename(sid, name):
         return None
 
 
+def set_people(sid, me, others):
+    """Who was invited to this call, from the calendar: the user's own name and the others'.
+    Used to name voices (a two-person call needs no guessing) and offered when naming one."""
+    clean = lambda n: " ".join(str(n or "").split())[:60]
+    others = [o for o in dict.fromkeys(clean(o) for o in others) if o and o != clean(me)][:40]
+    with LOCK:
+        data = load()
+        for s in data["sessions"]:
+            if s["id"] == sid:
+                s["people"] = {"me": clean(me), "others": others}
+                _write(data)
+                return s["people"]
+    return None
+
+
 def window(data, sid):
     """[start, end) of a session; end is None for the newest one."""
     ss = data["sessions"]
@@ -302,7 +317,12 @@ if __name__ == "__main__":
     # Context for an advisor: the current session's recent lines and cards.
     #   sessions.py [N]                 the current session, last N lines
     #   sessions.py name SID "title"    title a call session (only if not named by the user)
+    #   sessions.py people SID --me "Your Name" "Other 1" "Other 2" ...   who the invite lists
     import sys
+    if len(sys.argv) >= 5 and sys.argv[1] == "people" and sys.argv[3] == "--me":
+        r = set_people(sys.argv[2], sys.argv[4], sys.argv[5:])
+        print(f"saved {len(r['others'])} other attendees" if r else "no such session")
+        sys.exit(0)
     if len(sys.argv) >= 4 and sys.argv[1] == "name":
         r = name_if_generic(sys.argv[2], " ".join(sys.argv[3:]))
         print(f"named: {r['name']}" if r else "kept the existing name")

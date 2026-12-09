@@ -627,6 +627,13 @@ permission is granted per application and a denied app receives silence rather
 than an error, so capture looks healthy. Ask the user to check System Settings
 > Privacy & Security > Microphone for PIKA (or whichever app started capture).
 
+**A team name or acronym keeps coming out wrong** (PXB, clib, a product name).
+Add it to the vocabulary: the book button at the top of the page, or
+`~/.pika/vocabulary.json` (`{"terms": [{"term": "clib", "sounds_like": ["see lib"]}]}`).
+Spelling fixes apply to the next line; the live model picks up new words the next
+time listening starts. `~/.pika/venv/bin/python -I ~/.pika/bin/vocabulary.py fix "text"`
+shows what a line would become.
+
 **Words are wrong far more often than expected.** Usually mic distance, not the
 model. `--list-devices` shows the inputs; a headset on `--mic-device N` is a
 large improvement over the built-in microphone across a room.

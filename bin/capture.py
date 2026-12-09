@@ -25,6 +25,9 @@ import numpy as np
 import sherpa_onnx
 import sounddevice as sd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vocabulary  # noqa: E402  words PIKA should know (~/.pika/vocabulary.json)
+
 SAMPLE_RATE = 16000
 BLOCK = 1600  # 0.1 s
 
@@ -122,6 +125,16 @@ def find_model_files(model_dir, int8=False):
 def build_recognizer(model_dir, int8, threads, trailing_silence):
     enc, dec, join, tokens = find_model_files(model_dir, int8)
     log(f"model: {Path(model_dir).name} ({'int8' if '.int8.' in enc else 'fp32'})")
+    # Nudge the live model towards the vocabulary's terms (costs almost no CPU).
+    hot = None
+    try:
+        hot = vocabulary.hotwords(tokens, Path.home() / ".pika" / "hotwords.txt")
+    except Exception as e:                   # a bad vocabulary must never stop capture
+        log(f"vocabulary: {e}")
+    decode = dict(decoding_method="modified_beam_search", max_active_paths=4,
+                  hotwords_file=hot, hotwords_score=1.5) if hot else dict(decoding_method="greedy_search")
+    if hot:
+        log(f"vocabulary: live model nudged towards {sum(1 for _ in open(hot))} terms")
     return sherpa_onnx.OnlineRecognizer.from_transducer(
         tokens=tokens,
         encoder=enc,
@@ -130,7 +143,7 @@ def build_recognizer(model_dir, int8, threads, trailing_silence):
         num_threads=threads,
         sample_rate=SAMPLE_RATE,
         feature_dim=80,
-        decoding_method="greedy_search",
+        **decode,
         provider="cpu",
         enable_endpoint_detection=True,
         rule1_min_trailing_silence=2.4,
@@ -178,7 +191,10 @@ TERMS = [(re.compile(p, re.I), r) for p, r in (
 def fix_terms(text):
     for pat, rep in TERMS:
         text = pat.sub(rep, text)
-    return text
+    try:
+        return vocabulary.fix(text)          # the user's own terms, re-read when edited
+    except Exception:
+        return text
 
 
 def build_refiner(model_dir, threads=2):
@@ -235,6 +251,7 @@ class Emitter:
     def emit(self, t, text, speaker, voice=None, cased=False):
         if not self.raw_case and not cased:
             text = sentence_case(text)
+        text = fix_terms(text)
         rec = {
             "t": round(t, 2),
             "text": text,
@@ -380,7 +397,7 @@ class SourceWorker(threading.Thread):
         if text == self.last_partial:
             return
         self.last_partial = text
-        event({"type": "partial", "speaker": self.name_, "text": sentence_case(text)})
+        event({"type": "partial", "speaker": self.name_, "text": fix_terms(sentence_case(text))})
         if self.show_partials:
             sys.stderr.write(f"\r\033[K{self.name_}> {text}")
             sys.stderr.flush()

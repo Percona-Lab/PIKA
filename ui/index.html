@@ -406,6 +406,32 @@
   .ib[hidden] { display: none; }
   .drawer-hd :focus-visible { outline: 2px solid var(--p-yellow); outline-offset: 2px; }
   .drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
+  .pop-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--text-caption);
+             color: inherit; opacity: .75; background: transparent; border: 1px solid var(--p-hair2); border-radius: 999px;
+             padding: 3px 10px; cursor: pointer; }
+  .pop-btn:hover { opacity: 1; border-color: var(--p-purt); }
+  .pop-btn svg { width: 14px; height: 14px; }
+  /* Pop-out windows: one panel, nothing else */
+  body.pop .hdr, body.pop .drawer, body.pop .session-bar, body.pop .inputs, body.pop .actions, body.pop .note,
+  body.pop .ver, body.pop .goat-ground, body.pop .pop-btn, body.pop .advisor .wedge { display: none !important; }
+  body.pop { --hdr-h: 0px; min-width: 0; }
+  body.pop .layout { display: block; }
+  body.pop-words .advisor { display: none !important; }
+  body.pop-words main.wrap { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 10px; max-width: none; margin: 0; }
+  body.pop-words .live { margin: 0; padding: 12px 14px; flex: none; }
+  body.pop-words .lines-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 12px 14px; }
+  body.pop-words .lines { max-height: none; flex: 1; min-height: 0; }
+  body.pop-words .sec-h { margin-bottom: 6px; }
+  body.pop-advice main.wrap { display: none; }
+  body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch) { display: none; }
+  body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
+  .voc-help { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 10px; line-height: 1.5; }
+  .voc-text { width: 100%; min-height: 50vh; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 14px;
+              line-height: 1.6; color: var(--p-tx); background: var(--p-field); border: 1px solid var(--p-hair2);
+              border-radius: 4px; padding: 10px 12px; }
+  .voc-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .voc-note { font-size: var(--text-caption); color: var(--p-mu); }
   .hsearch { margin: 0 0 14px; }
   .hsearch .input { width: 100%; font-family: var(--font-poppins); font-size: var(--text-body); color: var(--p-tx);
                     background: var(--p-field); border: 1px solid var(--p-hair2); border-radius: 4px;
@@ -544,6 +570,7 @@
       <button class="upd" id="upd" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Update available</span></button>
       <span class="status" id="conn" role="status">connecting</span>
       <button class="ib" id="adv-toggle" type="button" aria-pressed="true" aria-label="Hide advice from Claude" title="Hide advice from Claude"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M18 9l.6 1.4L20 11l-1.4.6L18 13l-.6-1.4L16 11l1.4-.6L18 9Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="ib" id="vocab-btn" type="button" aria-label="Words PIKA should know" title="Words PIKA should know: your team's names and acronyms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M6 21h13v-3"/><path d="M9 7h6M9 10.5h4"/></svg></button>
       <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
       <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
     </div>
@@ -620,6 +647,7 @@
     <div class="sec-h">
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>
       <h2>Live words</h2>
+      <button class="pop-btn" type="button" data-pop="words" title="Pop out the words: a small window you can move anywhere, on top of other apps" aria-label="Pop out live and finished words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg><span>Pop out</span></button>
     </div>
     <div class="partial"><span class="chip me">me</span><span class="text" id="p-me"></span></div>
     <div class="partial"><span class="chip them">them</span><span class="text" id="p-them"></span></div>
@@ -649,6 +677,7 @@
     <div class="sec-h">
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg></span>
       <h2>Advice from Claude</h2>
+      <button class="pop-btn" type="button" data-pop="advice" title="Pop out advice: a small window you can move anywhere, on top of other apps" aria-label="Pop out advice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg><span>Pop out</span></button>
     </div>
     <div class="controls">
       <span class="link-state" id="link"><span class="dot"></span><span>no Claude session attached</span></span>
@@ -702,6 +731,8 @@
 
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const POP = (({words: 1, advice: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
+if (POP) document.body.classList.add("pop", "pop-" + POP);
 const $ = (id) => document.getElementById(id);
 let running = false;
 
@@ -787,7 +818,7 @@ $("notify").addEventListener("click", async () => {
 renderNotify();
 function looking() { return document.visibilityState === "visible" && document.hasFocus(); }
 function notifyCard(c) {
-  if (looking()) return;
+  if (POP || looking()) return;                     // the main window tells you, not each pop-out
   unseen++;
   document.title = `(${unseen}) New advice · PIKA`;
   if (!notifyOn) return;
@@ -1181,9 +1212,10 @@ function lineClock(ev) {
   return new Date(start + 1000 * Number(ev.t || 0)).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
 }
 /* ---- who's speaking: names for voice badges ---- */
-let NAMES = {sid: null, map: {}};             // the live session's
+let NAMES = {sid: null, map: {}, people: []};   // the live session's
 const voiceKey = (ev) => (ev.session || "") + "|" + (ev.speaker || "") + "|" + (ev.voice || "");
 const HOW = {you: "you named this voice", zoom: "matched to the Zoom notes transcript",
+             invite: "the only other person on the calendar invite",
              guess: "a guess from a greeting; click to correct"};
 function paintChip(chip, names) {
   const ev = chip._ev, n = (names || {})[chip.dataset.key];
@@ -1195,9 +1227,15 @@ function paintChip(chip, names) {
   chip.title = (n ? n.name + " (" + label + ", " + HOW[n.how] + ")" : (ev.voice ? "Voice " + ev.voice + " on " + where : "From " + where))
              + ". Click to name this voice.";
 }
-function nameVoice(chip, sid, after) {
+function nameVoice(chip, sid, after, people) {
   const inp = document.createElement("input");
   inp.className = "chip-edit"; inp.maxLength = 60; inp.placeholder = "Name";
+  if (people && people.length) {                // the invite's attendees, to pick from
+    let dl = document.getElementById("people-list");
+    if (!dl) { dl = document.createElement("datalist"); dl.id = "people-list"; document.body.append(dl); }
+    dl.replaceChildren(...people.map((p) => { const o = document.createElement("option"); o.value = p; return o; }));
+    inp.setAttribute("list", "people-list");
+  }
   const cur = chip.classList.contains("person") && !chip.classList.contains("guess") ? chip.textContent : "";
   inp.value = cur;
   chip.replaceWith(inp); inp.focus(); inp.select();
@@ -1214,7 +1252,7 @@ function nameVoice(chip, sid, after) {
 }
 function repaintChips(root, names) { root.querySelectorAll(".chip[data-key]").forEach((c) => paintChip(c, names)); }
 function lineRow(ev, ctx) {
-  ctx = ctx || {sid: NAMES.sid, names: () => NAMES.map, root: () => $("lines")};
+  ctx = ctx || {sid: NAMES.sid, names: () => NAMES.map, root: () => $("lines"), people: () => NAMES.people};
   const li = document.createElement("li");
   const chip = document.createElement("button");
   chip.type = "button";
@@ -1222,7 +1260,8 @@ function lineRow(ev, ctx) {
   chip._ev = ev; chip.dataset.key = voiceKey(ev);
   if (ev.voice) chip.dataset.v = ev.voice % 2 ? "odd" : "even";
   paintChip(chip, ctx.names());
-  chip.addEventListener("click", () => { if (ctx.sid) nameVoice(chip, ctx.sid, (m) => { ctx.set && ctx.set(m); repaintChips(ctx.root(), ctx.names()); }); });
+  chip.addEventListener("click", () => { if (ctx.sid) nameVoice(chip, ctx.sid, (m) => { ctx.set && ctx.set(m); repaintChips(ctx.root(), ctx.names()); },
+                                          ctx.people ? ctx.people() : []); });
   const t = document.createElement("span");
   t.className = "t";
   t.textContent = lineClock(ev);
@@ -1260,6 +1299,7 @@ function renderHeader() {
     inp.placeholder = untitled(current) + " (click to name)";
     $("sess-when").textContent = "Started " + fmtDay(current.started);
     document.title = (current.name ? current.name + " · " : "") + "PIKA";
+    if (POP) document.title = POP === "words" ? "PIKA · Words" : "PIKA · Advice";
   } else {
     if (!typing) inp.value = nextName;
     inp.placeholder = "Name it now or while you talk";
@@ -1395,7 +1435,7 @@ async function openSession(id) {
   const body = $("drawer-body");
   const r = await fetch("/sessions/" + encodeURIComponent(id), {cache: "no-store"});
   if (!r.ok) { body.textContent = "Couldn't load this session."; return; }
-  const {session: sess, lines, cards, zoom, names: detNames} = await r.json();
+  const {session: sess, lines, cards, zoom, names: detNames, people: detPeople} = await r.json();
   let detMap = detNames || {};
   $("drawer-title").textContent = sess.name || untitled(sess);
   const frag = document.createDocumentFragment();
@@ -1443,7 +1483,7 @@ async function openSession(id) {
   if (lines.length) {
     const ul = el("ul", "lines det-lines");
     ul.style.maxHeight = "none";
-    const ctx = {sid: sess.id, names: () => detMap, root: () => ul,
+    const ctx = {sid: sess.id, names: () => detMap, root: () => ul, people: () => detPeople || [],
                  set: (m) => { detMap = m || {}; if (sess.id === NAMES.sid) { NAMES.map = detMap; repaintChips($("lines"), NAMES.map); } }};
     lines.forEach((ln) => ul.append(lineRow(ln, ctx)));
     frag.append(ul);
@@ -1461,7 +1501,7 @@ function apply(ev) {
       if (ev.sources.length) $("src-" + s).checked = ev.sources.includes(s);
       $("p-" + s).textContent = (ev.partials || {})[s] || "";
     }
-    NAMES = {sid: ev.current ? ev.current.id : null, map: ev.names || {}};
+    NAMES = {sid: ev.current ? ev.current.id : null, map: ev.names || {}, people: ev.people || []};
     $("lines").innerHTML = "";
     (ev.lines || []).forEach(addLine);
     $("empty").style.display = (ev.lines || []).length ? "none" : "";
@@ -1494,7 +1534,8 @@ function apply(ev) {
   if (ev.type === "usage") { setUsage(ev); return; }
   if (ev.type === "update") { upd.server = ev; updView(); return; }
   if (ev.type === "names") {
-    if (ev.session === NAMES.sid) { NAMES.map = ev.names || {}; repaintChips($("lines"), NAMES.map); }
+    if (ev.session === NAMES.sid) { NAMES.map = ev.names || {}; NAMES.people = ev.people || [];
+                                    repaintChips($("lines"), NAMES.map); }
     return;
   }
   if (ev.type === "ask") {
@@ -1700,6 +1741,64 @@ function versionBlock(v, cls, tag) {
   const ul = el("ul"); for (const f of v.features || []) ul.append(el("li", null, f));
   box.append(h, ul); return box;
 }
+/* ---- pop-outs: words or advice in a window of their own ---- */
+const popWins = {};
+async function popOut(view) {
+  const url = "/?view=" + view;
+  const size = view === "advice" ? {width: 440, height: 620} : {width: 440, height: 520};
+  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pika;
+  if (bridge && window.PIKA_APP && window.PIKA_APP.popout) { bridge.postMessage({popout: view}); return; }
+  if (bridge) { alert("Pop-out windows need the newest PIKA app. Update PIKA, then try again."); return; }
+  if ("documentPictureInPicture" in window) {        // Chrome: stays on top of other apps
+    try {
+      const w = await documentPictureInPicture.requestWindow(size);
+      w.document.title = view === "words" ? "PIKA · Words" : "PIKA · Advice";
+      w.document.body.style.cssText = "margin:0;background:#1f1e1e";
+      const f = w.document.createElement("iframe");
+      f.src = url; f.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+      w.document.body.append(f);
+      return;
+    } catch (e) { /* fall through to a normal window */ }
+  }
+  const old = popWins[view];
+  if (old && !old.closed) { old.focus(); return; }
+  popWins[view] = window.open(url, "pika-" + view, `popup,width=${size.width},height=${size.height}`);
+}
+document.querySelectorAll(".pop-btn").forEach((b) => b.addEventListener("click", () => popOut(b.dataset.pop)));
+
+/* ---- vocabulary: words PIKA should know ---- */
+async function openVocabulary() {
+  drawer.hidden = false; drawerView = "vocabulary";
+  $("drawer-title").textContent = "Words PIKA should know";
+  $("drawer-back").hidden = true;
+  const body = $("drawer-body");
+  const r = await fetch("/vocabulary", {cache: "no-store"});
+  const terms = r.ok ? (await r.json()).terms || [] : [];
+  const asText = (ts) => ts.map((t) => t.term + (t.sounds_like && t.sounds_like.length ? " = " + t.sounds_like.join(", ") : "")).join("\n");
+  const frag = document.createDocumentFragment();
+  frag.append(el("p", "wn-lede", "Names and acronyms your team uses. PIKA spells them right in the transcript, and listens for them."),
+    el("p", "voc-help", "One per line. Acronyms like PXB also match when heard as P X B or pxb. "
+      + "If a word is heard as something else, add it after =, for example: clib = see lib, c-lig"));
+  const ta = el("textarea", "voc-text"); ta.id = "voc-text"; ta.spellcheck = false; ta.value = asText(terms);
+  ta.setAttribute("aria-label", "Vocabulary, one term per line");
+  const row = el("div", "voc-row");
+  const save = el("button", "btn btn-sm", "Save"); save.type = "button";
+  const note = el("span", "voc-note", "");
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    const rr = await post("/vocabulary", {text: ta.value});
+    save.disabled = false;
+    if (rr.ok) { ta.value = asText((await rr.json()).terms || []);
+      note.textContent = "Saved. Spelling fixes apply now; listening picks up new words the next time you start."; }
+    else note.textContent = "Couldn't save.";
+  });
+  row.append(save, note);
+  frag.append(ta, row);
+  body.replaceChildren(frag);
+  ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+}
+$("vocab-btn").addEventListener("click", openVocabulary);
+
 function openWhatsNew() {
   drawer.hidden = false; drawerView = "whatsnew";
   $("drawer-title").textContent = "What's new";

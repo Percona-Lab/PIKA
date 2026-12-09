@@ -381,6 +381,7 @@ class Supervisor:
                 "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
                 "current": cur,
                 "names": names.for_session(cur["id"], cur_lines) if cur else {},
+                "people": names.people_of(cur["id"]) if cur else [],
                 "next_name": self.next_name,
             }
 
@@ -574,7 +575,8 @@ def keep_updating(sup):
 def current_names():
     cur, lines, _, _ = sessions.contents()
     return {"type": "names", "session": cur["id"] if cur else None,
-            "names": names.for_session(cur["id"], lines) if cur else {}}
+            "names": names.for_session(cur["id"], lines) if cur else {},
+            "people": names.people_of(cur["id"]) if cur else []}
 
 
 def reindex():
@@ -671,11 +673,16 @@ def keep_archive(sup):
             return {}
     seen, last_sync = zoom_files(), 0.0
     store = ROOT / "sessions.json"
-    names = None
+    names = people_seen = None
     while True:
         time.sleep(3)
         try:                                     # a session titled from the calendar or Zoom
-            now_names = {x["id"]: x.get("name", "") for x in json.loads(store.read_text())["sessions"]}
+            _all = json.loads(store.read_text())["sessions"]
+            now_names = {x["id"]: x.get("name", "") for x in _all}
+            now_people = {x["id"]: x.get("people") for x in _all}
+            if people_seen is not None and now_people != people_seen:
+                sup.broadcast(current_names())   # the calendar invite says who's on the call
+            people_seen = now_people
         except (OSError, ValueError, KeyError):
             now_names = names
         if names is not None and now_names != names:
@@ -878,6 +885,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, json.dumps({"error": str(e)}).encode(), "application/json")
             return self._send(200, json.dumps({"results": res, "semantic": search.semantic_on()}).encode(),
                               "application/json")
+        if u.path == "/vocabulary":
+            import vocabulary
+            return self._send(200, json.dumps({"terms": vocabulary.load()}).encode(), "application/json")
         if u.path == "/search/settings":
             import search
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
@@ -896,7 +906,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
                                                "asks": asks, "zoom": sessions.zoom_for(sess["id"]),
-                                               "names": names.for_session(sess["id"], lines)}).encode(),
+                                               "names": names.for_session(sess["id"], lines),
+                                               "people": names.people_of(sess["id"])}).encode(),
                               "application/json")
         self._send(404, b"not found", "text/plain")
 
@@ -1017,6 +1028,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             SUP.broadcast(dict(entry, type="session-renamed"))
             return self._send(200, json.dumps(entry).encode(), "application/json")
+        if u.path == "/vocabulary":
+            import vocabulary
+            terms = []
+            for line in str(body.get("text") or "").splitlines()[:500]:
+                term, _, alts = line.partition("=")
+                if term.strip():
+                    terms.append({"term": term.strip(), "sounds_like": [a.strip() for a in alts.split(",") if a.strip()]})
+            saved = vocabulary.save(terms)
+            return self._send(200, json.dumps({"terms": saved}).encode(), "application/json")
         if u.path == "/names":
             sid = str(body.get("session") or "")
             if not names.set_name(sid, body.get("key"), body.get("name")):

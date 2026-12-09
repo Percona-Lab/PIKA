@@ -5,6 +5,8 @@ Three sources, strongest first:
   you    - a name the user typed on a voice badge (kept in sessions.json)
   zoom   - matched against the imported Zoom notes transcript, which has
            participant names: same words at the same point in the meeting
+  invite - a call with one other person on the calendar invite: every call
+           voice is them, the microphone is the user (known from the start)
   guess  - inferred from greetings ("Hey Mike" -> the voice that answers is
            probably Mike); shown with a question mark
 
@@ -104,6 +106,27 @@ def from_greetings(lines):
     return {k: c.most_common(1)[0][0] for k, c in votes.items()}
 
 
+def from_invite(lines, people):
+    """A call with one other invitee: every call voice is them, the microphone is the user."""
+    if not people or len(people.get("others") or []) != 1:
+        return {}
+    other, me = people["others"][0], people.get("me") or ""
+    out = {}
+    for r in lines:
+        if r.get("speaker") == "them":
+            out[key(r)] = other
+        elif r.get("speaker") == "me" and me:
+            out[key(r)] = me
+    return out
+
+
+def people_of(sid):
+    """Everyone the invite lists, the user first, for naming a voice by hand."""
+    s = next((x for x in sessions.load()["sessions"] if x["id"] == sid), None)
+    p = (s or {}).get("people") or {}
+    return [n for n in [p.get("me")] + list(p.get("others") or []) if n]
+
+
 def for_session(sid, lines):
     """{key: {"name": str, "how": "you"|"zoom"|"guess"}} for a session's lines."""
     data = sessions.load()
@@ -111,6 +134,7 @@ def for_session(sid, lines):
     if not s:
         return {}
     out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines).items()}
+    out.update({k: {"name": n, "how": "invite"} for k, n in from_invite(lines, s.get("people")).items()})
     z = sessions.zoom_for(sid)
     if z:
         out.update({k: {"name": n, "how": "zoom"} for k, n in from_zoom(lines, z).items()})
