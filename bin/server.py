@@ -529,7 +529,8 @@ def open_lookups():
     return out
 
 
-MEETING = {"on": False, "app": "", "how": "", "since": None}
+MEETING = {"on": False, "app": "", "how": "", "since": None, "names_access": None}
+SPEAKERS_HELPER = ROOT / "bin" / "zoom-speakers"
 APP_NAMES = {"zoom": "Zoom meeting", "meet": "Google Meet", "slack": "Slack huddle"}
 
 
@@ -662,6 +663,42 @@ def watch_meetings(sup):
                 pending[0].start()
         proc.wait()
         time.sleep(5)                                # crashed: try again
+
+
+def watch_speakers(sup):
+    """Zoom's unmuted participants, for naming call voices on big calls (names.from_unmuted).
+    Needs Accessibility; without it the page offers to set it up."""
+    last_push = [0.0]
+    while True:
+        if not SPEAKERS_HELPER.exists():
+            time.sleep(60)
+            continue
+        try:
+            proc = subprocess.Popen([str(SPEAKERS_HELPER)], stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError as e:
+            print(f"[pika] zoom-speakers: {e}", file=sys.stderr, flush=True)
+            time.sleep(60)
+            continue
+        for raw in proc.stdout:
+            try:
+                ev = json.loads(raw)
+            except ValueError:
+                continue
+            if "trusted" in ev:
+                if MEETING.get("names_access") is not False:
+                    MEETING["names_access"] = False
+                    meeting_event(sup)
+                continue
+            if MEETING.get("names_access") is not True:
+                MEETING["names_access"] = True
+                meeting_event(sup)
+            names.record_speakers(ev)
+            if ev.get("meeting") and time.monotonic() - last_push[0] > 5:
+                last_push[0] = time.monotonic()
+                sup.broadcast(current_names())
+        proc.wait()
+        time.sleep(5)
 
 
 def keep_archive(sup):
@@ -1038,6 +1075,12 @@ class Handler(BaseHTTPRequestHandler):
                     terms.append({"term": term.strip(), "sounds_like": [a.strip() for a in alts.split(",") if a.strip()]})
             saved = vocabulary.save(terms)
             return self._send(200, json.dumps({"terms": saved}).encode(), "application/json")
+        if u.path == "/permissions/accessibility":
+            helper = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
+            subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+            if helper.exists():
+                subprocess.Popen(["open", "-R", str(helper)])
+            return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/permissions/screen":
             # System audio was refused: macOS shows no prompt for PIKA's background
             # part, so open the right Settings list with that part ready to drag in,
@@ -1194,6 +1237,7 @@ def main():
     threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
+    threading.Thread(target=watch_speakers, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_advisor, daemon=True).start()
     threading.Thread(target=keep_updating, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"

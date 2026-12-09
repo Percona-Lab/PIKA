@@ -402,6 +402,7 @@
   .sb-auto { width: 100%; }
   .auto-sw { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--p-tx); font-weight: 500; }
   .toggle.toggle-sm { transform: scale(.75); transform-origin: left center; margin-right: -10px; }
+  .ax-hint { font-size: var(--text-caption); color: var(--p-mu); }
   .auto-st { display: inline-flex; align-items: center; gap: 6px; }
   .auto-st.oncall { color: #2d8cff; font-weight: 600; }
   .auto-st.oncall::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2d8cff; }
@@ -1281,6 +1282,7 @@ function lineClock(ev) {
 let NAMES = {sid: null, map: {}, people: []};   // the live session's
 const voiceKey = (ev) => (ev.session || "") + "|" + (ev.speaker || "") + "|" + (ev.voice || "");
 const HOW = {you: "you named this voice", zoom: "matched to the Zoom notes transcript",
+             unmuted: "the only other person unmuted on Zoom while this voice spoke",
              invite: "the only other person on the calendar invite",
              guess: "a guess from a greeting; click to correct"};
 function paintChip(chip, names) {
@@ -1679,6 +1681,22 @@ function setMeeting(m) {
   if (m.on && m.listening_for_it) { st.textContent = "In " + call + ", listening"; st.className = "auto-st oncall"; }
   else if (m.on) { st.textContent = (m.auto ? "In " : "Detected: ") + call; st.className = "auto-st"; }
   else { st.textContent = ""; st.className = "auto-st"; }
+  // Live names on Zoom calls need Accessibility for PIKA's background part.
+  let ax = $("ax-hint");
+  const want = m.on && m.app === "zoom" && m.names_access === false;
+  if (want && !ax) {
+    ax = el2("span", "ax-hint"); ax.id = "ax-hint";
+    const b = el2("button", "linkbtn", "Show names live");
+    b.type = "button";
+    b.title = "PIKA can name who's talking on Zoom calls from who is unmuted. It needs Accessibility for PIKA Background: "
+      + "click, then drag PIKA Background from the Finder window into the Accessibility list and switch it on. No restart needed.";
+    b.addEventListener("click", () => {
+      post("/permissions/accessibility", {});
+      b.textContent = "Drag PIKA Background into Accessibility and switch it on";
+    });
+    ax.append("\u00b7 ", b);
+    st.after(ax);
+  } else if (!want && ax) ax.remove();
 }
 $("auto-zoom").addEventListener("change", () => post("/auto", {zoom: $("auto-zoom").checked}));
 

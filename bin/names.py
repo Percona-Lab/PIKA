@@ -5,6 +5,9 @@ Three sources, strongest first:
   you    - a name the user typed on a voice badge (kept in sessions.json)
   zoom   - matched against the imported Zoom notes transcript, which has
            participant names: same words at the same point in the meeting
+  unmuted - live on Zoom calls: Zoom marks who is unmuted; a call voice that
+           keeps speaking while one other person is the only one unmuted is
+           that person (needs Accessibility for PIKA; see zoom-speakers.swift)
   invite - a call with one other person on the calendar invite: every call
            voice is them, the microphone is the user (known from the start)
   guess  - inferred from greetings ("Hey Mike" -> the voice that answers is
@@ -13,7 +16,7 @@ Three sources, strongest first:
 A voice is identified by capture run + input + voice number, because voice
 numbers restart each time capture starts.
 """
-import re, sys
+import datetime, json, os, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -26,6 +29,92 @@ GREET = re.compile(r"^(?:hey|hi|hello|hiya|morning|good morning|good afternoon|t
 NOT_NAMES = {"there", "everyone", "everybody", "guys", "all", "team", "folks", "you", "man", "again",
              "for", "so", "very", "much", "again", "both", "the", "and", "how", "yes", "yeah", "okay",
              "sir", "buddy", "friend", "dude", "mate", "again"}
+
+
+SPEAKERS = Path.home() / ".pika" / "speakers.jsonl"    # who Zoom shows unmuted, when it changes
+_last_people = [None]
+
+
+def record_speakers(ev):
+    """Append one zoom-speakers answer, stamped now. The participant list only when it changed."""
+    row = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")}
+    if ev.get("meeting"):
+        row["unmuted"] = list(ev.get("unmuted") or [])[:60]
+        people = list(ev.get("people") or [])[:300]
+        if people != _last_people[0]:
+            row["people"] = _last_people[0] = people
+    else:
+        row["meeting"] = False
+        _last_people[0] = None
+    fd = os.open(SPEAKERS, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
+def speakers_between(start, end):
+    """[(datetime, unmuted set or None)] and everyone seen, for one session's time window."""
+    out, people = [], []
+    try:
+        with open(SPEAKERS, encoding="utf-8") as f:
+            for raw in f:
+                try:
+                    r = json.loads(raw)
+                    t = sessions.parse(r["ts"])
+                except (ValueError, KeyError):
+                    continue
+                if t is None or (end is not None and t >= end):
+                    continue
+                if start is not None and t < start:            # the state when the session began
+                    out = [(start, set(r.get("unmuted") or []) if r.get("meeting", True) else None)]
+                    if r.get("people"):
+                        people = list(r["people"])
+                    elif r.get("meeting") is False:
+                        people = []
+                    continue
+                out.append((t, set(r.get("unmuted") or []) if r.get("meeting", True) else None))
+                for n in r.get("people") or []:
+                    if n not in people:
+                        people.append(n)
+    except OSError:
+        pass
+    return out, people
+
+
+def _state_at(timeline, t):
+    cur = None
+    for when, st in timeline:
+        if when > t:
+            break
+        cur = st
+    return cur
+
+
+def from_unmuted(lines, timeline, me=""):
+    """{key: name}: a call voice whose lines start while one other person is the only one
+    unmuted on Zoom, both as the line starts and a moment later, is that person."""
+    if not timeline:
+        return {}
+    mine = {me.strip().lower()} if me else set()
+    votes = defaultdict(Counter)
+    for r in lines:
+        if r.get("speaker") != "them" or not r.get("voice"):
+            continue
+        t = sessions.line_time(r)
+        if t is None:
+            continue
+        a, b = _state_at(timeline, t), _state_at(timeline, t + datetime.timedelta(seconds=1.5))
+        if not a or not b:
+            continue
+        others = lambda st: {n for n in st if n.strip().lower() not in mine and not n.endswith("(me)")}
+        oa, ob = others(a), others(b)
+        if len(oa) == 1 and oa == ob:
+            votes[key(r)][next(iter(oa))] += 1
+    out = {}
+    for k, c in votes.items():
+        name, top = c.most_common(1)[0]
+        if top >= 2 and top / sum(c.values()) >= 0.6:
+            out[k] = name
+    return out
 
 
 def key(r):
@@ -133,7 +222,11 @@ def people_of(sid):
     """Everyone the invite lists, the user first, for naming a voice by hand."""
     s = next((x for x in sessions.load()["sessions"] if x["id"] == sid), None)
     p = (s or {}).get("people") or {}
-    return [n for n in [p.get("me")] + list(p.get("others") or []) if n]
+    out = [n for n in [p.get("me")] + list(p.get("others") or []) if n]
+    if s:                                        # everyone Zoom showed during the call
+        _, start, end = sessions.window(sessions.load(), sid)
+        out += [n for n in speakers_between(start, end)[1] if n not in out]
+    return out
 
 
 def for_session(sid, lines):
@@ -144,6 +237,10 @@ def for_session(sid, lines):
         return {}
     out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines).items()}
     out.update({k: {"name": n, "how": "invite"} for k, n in from_invite(lines, s.get("people")).items()})
+    _, start, end = sessions.window(data, sid)
+    timeline, _ = speakers_between(start, end)
+    me = ((s.get("people") or {}).get("me") or "")
+    out.update({k: {"name": n, "how": "unmuted"} for k, n in from_unmuted(lines, timeline, me).items()})
     z = sessions.zoom_for(sid)
     if z:
         out.update({k: {"name": n, "how": "zoom"} for k, n in from_zoom(lines, z).items()})

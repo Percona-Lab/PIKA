@@ -114,6 +114,10 @@ swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" \
 swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework CoreGraphics \
   -o "$HOME_DIR/bin/meeting-watch" "$HOME_DIR/bin/meeting-watch.swift" \
   || die "The Zoom meeting helper did not build."
+# Live names on Zoom calls (who is unmuted). Optional: PIKA works without it.
+swiftc -O -target "$(uname -m)-apple-macos13.0" \
+  -o "$HOME_DIR/bin/zoom-speakers" "$HOME_DIR/bin/zoom-speakers.swift" 2>/dev/null \
+  || rm -f "$HOME_DIR/bin/zoom-speakers"
 # Search by meaning uses Apple's on-device language model (macOS 14+). Without it,
 # transcript search still works, by exact words.
 swiftc -O -target "$(uname -m)-apple-macos14.0" -framework NaturalLanguage \
