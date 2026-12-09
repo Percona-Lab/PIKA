@@ -4,8 +4,9 @@
   "date": "2026-12-09",
   "features": [
    "Live names on big Zoom calls: PIKA notes who is unmuted in Zoom, and a call voice that keeps talking while one other person is the only one unmuted gets that person's name. Everyone in the Zoom meeting is also offered when you name a voice by hand. Needs Accessibility for PIKA: click Show names live next to the call status",
+   "Set up PIKA: a checklist at the top of the page shows which macOS permissions PIKA has (Microphone, Screen & System Audio Recording, Accessibility), opens the exact Settings list, shows the app to drag in, and ticks each one off as you go. Reopen it any time from Permissions at the bottom of the page",
    "Newest finished line on top, right under Live words. It slides in, flashes yellow and keeps a purple edge until the next one. Scrolled down to read? Your place stays put and a New line button takes you back up. In the words pop-out, live words keep to three lines and each finished line uses the full width",
-   "Tidier session bar: “In a Zoom meeting, listening” sits on the same line as Listen during calls, and while listening the Microphone and System audio cards shrink to one slim row each. They open up again if an input has a problem",
+   "Tidier session bar: “In a Zoom meeting, listening” sits on the same line as Listen during calls, and the Microphone and System audio cards are one slim row each. They open up again if an input has a problem",
    "Updates no longer cost you your Microphone and Screen Recording permissions. PIKA now signs itself with a certificate made on your Mac, so macOS knows each new version is the same app. This update asks one last time",
    "If macOS won't let PIKA hear the call audio, the page says why and how to fix it, with buttons to open the right Settings list and restart PIKA",
    "Big calls no longer get every voice named after one person. A large meeting's invite often shows only its organizer, so PIKA now names voices from the invite only when it really is a two-person call: not when the guest list is hidden, a group is invited, or the call audio clearly has several people"

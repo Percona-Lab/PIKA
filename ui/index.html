@@ -402,6 +402,22 @@
   .sb-auto { width: 100%; }
   .auto-sw { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--p-tx); font-weight: 500; }
   .toggle.toggle-sm { transform: scale(.75); transform-origin: left center; margin-right: -10px; }
+  .setup { margin-bottom: var(--spacing-6); border-color: var(--p-pur); }
+  .setup .sec-h { margin-bottom: 6px; }
+  .setup-later { margin-left: auto; font-size: var(--text-caption); }
+  .setup-lede { margin: 0 0 14px; font-size: var(--text-caption); color: var(--p-mu); }
+  .setup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .setup-list li { border: 1px solid var(--p-hair); border-radius: 8px; padding: 12px 14px; }
+  .setup-list li.ok { opacity: .75; }
+  .setup-top { display: flex; align-items: center; gap: 10px; }
+  .setup-top b { font-weight: 600; }
+  .setup-top .why { color: var(--p-mu); font-size: var(--text-caption); }
+  .setup-top .st { margin-left: auto; font-size: var(--text-caption); font-weight: 600; white-space: nowrap; }
+  .setup-list li.ok .st { color: var(--p-good); }
+  .setup-list li.todo .st { color: var(--p-warnt, #e0a100); }
+  .setup-steps { margin: 10px 0 0; padding-left: 20px; font-size: var(--text-caption); line-height: 1.6; }
+  .setup-steps code { font-family: inherit; font-weight: 600; color: var(--p-tx); }
+  .setup-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .ax-hint { font-size: var(--text-caption); color: var(--p-mu); }
   .auto-st { display: inline-flex; align-items: center; gap: 6px; }
   .auto-st.oncall { color: #2d8cff; font-weight: 600; }
@@ -630,6 +646,16 @@
 </div>
 <div class="layout">
 <main class="wrap">
+  <section class="card setup" id="setup" hidden aria-labelledby="setup-h">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
+      <h2 id="setup-h">Set up PIKA</h2>
+      <button class="linkbtn setup-later" id="setup-later" type="button" hidden>Not now</button>
+    </div>
+    <p class="setup-lede">macOS asks for these once. PIKA can't ask for them itself, so here's exactly where each one is.</p>
+    <ol class="setup-list" id="setup-list"></ol>
+  </section>
+
   <section class="session-bar" aria-label="Session">
     <div class="sb-name">
       <label class="sb-lbl" for="sess-name" id="sess-lbl">Session</label>
@@ -707,7 +733,7 @@
   <p class="note"><strong>Changing an input restarts capture.</strong> A line being spoken at that moment is
   finished and written first, but timings restart from zero and a new session begins. Every finished line is
   appended to <code>~/.pika/lines.jsonl</code> whichever way you start it.</p>
-  <p class="ver" id="ver"><span id="ver-n">PIKA</span> · <button type="button" id="ver-new">What's new</button><span id="ver-state"></span></p>
+  <p class="ver" id="ver"><span id="ver-n">PIKA</span> · <button type="button" id="ver-new">What's new</button> · <button type="button" id="ver-setup">Permissions</button><span id="ver-state"></span></p>
   <div class="goat-ground" id="goat-ground" aria-hidden="true"></div>
 </main>
 
@@ -1247,6 +1273,10 @@ function setState(src, state, detail) {
   el.title = txt.textContent;                       // full text when the compact row cuts it short
   el.append(dot, txt);
   compactInputs();
+  if (src === "them") {
+    const refused = state === "failed" && /TCC|declined|Screen Recording/i.test(detail || "");
+    if (refused !== SETUP.refused) { SETUP.refused = refused; if (typeof checkSetup === "function") checkSetup(false); }
+  }
   if (src === "them" && state === "failed" && /TCC|declined|Screen Recording/i.test(detail || "")) {
     // macOS never asks PIKA's background part for this permission; say what to do.
     txt.textContent = "macOS isn't letting PIKA hear the call audio.";
@@ -1268,8 +1298,69 @@ function setState(src, state, detail) {
 /* Once listening works, the input cards only need one slim row each. */
 function compactInputs() {
   const ok = ["me", "them"].every((s) => !($("state-" + s) || {}).classList?.contains("failed"));
-  document.body.classList.toggle("inputs-compact", running && ok);
+  document.body.classList.toggle("inputs-compact", ok);   // Set up PIKA explains permissions, so the cards stay slim
 }
+/* ---- Setup: the macOS permissions PIKA needs, checked as PIKA, with directions ---- */
+const SETUP = {shown: false, timer: null, refused: false};
+const SETUP_ITEMS = [
+  {k: "microphone", name: "Microphone", why: "turns what you say into text", need: true,
+   steps: ["Click Open Settings.", "Find PIKA in the list and switch it on.",
+           "Not in the list? Press Start listening: macOS asks, and you click Allow."]},
+  {k: "screen", name: "Screen & System Audio Recording", why: "hears the other side of a call", need: true, restart: true,
+   steps: ["Already a PIKA entry in the list? Select it and press \u2212 to remove it. It may belong to an older version.",
+           "Click Open Settings. A Finder window opens too, with PIKA selected.",
+           "Drag PIKA from Finder into the list, and switch it on.",
+           "Click Restart PIKA."]},
+  {k: "accessibility", name: "Accessibility", why: "names who's talking on Zoom calls (optional)", need: false,
+   steps: ["Click Open Settings. A Finder window opens too, with PIKA Background selected.",
+           "Drag PIKA Background from Finder into the list, and switch it on. No restart needed."]},
+];
+async function checkSetup(force) {
+  let v;
+  try { const r = await fetch("/setup", {cache: "no-store"}); v = r.ok ? await r.json() : null; } catch (e) { v = null; }
+  if (!v || !v.app || !("screen" in v)) { $("setup").hidden = true; return; }   // no PIKA app here (developer run)
+  const has = (it) => it.k === "microphone" ? v.microphone === "granted" : !!v[it.k];
+  const missingNeed = SETUP_ITEMS.some((it) => it.need && !has(it)) || SETUP.refused;
+  const missingAny = SETUP_ITEMS.some((it) => !has(it));
+  let later = false; try { later = localStorage.getItem("pika-setup-later") === "1"; } catch (e) {}
+  const show = force || missingNeed || (missingAny && !later);
+  $("setup").hidden = !show; SETUP.shown = show;
+  $("setup-later").hidden = missingNeed;
+  if (!show) { clearInterval(SETUP.timer); SETUP.timer = null; return; }
+  const ol = $("setup-list"); ol.replaceChildren();
+  for (const it of SETUP_ITEMS) {
+    const ok = has(it), refusedNow = it.k === "screen" && ok && SETUP.refused;
+    const li = el2("li", ok && !refusedNow ? "ok" : "todo");
+    const top = el2("div", "setup-top");
+    const nm = el2("div"); nm.append(el2("b", null, it.name), document.createTextNode(" "), el2("span", "why", "\u2014 " + it.why));
+    top.append(nm, el2("span", "st", refusedNow ? "Restart PIKA to finish" : ok ? "\u2713 Allowed" : "Not yet"));
+    li.append(top);
+    if (!ok || refusedNow) {
+      if (!refusedNow) { const steps = el2("ol", "setup-steps"); it.steps.forEach((x) => steps.append(el2("li", null, x))); li.append(steps); }
+      const btns = el2("div", "setup-btns");
+      if (!refusedNow) {
+        const o = el2("button", "btn btn-primary btn-sm", "Open Settings"); o.type = "button";
+        o.addEventListener("click", () => post("/setup/open", {what: it.k}));
+        btns.append(o);
+      }
+      if (it.restart) {
+        const rs = el2("button", "btn btn-ghost btn-sm", "Restart PIKA"); rs.type = "button";
+        rs.addEventListener("click", async () => { rs.disabled = true; rs.textContent = "Restarting\u2026";
+          SETUP.refused = false; await post("/setup/restart", {}); });
+        btns.append(rs);
+      }
+      li.append(btns);
+    }
+    ol.append(li);
+  }
+  if (!SETUP.timer) SETUP.timer = setInterval(() => checkSetup(false), 3000);   // ticks itself off as you go
+}
+$("setup-later").addEventListener("click", () => {
+  try { localStorage.setItem("pika-setup-later", "1"); } catch (e) {}
+  $("setup").hidden = true; clearInterval(SETUP.timer); SETUP.timer = null;
+});
+$("ver-setup").addEventListener("click", () => { checkSetup(true); $("setup").scrollIntoView({behavior: "smooth"}); });
+checkSetup(false);
 function el2(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 
 /* Clock time a line was said: its capture run's start plus its offset. */

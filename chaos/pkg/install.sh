@@ -114,6 +114,10 @@ swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" \
 swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework CoreGraphics \
   -o "$HOME_DIR/bin/meeting-watch" "$HOME_DIR/bin/meeting-watch.swift" \
   || die "The Zoom meeting helper did not build."
+# Which permissions PIKA has, for the page's Set up PIKA checklist.
+swiftc -O -target "$(uname -m)-apple-macos13.0" -framework ScreenCaptureKit \
+  -o "$HOME_DIR/bin/pika-access" "$HOME_DIR/bin/pika-access.swift" 2>/dev/null \
+  || rm -f "$HOME_DIR/bin/pika-access"
 # Live names on Zoom calls (who is unmuted). Optional: PIKA works without it.
 swiftc -O -target "$(uname -m)-apple-macos13.0" \
   -o "$HOME_DIR/bin/zoom-speakers" "$HOME_DIR/bin/zoom-speakers.swift" 2>/dev/null \

@@ -531,6 +531,43 @@ def open_lookups():
 
 MEETING = {"on": False, "app": "", "how": "", "since": None, "names_access": None}
 SPEAKERS_HELPER = ROOT / "bin" / "zoom-speakers"
+ACCESS_HELPER = ROOT / "bin" / "pika-access"
+BG_APP = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
+PANES = {"screen": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility", "microphone": "Privacy_Microphone"}
+_access = {"t": 0.0, "v": None}
+
+
+def access():
+    """PIKA's macOS permissions (asked as PIKA, since the server runs inside it), cached 2 s."""
+    if time.monotonic() - _access["t"] < 2 and _access["v"] is not None:
+        return _access["v"]
+    v = {}
+    if ACCESS_HELPER.exists():
+        try:
+            v = json.loads(subprocess.run([str(ACCESS_HELPER)], capture_output=True, text=True, timeout=10).stdout or "{}")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            v = {}
+    v["app"] = BG_APP.exists()                  # the PIKA app is installed (developer runs may not have it)
+    _access.update(t=time.monotonic(), v=v)
+    return v
+
+
+def open_setting(what):
+    """Open the right Privacy & Security list, with PIKA Background shown in Finder to drag in."""
+    subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{PANES.get(what, 'Privacy')}"])
+    # Screen recording is decided for the PIKA app itself; Accessibility for PIKA Background.
+    target = BG_APP.parent.parent.parent if what == "screen" else BG_APP
+    if what in ("screen", "accessibility") and target.exists():
+        subprocess.Popen(["open", "-R", str(target)])
+
+
+def restart_pika():
+    agent = Path.home() / "Library/LaunchAgents/com.percona.pika.plist"
+    if not agent.exists():
+        return False
+    subprocess.Popen(["/bin/sh", "-c", f"sleep 1; launchctl kickstart -k gui/{os.getuid()}/com.percona.pika"],
+                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
 APP_NAMES = {"zoom": "Zoom meeting", "meet": "Google Meet", "slack": "Slack huddle"}
 
 
@@ -926,6 +963,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/vocabulary":
             import vocabulary
             return self._send(200, json.dumps({"terms": vocabulary.load()}).encode(), "application/json")
+        if u.path == "/setup":
+            return self._send(200, json.dumps(access()).encode(), "application/json")
         if u.path == "/search/settings":
             import search
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
@@ -1081,11 +1120,14 @@ class Handler(BaseHTTPRequestHandler):
             r = subprocess.run([str(SPEAKERS_HELPER), "--dump", str(ROOT / "zoom-ax.txt")],
                                capture_output=True, text=True, timeout=60)
             return self._send(200, json.dumps({"out": r.stdout.strip()}).encode(), "application/json")
+        if u.path == "/setup/open":
+            open_setting(str(body.get("what") or ""))
+            _access["t"] = 0.0                       # look again on the next check
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/setup/restart":
+            return self._send(200 if restart_pika() else 409, b'{}', "application/json")
         if u.path == "/permissions/accessibility":
-            helper = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
-            subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
-            if helper.exists():
-                subprocess.Popen(["open", "-R", str(helper)])
+            open_setting("accessibility")
             return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/permissions/screen":
             # System audio was refused: macOS shows no prompt for PIKA's background
