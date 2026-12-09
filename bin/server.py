@@ -1075,6 +1075,12 @@ class Handler(BaseHTTPRequestHandler):
                     terms.append({"term": term.strip(), "sounds_like": [a.strip() for a in alts.split(",") if a.strip()]})
             saved = vocabulary.save(terms)
             return self._send(200, json.dumps({"terms": saved}).encode(), "application/json")
+        if u.path == "/debug/zoom-dump":       # one-off: what Zoom's windows show (stays on this Mac)
+            if not SPEAKERS_HELPER.exists():
+                return self._send(404, b'{"error":"no helper"}', "application/json")
+            r = subprocess.run([str(SPEAKERS_HELPER), "--dump", str(ROOT / "zoom-ax.txt")],
+                               capture_output=True, text=True, timeout=60)
+            return self._send(200, json.dumps({"out": r.stdout.strip()}).encode(), "application/json")
         if u.path == "/permissions/accessibility":
             helper = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
             subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])

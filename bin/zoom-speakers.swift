@@ -43,6 +43,27 @@ func scan(_ e: AXUIElement, _ depth: Int, _ seen: inout [String: Bool], _ budget
     for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []) { scan(c, depth + 1, &seen, &budget) }
 }
 
+// zoom-speakers --dump FILE: write every Zoom window's structure once (roles and labels),
+// to see what else Zoom shows, such as a captions panel. Run on request only.
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
+    guard AXIsProcessTrusted() else { print("not trusted"); exit(1) }
+    var text = ""
+    func walk(_ e: AXUIElement, _ d: Int) {
+        if d > 40 || text.count > 4_000_000 { return }
+        func s(_ a: String) -> String { ((attr(e, a) as? String) ?? "").replacingOccurrences(of: "\n", with: " ") }
+        text += String(repeating: " ", count: d) + [s(kAXRoleAttribute), s(kAXSubroleAttribute), "t=" + s(kAXTitleAttribute),
+            "d=" + s(kAXDescriptionAttribute), "v=" + s(kAXValueAttribute), "id=" + s("AXIdentifier")].joined(separator: " | ") + "\n"
+        for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []) { walk(c, d + 1) }
+    }
+    if let zoom = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "us.zoom.xos" }) {
+        for w in (attr(AXUIElementCreateApplication(zoom.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? []) { walk(w, 0) }
+    }
+    FileManager.default.createFile(atPath: CommandLine.arguments[2], contents: text.data(using: .utf8),
+                                   attributes: [.posixPermissions: 0o600])
+    print("wrote \(text.count) characters")
+    exit(0)
+}
+
 var last = ""
 var trustedSaid = false
 while true {
