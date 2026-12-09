@@ -245,6 +245,40 @@ def _fresh(path, secs=12):
         return False
 
 
+def zoom_request(sid):
+    """Ask Claude to fetch Zoom's transcript (with everyone's names) for a session."""
+    data = sessions.load()
+    sess, start, end = sessions.window(data, sid)
+    if not sess:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    req = {"id": secrets.token_hex(3), "kind": "zoom", "session": sess["id"],
+           "start": sessions.iso(start), "end": sessions.iso(end or now), "ts": sessions.iso(now)}
+    append_private(ASKS, req)
+    return req
+
+
+def zoom_asked(sid):
+    try:
+        return any(json.loads(x).get("kind") == "zoom" and json.loads(x).get("session") == sid
+                   for x in ASKS.read_text().splitlines() if '"zoom"' in x)
+    except (OSError, ValueError):
+        return False
+
+
+def zoom_after_call():
+    """A Zoom call just ended: fetch Zoom's transcript for its session without being asked,
+    if PIKA heard enough of it to be worth naming. Claude retries while Zoom finishes it."""
+    sid = sessions.load().get("current")
+    if not sid or sessions.zoom_for(sid) or zoom_asked(sid):
+        return
+    _, lines, _, _ = sessions.contents(sid)
+    if sum(1 for r in lines if r.get("speaker") == "them") < 5:
+        return
+    zoom_request(sid)
+    print("[pika] Zoom call ended: asked Claude for Zoom's transcript", file=sys.stderr, flush=True)
+
+
 def advisor_linked():
     """True while Claude answers the feed: a Claude Code session running
     advise-feed.py, or PIKA's built-in advisor (advisor.py), once signed in."""
@@ -672,9 +706,15 @@ def watch_meetings(sup):
 
     def end_now():
         pending[0] = None
+        was_zoom = MEETING.get("app") == "zoom"
         MEETING.update(on=False, app="", how="", since=None)
         meeting_ended(sup)
         meeting_event(sup)
+        if was_zoom:
+            try:
+                zoom_after_call()
+            except Exception as e:                  # never let this stop the meeting watcher
+                print(f"[pika] Zoom transcript request: {e}", file=sys.stderr, flush=True)
 
     while True:
         if not WATCHER.exists():
@@ -989,6 +1029,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
                                                "asks": asks, "zoom": sessions.zoom_for(sess["id"]),
+                                               "zoom_asked": zoom_asked(sess["id"]),
                                                "names": names.for_session(sess["id"], lines),
                                                "people": names.people_of(sess["id"])}).encode(),
                               "application/json")
@@ -1081,14 +1122,9 @@ class Handler(BaseHTTPRequestHandler):
             subprocess.Popen(["/usr/bin/open", str(d)])
             return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/zoom/request":
-            data = sessions.load()
-            sess, start, end = sessions.window(data, str(body.get("session", "")))
-            if not sess:
+            req = zoom_request(str(body.get("session", "")))
+            if not req:
                 return self._send(404, b"no such session", "text/plain")
-            now = datetime.datetime.now(datetime.timezone.utc)
-            req = {"id": secrets.token_hex(3), "kind": "zoom", "session": sess["id"],
-                   "start": sessions.iso(start), "end": sessions.iso(end or now), "ts": sessions.iso(now)}
-            append_private(ASKS, req)
             return self._send(200, json.dumps(dict(req, linked=advisor_linked())).encode(), "application/json")
         if u.path == "/lookups/cancel":
             lid = str(body.get("id", ""))[:20]

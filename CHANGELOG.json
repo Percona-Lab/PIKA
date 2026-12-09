@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.19.1",
+  "date": "2026-12-09",
+  "features": [
+   "Names after Zoom calls, without a click: when a Zoom call ends, PIKA asks Claude for Zoom's transcript and puts everyone's names on the finished lines. Zoom finishes the transcript a few minutes after the call, so Claude checks again for up to an hour",
+   "Fixed: fetching Zoom's transcript failed with a permission error after a Claude Code update"
+  ]
+ },
+ {
   "version": "2.19.0",
   "date": "2026-12-09",
   "features": [
