@@ -106,9 +106,18 @@ def from_greetings(lines):
     return {k: c.most_common(1)[0][0] for k, c in votes.items()}
 
 
+def many_voices(lines):
+    """The call audio clearly has several people: three or more voices with real turns.
+    (Voice numbers can split one person in two, so a stray extra voice proves nothing.)"""
+    n = Counter(r.get("voice") for r in lines if r.get("speaker") == "them" and r.get("voice"))
+    return sum(1 for c in n.values() if c >= 5) >= 3
+
+
 def from_invite(lines, people):
-    """A call with one other invitee: every call voice is them, the microphone is the user."""
-    if not people or len(people.get("others") or []) != 1:
+    """A call with one other invitee: every call voice is them, the microphone is the user.
+    Not when the invite hides its guests or invites a group, and not when the call audio
+    plainly has several people: a big meeting often shows just its organizer."""
+    if not people or len(people.get("others") or []) != 1 or people.get("more") or many_voices(lines):
         return {}
     other, me = people["others"][0], people.get("me") or ""
     out = {}

@@ -503,7 +503,8 @@ def name_brief(sess):
             "If you find one:\n"
             f"1. Run `{SESS} name {sess['id']} \"<the event's title>\"` (it keeps a name the user chose).\n"
             f"2. Run `{SESS} people {sess['id']} --me \"<the user's own display name>\" \"<other attendee>\" ...` with every "
-            "other attendee who is a person (not a room or resource, not declined), by display name, or by email name if there is none.\n"
+            "other attendee who is a person (not a room or resource, not declined), by display name, or by email name if there is none. "
+            "If the guest list is hidden from the user, or a group or mailing list is invited, put `--more` right after the user's name.\n"
             "Write no card. Reply with the title and how many others, or 'none'.")
 
 
