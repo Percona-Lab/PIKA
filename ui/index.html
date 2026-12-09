@@ -519,6 +519,7 @@
   .wn-box .row2 { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .wn-box .msg { font-size: var(--text-caption); color: var(--p-mu); margin: 0; }
   .wn-box .say { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+  .wn-auto { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--text-caption); }
   .wn-box code { background: var(--p-field); padding: 3px 8px; border-radius: 4px; }
   .wn-ver { margin: 0 0 22px; }
   .wn-ver h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
@@ -1491,6 +1492,7 @@ function apply(ev) {
   if (ev.type === "lookup") { if (ev.state === "looking") addLookup(ev); else endLookup(ev); return; }
   if (ev.type === "advisor") { setAdvisor(ev); return; }
   if (ev.type === "usage") { setUsage(ev); return; }
+  if (ev.type === "update") { upd.server = ev; updView(); return; }
   if (ev.type === "names") {
     if (ev.session === NAMES.sid) { NAMES.map = ev.names || {}; repaintChips($("lines"), NAMES.map); }
     return;
@@ -1628,12 +1630,32 @@ const verTuple = (v) => String(v || "0").split(".").map((x) => parseInt(x, 10) |
 const newer = (a, b) => { const x = verTuple(a), y = verTuple(b);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
   return false; };
-const upd = {installed: "", localLog: [], remote: null, state: "", dl: null};
+const upd = {installed: "", localLog: [], remote: null, state: "", dl: null, server: null, autoFor: ""};
+/* Automatic updates: the app downloads and checks the package; PIKA's server
+   installs it as soon as nothing is being captured. */
+function autoFetch() {
+  const r = upd.remote, sv = upd.server;
+  if (!r || r.state !== "ok" || !newer(r.latest, upd.installed) || !sv || !sv.auto || sv.developer) return;
+  if (sv.pending || sv.running || (upd.dl && upd.dl.state === "downloading") || upd.autoFor === r.latest) return;
+  upd.autoFor = r.latest;                       // once per version; a failed download waits for the next check
+  upd.dl = {state: "downloading"};
+  appMsg({getUpdate: true});
+}
 function updView() {
-  const r = upd.remote;
+  const r = upd.remote, sv = upd.server || {}, res = sv.result;
   const avail = r && r.state === "ok" && newer(r.latest, upd.installed);
-  $("upd").hidden = !avail;
-  $("upd").title = avail ? "PIKA " + r.latest + " is ready. You have " + upd.installed + "." : "";
+  const b = $("upd"), label = b.querySelector("span");
+  if (res) {                                    // just updated (or tried to): say so until it's been seen
+    b.hidden = false;
+    label.textContent = res.ok ? "Updated to " + res.version : "Update didn't finish";
+    b.title = res.ok ? (res.rebuilt ? "PIKA was rebuilt: macOS will ask again for Microphone and Screen Recording." :
+                        "See what's new in " + res.version + ".") : (res.message || "");
+  } else {
+    b.hidden = !avail;
+    label.textContent = sv.running ? "Updating…" : (avail && sv.pending && (sv.auto || sv.pending.go)) ? "Update ready" : "Update available";
+    b.title = avail ? "PIKA " + r.latest + " is ready. You have " + upd.installed + "." : "";
+  }
+  autoFetch();
   $("ver-n").textContent = "PIKA " + (upd.installed || "");
   const st = $("ver-state");
   st.replaceChildren();
@@ -1645,14 +1667,31 @@ function updView() {
 }
 async function loadVersion() {
   try { const r = await fetch("/version", {cache: "no-store"}); if (r.ok) { const d = await r.json();
-    upd.installed = d.version; upd.localLog = d.changelog || []; } } catch (e) {}
+    if (upd.installed && d.version && d.version !== upd.installed) { location.reload(); return; }  // PIKA was updated
+    upd.installed = d.version; upd.localLog = d.changelog || []; upd.server = d.update || null; } } catch (e) {}
   updView();
 }
 window.pikaUpdate = (r) => {
   if (["ok", "signin", "offline", "error"].includes(r.state)) upd.remote = r;
   else upd.dl = r;
+  if (r.state === "downloaded") post("/update", {}).then((x) => x.ok && x.json()).then((v) => { if (v) { upd.server = v; updView(); } });
   updView();
 };
+async function setUpdate(body) {
+  try { const r = await post("/update", body); if (r.ok) upd.server = await r.json(); } catch (e) {}
+  updView();
+}
+function autoToggle() {
+  const sv = upd.server || {};
+  const lab = el("label", "wn-auto");
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "toggle toggle-sm";
+  cb.checked = !!sv.auto; cb.disabled = !!sv.developer;
+  cb.addEventListener("change", () => setUpdate({auto: cb.checked}));
+  lab.append(cb, document.createTextNode("Install updates automatically"));
+  lab.title = "PIKA downloads new versions, checks them, and installs them when you're not listening. " +
+              "Your sessions, transcripts and settings are kept.";
+  return lab;
+}
 function versionBlock(v, cls, tag) {
   const box = el("section", "wn-ver" + (cls ? " " + cls : ""));
   const h = el("h3", null, "Version " + v.version);
@@ -1672,31 +1711,55 @@ function openWhatsNew() {
     const ahead = log.filter((v) => newer(v.version, upd.installed));
     frag.append(el("p", "wn-lede", "PIKA " + r.latest + " is ready. You have " + upd.installed + ", so you'd get " +
       (ahead.length === 1 ? "this:" : "everything in these " + ahead.length + " versions:")));
-    const box = el("div", "wn-box"), d = upd.dl;
-    if (d && d.state === "downloaded") {
-      box.append(el("p", "msg", "Downloaded " + d.file + " to your Downloads folder and checked it."));
-      const say = el("div", "say"); say.append("Now, in Claude Code, say", el("code", null, "update PIKA"));
+    const box = el("div", "wn-box"), d = upd.dl, sv = upd.server || {};
+    const say = () => { const w = el("div", "say"); w.append("Or, in Claude Code, say", el("code", null, "update PIKA"));
       const c = el("button", "btn btn-ghost btn-sm", "Copy"); c.type = "button";
-      c.addEventListener("click", () => copyText(Promise.resolve("update PIKA"), c, "Copy"));
-      say.append(c); box.append(say);
-      box.append(el("p", "msg", "Your sessions, transcripts and settings are kept."));
+      c.addEventListener("click", () => copyText(Promise.resolve("update PIKA"), c, "Copy")); w.append(c); return w; };
+    if (sv.developer) {
+      box.append(el("p", "msg", "This copy of PIKA is a developer checkout, so it updates from git, not from here."));
+    } else if (sv.running) {
+      box.append(el("p", "msg", "Installing PIKA " + r.latest + " now. PIKA restarts by itself in a minute or two."));
+    } else if (sv.pending) {
+      if (sv.auto || sv.pending.go) {
+        box.append(el("p", "msg", "Downloaded and checked. It installs " + (running ? "as soon as you stop listening." : "in a moment.")));
+      } else {
+        const row = el("div", "row2");
+        const go = el("button", "btn btn-primary btn-sm", "Install now"); go.type = "button";
+        go.addEventListener("click", () => { go.disabled = true; setUpdate({install: true}); });
+        row.append(go, el("span", "msg", running ? "It waits until you stop listening." : "PIKA restarts by itself."));
+        box.append(row);
+      }
+    } else if (d && d.state === "downloading") {
+      box.append(el("p", "msg", "Downloading and checking PIKA " + r.latest + "…"));
     } else {
       const row = el("div", "row2");
-      const g = el("button", "btn btn-primary btn-sm", d && d.state === "downloading" ? "Downloading…" : "Get update");
-      g.type = "button"; g.disabled = !!(d && d.state === "downloading");
+      const g = el("button", "btn btn-primary btn-sm", "Get update");
+      g.type = "button";
       g.addEventListener("click", () => { upd.dl = {state: "downloading"}; updView(); appMsg({getUpdate: true}); });
       row.append(g);
       if (r.size) row.append(el("span", "msg", Math.round(r.size / 1024) + " KB"));
       box.append(row);
       if (d && d.state === "download-failed") box.append(el("p", "msg", d.message || "The download failed. Try again."));
-      box.append(el("p", "msg", "Get update downloads the new version and checks it. Then you'll say “update PIKA” in Claude Code to install it."));
+      if (!appMsg({})) box.append(say());
     }
+    box.append(autoToggle());
+    box.append(el("p", "msg", "Your sessions, transcripts and settings are kept."));
     frag.append(box);
     for (const v of ahead) frag.append(versionBlock(v, "", "new"));
     frag.append(el("p", "det-h", "Already in your version"));
     for (const v of log.filter((v) => !newer(v.version, upd.installed)))
       frag.append(versionBlock(v, "old", v.version === upd.installed ? "yours" : ""));
   } else {
+    const sv = upd.server || {}, res = sv.result;
+    if (res) {
+      frag.append(el("p", "wn-lede", res.ok ? "PIKA updated itself to " + res.version + "." :
+        "PIKA tried to update to " + res.version + " but stopped. " + (res.message || "")));
+      if (res.ok && res.rebuilt) frag.append(el("p", "wn-lede",
+        "This update rebuilt the app, so macOS will ask again for Microphone and Screen & System Audio Recording " +
+        "the next time you press Start listening. Click Allow (or switch PIKA on in System Settings)."));
+      setUpdate({seen: true});
+    }
+    if (!sv.developer) { const bx = el("div", "wn-box"); bx.append(autoToggle()); frag.append(bx); }
     const msg = !r ? "" : r.state === "ok" ? "You're up to date." :
       r.state === "signin" ? "Sign in to Percona so PIKA can check for updates." :
       r.state === "offline" ? "Couldn't reach Percona to check for updates." : (r.message || "");
@@ -1716,7 +1779,8 @@ setInterval(() => appMsg({checkUpdates: false}), 6 * 3600 * 1000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
 const es = new EventSource("/events");
-es.onopen = () => { $("conn").textContent = "connected"; $("conn").dataset.state = "connected"; };
+es.onopen = () => { $("conn").textContent = "connected"; $("conn").dataset.state = "connected";
+  if (upd.installed) loadVersion(); };          // the server came back: maybe as a new version
 es.onerror = () => { $("conn").textContent = "disconnected"; $("conn").dataset.state = "disconnected"; };
 es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
 </script>

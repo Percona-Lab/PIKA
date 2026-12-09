@@ -65,17 +65,77 @@ def save_limits(info):
     os.replace(tmp, LIMITS)
 
 
-def _moved(before, info):
-    """How far each limit moved since the last reading, if that reading is recent and the
-    window is the same. Anything else you did with Claude meanwhile counts too, so it is an estimate."""
+# $ per million tokens: input, output, cache write, cache read. Only used to weigh
+# PIKA's share against your other Claude Code use; plan limits are not dollars.
+PRICES = {"opus": (5, 25, 6.25, 0.5), "sonnet": (3, 15, 3.75, 0.3), "haiku": (1, 5, 1.25, 0.1)}
+PROJECTS = Path.home() / ".claude" / "projects"
+TAIL = 6 * 1024 * 1024        # read at most the end of each transcript
+
+
+def _price(model, u):
+    m = str(model or "").lower()
+    p = next((v for k, v in PRICES.items() if k in m), PRICES["sonnet"])
+    return (p[0] * int(u.get("input_tokens") or 0) + p[1] * int(u.get("output_tokens") or 0)
+            + p[2] * int(u.get("cache_creation_input_tokens") or 0)
+            + p[3] * int(u.get("cache_read_input_tokens") or 0)) / 1e6
+
+
+def other_cost(t0, t1):
+    """Your other Claude Code use between t0 and t1 (epoch seconds), in API-price dollars,
+    from the transcripts Claude Code keeps on this Mac. Only usage numbers are read.
+    PIKA's own advisor keeps no transcript, so it is never counted here."""
+    total, seen = 0.0, set()
+    if not PROJECTS.is_dir():
+        return 0.0
+    lo = datetime.datetime.fromtimestamp(t0, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    hi = datetime.datetime.fromtimestamp(t1, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    for f in PROJECTS.rglob("*.jsonl"):
+        try:
+            if f.stat().st_mtime < t0:
+                continue
+            with open(f, "rb") as fh:
+                size = fh.seek(0, 2)
+                fh.seek(max(0, size - TAIL))
+                chunk = fh.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for line in chunk.splitlines():
+            if '"usage"' not in line:
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            ts = str(r.get("timestamp") or "")[:19]
+            msg = r.get("message") if isinstance(r.get("message"), dict) else {}
+            u = msg.get("usage")
+            if not (lo <= ts <= hi) or not isinstance(u, dict):
+                continue
+            mid = msg.get("id") or r.get("uuid")
+            if mid in seen:                      # one reply is logged once per content block
+                continue
+            seen.add(mid)
+            total += _price(msg.get("model"), u)
+    return total
+
+
+def _moved(before, info, mine=0.0):
+    """PIKA's share of how far each limit moved since the last reading. The limits count
+    all your Claude use, so the movement is split by what PIKA used against what your
+    other Claude Code sessions used in the same minutes. Use in claude.ai itself can't
+    be seen from here, so this is still an estimate."""
     win = (info or {}).get("unifiedWindows") or {}
     if not before or time.time() - float(before.get("ts", 0)) > 600:
         return None
+    share = 1.0
+    if mine > 0:
+        other = other_cost(float(before.get("ts", 0)), time.time())
+        share = mine / (mine + other)
     out = {}
     for k in WINDOWS:
         a, b = before.get(k) or {}, win.get(k) or {}
         if a and b and int(a.get("resetsAt", 0)) == int(b.get("resetsAt", 0)):
-            out[k] = round(max(0.0, float(b.get("utilization") or 0) - float(a.get("utilization") or 0)), 4)
+            out[k] = round(share * max(0.0, float(b.get("utilization") or 0) - float(a.get("utilization") or 0)), 4)
     return out or None
 
 
@@ -85,7 +145,8 @@ def from_result(ev, session, model, prev_cost, limit_info=None):
     u = ev.get("usage") or {}
     total = float(ev.get("total_cost_usd") or 0)
     cost = total - prev_cost if total >= prev_cost else total     # the run's total is cumulative
-    moved = _moved(load_limits(), limit_info) if limit_info else None
+    mine = cost if cost > 0 else _price(model, u)
+    moved = _moved(load_limits(), limit_info, mine) if limit_info else None
     record(session, model, "builtin", u.get("input_tokens", 0), u.get("cache_creation_input_tokens", 0),
            u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0), cost, moved)
     if limit_info:

@@ -92,9 +92,19 @@ they said "listen", also follow Part 1.)
 
 ## "update PIKA"
 
-The PIKA app shows **Update available** when a newer version is on the CHAOS
-page; its **Get update** button downloads the package to Downloads, checks its
-SHA-256 and records it in `~/.pika/update.json` (`version`, `sha256`, `file`).
+PIKA normally updates itself. While its window is open, the app checks the
+CHAOS page (on opening and every 6 hours); with **Install updates
+automatically** on (the default, in What's new), it downloads a newer package,
+checks its SHA-256, records it in `~/.pika/update.json` (`version`, `sha256`,
+`file`), and PIKA's server installs it as soon as nothing is being captured
+(`bin/updater.py`: unpacks into `~/.pika/updates/`, runs its `install.sh` as the
+one-shot launchd job `com.percona.pika.update`, logs to `~/.pika/update.log`,
+result in `~/.pika/update-result.json`, then a Mac notification). A git
+checkout of PIKA is never auto-updated. `~/.pika/venv/bin/python -I
+~/.pika/bin/updater.py` shows what it would do.
+
+When the user asks you to update anyway (automatic installs off, or a failed
+one), do it by hand:
 
 1. Read `~/.pika/update.json`. If it is missing, find the newest
    `~/Downloads/pika*.tar.gz` and ask the user to confirm that is the update

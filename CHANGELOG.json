@@ -1,5 +1,18 @@
 [
  {
+  "version": "2.17.0",
+  "date": "2026-12-08",
+  "features": [
+   "PIKA updates itself: when a new version is out it downloads it, checks it, and installs it as soon as you're not listening. You get a Mac notification when it's done",
+   "Install updates automatically is on by default; switch it off in What's new and use Install now instead",
+   "If you have 2.16.1 or older, update once more the old way (Get update, then say update PIKA in Claude Code); after that, updates install by themselves",
+   "Live advice uses far fewer tokens: routine advice runs without your connectors (about 8k tokens a call instead of about 380k), and lookups load only the read tools of the connectors you switched on (about 170k)",
+   "When routine advice needs a fact from your tools, it opens a lookup that a run with your connectors answers",
+   "The usage bar no longer counts your other Claude Code work as this meeting's: limit movement is split by what PIKA and your other sessions used in the same minutes",
+   "If you had picked the old Session's model, Live advice now uses Haiku, as the page shows (it was using Sonnet)"
+  ]
+ },
+ {
   "version": "2.16.1",
   "date": "2026-12-08",
   "features": [

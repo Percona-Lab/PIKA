@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not o
 import sessions  # noqa: E402
 import connectors  # noqa: E402
 import names  # noqa: E402
+import updater  # noqa: E402
 import usage  # noqa: E402
 import archive  # noqa: E402
 
@@ -546,6 +547,30 @@ def meeting_event(sup):
 
 
 
+def update_tick(sup):
+    """Install a downloaded update once nothing is being captured."""
+    def idle():
+        with sup.lock:
+            return not (sup.proc is not None and sup.proc.poll() is None)
+    try:
+        msg = updater.tick(idle)
+    except Exception as e:                      # noqa: BLE001
+        msg = f"update check failed: {e}"
+    if msg and msg != getattr(update_tick, "last", None):
+        print(f"[pika] update: {msg}", file=sys.stderr, flush=True)
+    update_tick.last = msg
+    v = updater.view()
+    if v != getattr(update_tick, "view", None):     # tell the page only when something changed
+        update_tick.view = v
+        sup.broadcast(dict(v, type="update"))
+
+
+def keep_updating(sup):
+    while True:
+        time.sleep(30)
+        update_tick(sup)
+
+
 def current_names():
     cur, lines, _, _ = sessions.contents()
     return {"type": "names", "session": cur["id"] if cur else None,
@@ -843,7 +868,8 @@ class Handler(BaseHTTPRequestHandler):
                 log = json.loads((ROOT / "CHANGELOG.json").read_text())
             except (OSError, ValueError):
                 ver, log = "", []
-            return self._send(200, json.dumps({"version": ver, "changelog": log}).encode(), "application/json")
+            return self._send(200, json.dumps({"version": ver, "changelog": log, "update": updater.view()}).encode(),
+                              "application/json")
         if u.path == "/search":
             try:
                 import search
@@ -1000,6 +1026,17 @@ class Handler(BaseHTTPRequestHandler):
                 SUP.broadcast(n)
             ss, ls, _, _ = sessions.contents(sid)
             return self._send(200, json.dumps({"names": names.for_session(sid, ls)}).encode(), "application/json")
+        if u.path == "/update":
+            # {"auto": bool} sets automatic installs; {"install": true} installs a
+            # downloaded update now; {"seen": true} dismisses the "updated" note.
+            if "auto" in body:
+                updater.set_auto(bool(body.get("auto")))
+            if body.get("install") and not updater.request_install():
+                return self._send(409, b"no update downloaded", "text/plain")
+            if body.get("seen"):
+                updater.mark_seen()
+            threading.Thread(target=update_tick, args=(SUP,), daemon=True).start()
+            return self._send(200, json.dumps(updater.view()).encode(), "application/json")
         if u.path == "/search/settings":
             import search
             search.set_semantic(bool(body.get("semantic")))
@@ -1121,6 +1158,7 @@ def main():
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_advisor, daemon=True).start()
+    threading.Thread(target=keep_updating, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
     print(f"[pika] control page: http://{FRIENDLY_HOST}:{args.port}/", flush=True)
     print(f"[pika] first visit in a browser: {url}", flush=True)
