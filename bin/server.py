@@ -554,6 +554,12 @@ def access():
 
 def open_setting(what):
     """Open the right Privacy & Security list, with PIKA Background shown in Finder to drag in."""
+    if what == "screen" and not access().get("screen"):
+        # An entry left by an older, differently signed PIKA can't be matched, and removing
+        # it in Settings doesn't always clear it. Clear PIKA's own (not working) entries so
+        # the one added next is the one macOS uses. Touches no other app.
+        for bid in ("com.percona.pika", "com.percona.pika.background"):
+            subprocess.run(["tccutil", "reset", "ScreenCapture", bid], capture_output=True, timeout=10)
     subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{PANES.get(what, 'Privacy')}"])
     # Screen recording is decided for the PIKA app itself; Accessibility for PIKA Background.
     target = BG_APP.parent.parent.parent if what == "screen" else BG_APP
