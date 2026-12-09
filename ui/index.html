@@ -135,6 +135,18 @@
   .sub { font-size: var(--text-caption); color: var(--p-mu); margin: 2px 0 0; }
   .state { font-size: var(--text-caption); margin: var(--spacing-4) 0 0; color: var(--p-mu);
            display: flex; align-items: flex-start; gap: var(--spacing-2); }
+  body.inputs-compact .inputs { gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
+  body.inputs-compact .inputs .card { padding: 10px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+                                      align-items: center; column-gap: 12px; }
+  body.inputs-compact .inputs .row, body.inputs-compact .inputs .ttl > div { display: contents; }
+  body.inputs-compact .inputs .ttl { align-items: center; gap: 10px; }
+  body.inputs-compact .inputs .tile { width: 28px; height: 28px; border-radius: 6px; }
+  body.inputs-compact .inputs .tile svg { width: 15px; height: 15px; }
+  body.inputs-compact .inputs .sub { display: none; }
+  body.inputs-compact .inputs .state { margin: 0; grid-column: 2; grid-row: 1; min-width: 0; white-space: nowrap; }
+  body.inputs-compact .inputs .state span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  body.inputs-compact .inputs .state .dot { margin-top: 0; align-self: center; }
+  body.inputs-compact .inputs .toggle { grid-column: 3; grid-row: 1; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 6px; background: var(--p-hair2); }
   .dot.ready { background: var(--p-good); }
   .dot.failed { background: var(--p-badt); }
@@ -194,10 +206,29 @@
   .partial .text:empty::after { content: "listening"; color: rgba(255, 255, 255, .38); font-size: var(--text-body); }
 
   /* ---------- transcript ---------- */
-  .lines { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+  .lines { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto;
+           overflow-anchor: none; }   /* addLine keeps your place itself, the same in every browser */
   .lines li { display: grid; grid-template-columns: 112px 84px 1fr; gap: var(--spacing-3);
               padding: var(--spacing-3) 0; border-top: 1px solid var(--p-hair); align-items: baseline; }
   .lines li:first-child { border-top: none; }
+  /* The newest line keeps a purple edge; a line that just arrived flashes once. */
+  .lines li { padding-left: 10px; padding-right: 6px; border-radius: 4px; }
+  .lines li.newest { background: var(--p-tint); box-shadow: inset 3px 0 0 var(--p-pur); }
+  .lines li.newest + li, .lines li.newest { border-top-color: transparent; }
+  .lines li.fresh { animation: line-in 1.8s cubic-bezier(.22,1,.36,1); }
+  .lines li.enter { overflow: hidden; }
+  .lines li.fresh.enter { animation: line-enter .45s cubic-bezier(.22,1,.36,1), line-in 1.8s cubic-bezier(.22,1,.36,1); }
+  @keyframes line-enter { 0% { opacity: 0; transform: translateY(-12px); max-height: 0; padding-top: 0; padding-bottom: 0; }
+                          60% { opacity: 1; }
+                          100% { opacity: 1; transform: none; max-height: 240px; } }
+  .lines-card { position: relative; }
+  .lines-new { position: absolute; left: 50%; transform: translateX(-50%); top: 74px; z-index: 2;
+               font: inherit; font-size: var(--text-caption); font-weight: 600; color: #282727; background: #f6fe54;
+               border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .lines-new[hidden] { display: none; }
+  @keyframes line-in { 0% { background: rgba(246, 254, 84, .45); box-shadow: inset 3px 0 0 #f6fe54; }
+                       100% { background: var(--p-tint); box-shadow: inset 3px 0 0 var(--p-pur); } }
+  @media (prefers-reduced-motion: reduce) { .lines li.fresh, .lines li.fresh.enter { animation: none; } }
   .lines .t { font-size: var(--text-label); color: var(--p-mu); font-variant-numeric: tabular-nums; }
   .empty { color: var(--p-mu); font-size: var(--text-caption); margin: 0; }
 
@@ -372,8 +403,8 @@
   .auto-sw { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--p-tx); font-weight: 500; }
   .toggle.toggle-sm { transform: scale(.75); transform-origin: left center; margin-right: -10px; }
   .auto-st { display: inline-flex; align-items: center; gap: 6px; }
-  .auto-st.live { color: #2d8cff; font-weight: 600; }
-  .auto-st.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2d8cff; }
+  .auto-st.oncall { color: #2d8cff; font-weight: 600; }
+  .auto-st.oncall::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2d8cff; }
   .sb-arch svg { width: 14px; height: 14px; flex: none; }
   .sb-arch .dir { color: var(--p-tx); font-weight: 600; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .linkbtn { font: inherit; color: var(--p-purt, var(--p-pur)); background: none; border: 0; padding: 0; cursor: pointer;
@@ -421,11 +452,20 @@
   body.pop-words .live { margin: 0; padding: 12px 14px; flex: none; }
   body.pop-words .lines-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 12px 14px; }
   body.pop-words .lines { max-height: none; flex: 1; min-height: 0; }
+  /* Live words keep to the last three lines so finished lines stay in sight. */
+  body.pop-words .lines li { grid-template-columns: auto 1fr; row-gap: 4px; }
+  body.pop-words .lines li > :nth-child(3) { grid-column: 1 / -1; }
+  body.pop-words .partial .text { display: block; max-height: 3lh; overflow-y: auto; scrollbar-width: none; }
+  body.pop-words .partial .text::-webkit-scrollbar { display: none; }
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
   body.pop-advice .advisor .controls > :not(.sizer):not(.switch) { display: none; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
+  .state:has(.perm-fix) { flex-wrap: wrap; }
+  .perm-fix { flex-basis: 100%; margin-top: 8px; color: var(--p-tx); }
+  .perm-fix p { margin: 0 0 8px; font-size: var(--text-caption); line-height: 1.5; }
+  .perm-fix .btn { margin-right: 8px; }
   .voc-help { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 10px; line-height: 1.5; }
   .voc-text { width: 100%; min-height: 50vh; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 14px;
               line-height: 1.6; color: var(--p-tx); background: var(--p-field); border: 1px solid var(--p-hair2);
@@ -659,6 +699,7 @@
       <h2>Finished lines</h2>
     </div>
     <p class="empty" id="empty">Nothing yet. Lines appear here when a pause ends one.</p>
+    <button class="lines-new" id="lines-new" type="button" hidden>New line &uarr;</button>
     <ul class="lines" id="lines"></ul>
   </section>
 
@@ -1202,8 +1243,33 @@ function setState(src, state, detail) {
   dot.className = "dot " + (state || "");
   const txt = document.createElement("span");
   txt.textContent = detail ? state + " - " + detail : (state || "off");
+  el.title = txt.textContent;                       // full text when the compact row cuts it short
   el.append(dot, txt);
+  compactInputs();
+  if (src === "them" && state === "failed" && /TCC|declined|Screen Recording/i.test(detail || "")) {
+    // macOS never asks PIKA's background part for this permission; say what to do.
+    txt.textContent = "macOS isn't letting PIKA hear the call audio.";
+    const help = el2("div", "perm-fix");
+    help.append(el2("p", null, "Add \u201CPIKA Background\u201D to Screen & System Audio Recording: "
+      + "Open Settings, then drag it from the Finder window into the list and switch it on. "
+      + "If it's already there, remove it with \u2212 and add it again. Then restart PIKA."));
+    const open = el2("button", "btn btn-ghost btn-sm", "Open Settings"); open.type = "button";
+    const again = el2("button", "btn btn-primary btn-sm", "Restart PIKA"); again.type = "button";
+    open.addEventListener("click", () => post("/permissions/screen", {action: "open"}));
+    again.addEventListener("click", async () => {
+      again.disabled = true; again.textContent = "Restarting\u2026";
+      await post("/permissions/screen", {action: "restart"});
+    });
+    help.append(open, again);
+    el.append(help);
+  }
 }
+/* Once listening works, the input cards only need one slim row each. */
+function compactInputs() {
+  const ok = ["me", "them"].every((s) => !($("state-" + s) || {}).classList?.contains("failed"));
+  document.body.classList.toggle("inputs-compact", running && ok);
+}
+function el2(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 
 /* Clock time a line was said: its capture run's start plus its offset. */
 function lineClock(ev) {
@@ -1270,13 +1336,28 @@ function lineRow(ev, ctx) {
   li.append(chip, t, txt);
   return li;
 }
-function addLine(ev) {
+/* Newest line on top, right under Live words. A line that just finished slides in
+   and flashes; if you've scrolled down to read, your place is kept and a button
+   offers the way back up. */
+function addLine(ev, live) {
   $("empty").style.display = "none";
   const ul = $("lines");
-  ul.append(lineRow(ev));
-  while (ul.children.length > 500) ul.firstChild.remove();
-  ul.scrollTop = ul.scrollHeight;
+  const li = lineRow(ev);
+  ul.querySelectorAll("li.newest").forEach((x) => x.classList.remove("newest", "fresh", "enter"));
+  li.classList.add("newest");
+  const away = ul.scrollTop > 8;
+  if (live) li.classList.add("fresh");
+  if (live && !away) li.classList.add("enter");
+  ul.prepend(li);
+  while (ul.children.length > 500) ul.lastChild.remove();
+  if (away) { ul.scrollTop += li.offsetHeight; if (live) $("lines-new").hidden = false; }
 }
+$("lines").addEventListener("scroll", () => { if ($("lines").scrollTop <= 8) $("lines-new").hidden = true; });
+$("lines-new").addEventListener("click", () => {
+  $("lines").scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  $("lines-new").hidden = true;
+  setTimeout(() => { $("lines").scrollTop = 0; }, 700);   // in case smooth scrolling didn't run
+});
 /* ---- sessions: name, new, history ---- */
 let current = null, drawerView = null, nextName = "";
 const fmtDay = (iso) => { const d = new Date(iso); return isNaN(d) ? "" :
@@ -1291,6 +1372,7 @@ function setCurrent(sess) {
 /* Listening: the header is the live session, renamable as it runs.
    Idle: it is the next session. Start (or a call) opens it with this name. */
 function renderHeader() {
+  compactInputs();
   const inp = $("sess-name");
   const typing = document.activeElement === inp;
   $("sess-lbl").textContent = running ? "Session" : "New session";
@@ -1503,7 +1585,8 @@ function apply(ev) {
     }
     NAMES = {sid: ev.current ? ev.current.id : null, map: ev.names || {}, people: ev.people || []};
     $("lines").innerHTML = "";
-    (ev.lines || []).forEach(addLine);
+    (ev.lines || []).forEach((ln) => addLine(ln, false));
+    $("lines").scrollTop = 0; $("lines-new").hidden = true;
     $("empty").style.display = (ev.lines || []).length ? "none" : "";
     if (!ev.paused) { $("session").textContent = ""; $("session").className = "meta"; }
     renderResume(ev.running ? null : ev.resumable);
@@ -1547,9 +1630,9 @@ function apply(ev) {
   }
   if (ev.type === "partial") {
     const el = $("p-" + ev.speaker);
-    if (el) el.textContent = ev.text || "";
+    if (el) { el.textContent = ev.text || ""; el.scrollTop = el.scrollHeight; }   // newest words in view
   } else if (ev.type === "final") {
-    if (running) addLine(ev);        // a line finished after End session is saved, not shown
+    if (running) addLine(ev, true);  // a line finished after End session is saved, not shown
   } else if (ev.type === "status") {
     if (ev.event === "starting") {
       endedNote = false;
@@ -1593,7 +1676,7 @@ function setMeeting(m) {
   $("auto-zoom").checked = !!m.auto;
   const st = $("auto-st");
   const call = {zoom: "a Zoom meeting", meet: "a Google Meet", slack: "a Slack huddle"}[m.app] || "a call";
-  if (m.on && m.listening_for_it) { st.textContent = "In " + call + ", listening"; st.className = "auto-st live"; }
+  if (m.on && m.listening_for_it) { st.textContent = "In " + call + ", listening"; st.className = "auto-st oncall"; }
   else if (m.on) { st.textContent = (m.auto ? "In " : "Detected: ") + call; st.className = "auto-st"; }
   else { st.textContent = ""; st.className = "auto-st"; }
 }

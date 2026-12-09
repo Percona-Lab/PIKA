@@ -30,11 +30,51 @@ if [ "${1:-}" = "--remove" ]; then
   rm -rf "$APP" "$PLIST"; echo "PIKA app removed."; exit 0
 fi
 
-# macOS ties the Microphone and Screen Recording grants to this exact build, so
-# only rebuild when the app or this script changed; otherwise an update would
-# quietly cost the user their permissions.
+# macOS ties the Microphone and Screen Recording grants to the app's signature.
+# An unsigned ("ad hoc") build is identified by its exact code, so every rebuild
+# lost them. Sign with a certificate made once on this Mac instead: macOS then
+# knows each rebuild as the same app. The certificate lives in its own keychain in
+# ~/.pika/signing (never added to the user's keychains); if anything here fails we
+# fall back to an ad hoc signature, as before.
+SIGN="$P/signing"
+signing_identity() {
+  local kc="$SIGN/pika.keychain-db" pw
+  if [ ! -f "$kc" ] || [ ! -s "$SIGN/pass" ] || [ ! -s "$SIGN/id" ]; then
+    rm -rf "$SIGN"; mkdir -p "$SIGN"; chmod 700 "$SIGN"
+    ( umask 077
+      /usr/bin/openssl rand -hex 24 > "$SIGN/pass"
+      printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=PIKA on this Mac\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > "$SIGN/cert.cnf"
+      /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout "$SIGN/key.pem" -out "$SIGN/cert.pem" \
+        -days 36500 -config "$SIGN/cert.cnf" >/dev/null 2>&1 || exit 1
+      pw="$(cat "$SIGN/pass")"
+      /usr/bin/openssl pkcs12 -export -inkey "$SIGN/key.pem" -in "$SIGN/cert.pem" -out "$SIGN/id.p12" \
+        -passout "pass:$pw" -name "PIKA on this Mac" >/dev/null 2>&1 || exit 1
+      security create-keychain -p "$pw" "$kc" >/dev/null 2>&1 || exit 1
+      security set-keychain-settings "$kc" >/dev/null 2>&1
+      security unlock-keychain -p "$pw" "$kc" >/dev/null 2>&1 || exit 1
+      security import "$SIGN/id.p12" -k "$kc" -P "$pw" -T /usr/bin/codesign >/dev/null 2>&1 || exit 1
+      security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$kc" >/dev/null 2>&1
+      /usr/bin/openssl x509 -in "$SIGN/cert.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d : > "$SIGN/id"
+      rm -f "$SIGN/key.pem" "$SIGN/id.p12" "$SIGN/cert.cnf"
+    ) || { rm -rf "$SIGN"; return 1; }
+  fi
+  security unlock-keychain -p "$(cat "$SIGN/pass")" "$kc" >/dev/null 2>&1 || return 1
+  cat "$SIGN/id"
+}
+sign_app() {   # $1 = bundle
+  local id
+  if id="$(signing_identity)" && [ -n "$id" ] &&
+     codesign --force --sign "$id" --keychain "$SIGN/pika.keychain-db" "$1" >/dev/null 2>&1; then
+    return 0
+  fi
+  codesign --force --sign - "$1" >/dev/null 2>&1
+}
+
+# Only rebuild when the app or this script changed, or the app isn't signed with
+# this Mac's certificate yet (one last change of signature, then never again).
 SUM="$(cat "$P/bin/pika-app.swift" "$0" | shasum -a 256 | cut -c1-64)"
-if [ -x "$HELPER/Contents/MacOS/PIKA Background" ] && [ "$(cat "$APP/Contents/Resources/build.sha" 2>/dev/null)" = "$SUM" ]; then
+if [ -x "$HELPER/Contents/MacOS/PIKA Background" ] && [ "$(cat "$APP/Contents/Resources/build.sha" 2>/dev/null)" = "$SUM" ] &&
+   { [ ! -s "$SIGN/id" ] || codesign -d -r- "$HELPER" 2>/dev/null | grep -qi "certificate leaf = H\"$(cat "$SIGN/id")\""; }; then
   :
 else
 rm -rf "$APP"
@@ -91,8 +131,8 @@ cat > "$HELPER/Contents/Info.plist" <<PL
 </dict></plist>
 PL
 echo "$SUM" > "$APP/Contents/Resources/build.sha"
-codesign --force --sign - "$HELPER" >/dev/null 2>&1
-codesign --force --sign - "$APP" >/dev/null 2>&1
+sign_app "$HELPER"            # the inner app first: the outer signature seals it
+sign_app "$APP"
 fi
 
 cat > "$PLIST" <<PL

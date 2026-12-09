@@ -1,5 +1,15 @@
 [
  {
+  "version": "2.18.2",
+  "date": "2026-12-09",
+  "features": [
+   "Newest finished line on top, right under Live words. It slides in, flashes yellow and keeps a purple edge until the next one. Scrolled down to read? Your place stays put and a New line button takes you back up. In the words pop-out, live words keep to three lines and each finished line uses the full width",
+   "Tidier session bar: “In a Zoom meeting, listening” sits on the same line as Listen during calls, and while listening the Microphone and System audio cards shrink to one slim row each. They open up again if an input has a problem",
+   "Updates no longer cost you your Microphone and Screen Recording permissions. PIKA now signs itself with a certificate made on your Mac, so macOS knows each new version is the same app. This update asks one last time",
+   "If macOS won't let PIKA hear the call audio, the page says why and how to fix it, with buttons to open the right Settings list and restart PIKA"
+  ]
+ },
+ {
   "version": "2.18.1",
   "date": "2026-12-09",
   "features": [

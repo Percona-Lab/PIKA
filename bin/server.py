@@ -1038,6 +1038,22 @@ class Handler(BaseHTTPRequestHandler):
                     terms.append({"term": term.strip(), "sounds_like": [a.strip() for a in alts.split(",") if a.strip()]})
             saved = vocabulary.save(terms)
             return self._send(200, json.dumps({"terms": saved}).encode(), "application/json")
+        if u.path == "/permissions/screen":
+            # System audio was refused: macOS shows no prompt for PIKA's background
+            # part, so open the right Settings list with that part ready to drag in,
+            # and restart PIKA afterwards so it picks the permission up.
+            helper = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
+            if body.get("action") == "restart":
+                agent = Path.home() / "Library/LaunchAgents/com.percona.pika.plist"
+                if not agent.exists():
+                    return self._send(409, b'{"error":"no background service"}', "application/json")
+                subprocess.Popen(["/bin/sh", "-c", f"sleep 1; launchctl kickstart -k gui/{os.getuid()}/com.percona.pika"],
+                                 start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
+                if helper.exists():
+                    subprocess.Popen(["open", "-R", str(helper)])
+            return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/names":
             sid = str(body.get("session") or "")
             if not names.set_name(sid, body.get("key"), body.get("name")):
