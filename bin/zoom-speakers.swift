@@ -128,6 +128,84 @@ func newMessages(_ msgs: [[String: Any]]) -> [[String: Any]] {
     return fresh
 }
 
+// Saving the chat: Zoom keeps no chat file unless someone clicks "⋯ > Save chat" in the chat panel
+// (or the host has auto-save). PIKA presses it for the user, so the post-call import has every message.
+func role(_ e: AXUIElement) -> String { attr(e, kAXRoleAttribute) as? String ?? "" }
+func label(_ e: AXUIElement) -> String {
+    let d = attr(e, kAXDescriptionAttribute) as? String ?? "", t = attr(e, kAXTitleAttribute) as? String ?? ""
+    return (d.isEmpty ? t : d).trimmingCharacters(in: .whitespaces)
+}
+func find(_ e: AXUIElement, _ depth: Int, _ budget: inout Int, skipCells: Bool = true,
+          _ ok: (AXUIElement) -> Bool) -> [AXUIElement] {
+    budget -= 1
+    if depth > 40 || budget < 0 { return [] }
+    if skipCells, (attr(e, "AXIdentifier") as? String) == "ZMTextMessageCellView" { return [] }   // per-message buttons
+    var out = ok(e) ? [e] : []
+    for k in (attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []) { out += find(k, depth + 1, &budget, skipCells: skipCells, ok) }
+    return out
+}
+let moreLabel = try! NSRegularExpression(pattern: "^(more|more options|more actions|more chat options|chat options|\\.\\.\\.|…)$",
+                                         options: .caseInsensitive)
+func isMore(_ e: AXUIElement) -> Bool {
+    let r = role(e), l = label(e)
+    guard r == "AXButton" || r == "AXMenuButton" || r == "AXPopUpButton" else { return false }
+    return moreLabel.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil
+}
+/// The chat panel's own ⋯ button: in the part of a window that holds the chat list, not the meeting toolbar.
+func chatMoreButton(_ app: AXUIElement) -> AXUIElement? {
+    for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) {
+        var b = 40000
+        guard let table = find(w, 0, &b, { role($0) == "AXTable" && label($0).hasPrefix("Chat list") }).first else { continue }
+        var node: AXUIElement = table
+        for _ in 0..<6 {                         // widen from the list outwards until a ⋯ turns up
+            guard let up = attr(node, kAXParentAttribute) else { break }
+            node = up as! AXUIElement
+            var b2 = 8000
+            if let m = find(node, 0, &b2, isMore).first(where: { label($0).lowercased() != "chat options" }) { return m }
+        }
+    }
+    return nil
+}
+func menuItems(_ app: AXUIElement) -> [AXUIElement] {
+    var b = 30000
+    return find(app, 0, &b, skipCells: false) { role($0) == "AXMenuItem" }
+}
+func closeMenus(_ app: AXUIElement) {
+    var b = 30000
+    for m in find(app, 0, &b, skipCells: false, { role($0) == "AXMenu" }) { AXUIElementPerformAction(m, kAXCancelAction as CFString) }
+}
+func userIsTyping(_ app: AXUIElement) -> Bool {
+    guard let f = attr(app, kAXFocusedUIElementAttribute) else { return false }
+    let r = role(f as! AXUIElement)
+    return r == "AXTextArea" || r == "AXTextField"
+}
+/// Press ⋯ > Save chat. Never when the user is typing, and the menu is closed again if Save chat isn't in it.
+func saveChat(_ app: AXUIElement) -> [String: Any] {
+    if userIsTyping(app) { return ["saved": false, "why": "typing"] }
+    guard let more = chatMoreButton(app) else { return ["saved": false, "why": "no-button"] }
+    AXUIElementPerformAction(more, kAXPressAction as CFString)
+    var items: [AXUIElement] = []
+    for _ in 0..<10 {
+        Thread.sleep(forTimeInterval: 0.1)
+        items = menuItems(app)
+        if !items.isEmpty { break }
+    }
+    if let save = items.first(where: { label($0).lowercased().hasPrefix("save chat") }) {
+        AXUIElementPerformAction(save, kAXPressAction as CFString)
+        return ["saved": true]
+    }
+    closeMenus(app)
+    return ["saved": false, "why": items.isEmpty ? "no-menu" : "no-item", "items": items.map(label).prefix(12).map { $0 }]
+}
+
+// zoom-speakers --save-chat: once, for testing.
+if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "--save-chat" {
+    _ = NSApplication.shared
+    guard AXIsProcessTrusted(), let zoom = zoomApp() else { say(["saved": false, "why": "no-access-or-zoom"]); exit(0) }
+    say(saveChat(AXUIElementCreateApplication(zoom.processIdentifier)))
+    exit(0)
+}
+
 // zoom-speakers --dump FILE: write every Zoom window's structure once (roles and labels),
 // to see what else Zoom shows, such as a captions panel. Run on request only.
 if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
@@ -157,6 +235,8 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
 }
 
 var lastChatLook = Date.distantPast
+var lastSave: Date? = nil, panelSince: Date? = nil, lastNewChat = Date.distantPast
+let saveOffFlag = NSHomeDirectory() + "/.pika/zoom-save-chat.off"
 var last = ""
 var trustedSaid = false
 while true {
@@ -187,8 +267,22 @@ while true {
         for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) { chatMessages(w, 0, &msgs, &budget) }
         chatOpen = chatPanel
         let fresh = newMessages(msgs)
-        if !fresh.isEmpty { say(["chat": fresh]) }
+        if !fresh.isEmpty { say(["chat": fresh]); lastNewChat = Date() }
+        // Save Zoom's chat file: soon after the panel is first seen (it holds what came before), then
+        // after chat goes quiet following new messages; at most every 5 minutes. Off by a flag file.
+        let now = Date()
+        if chatOpen, !FileManager.default.fileExists(atPath: saveOffFlag) {
+            if panelSince == nil { panelSince = now }
+            let due = (lastSave == nil && now.timeIntervalSince(panelSince!) > 8)
+                || (lastSave != nil && lastNewChat > lastSave! && now.timeIntervalSince(lastNewChat) > 60
+                    && now.timeIntervalSince(lastSave!) > 300)
+            if due {
+                let r = saveChat(app)
+                if (r["why"] as? String) != "typing" { lastSave = now; say(["chat_saved": r]) }
+            }
+        } else if !chatOpen { panelSince = nil }
     }
+    if !inMeeting { lastSave = nil; panelSince = nil; lastNewChat = .distantPast }
     let msg: [String: Any] = inMeeting
         ? ["meeting": true, "unmuted": seen.filter { $0.value }.keys.sorted(), "people": seen.keys.sorted(), "chat_open": chatOpen]
         : ["meeting": false]

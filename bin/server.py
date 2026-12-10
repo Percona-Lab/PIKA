@@ -412,7 +412,7 @@ class Supervisor:
                 "advisor": dict(advisor_view(), linked=advisor_linked(), auto=advisor_auto()),
                 "cards": cur_cards[-60:],
                 "lookups": open_lookups(),
-                "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto),
+                "meeting": dict(MEETING, auto=auto_state()["zoom"], listening_for_it=self.auto, save_chat=not SAVE_CHAT_OFF.exists()),
                 "current": cur,
                 "names": names.for_session(cur["id"], cur_lines) if cur else {},
                 "people": names.people_of(cur["id"]) if cur else [],
@@ -648,7 +648,8 @@ def auto_state():
 def meeting_event(sup):
     with sup.lock:
         mine = sup.auto
-    sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine))
+    sup.broadcast(dict(MEETING, type="meeting", auto=auto_state()["zoom"], listening_for_it=mine,
+                       save_chat=not SAVE_CHAT_OFF.exists()))
 
 
 
@@ -840,6 +841,7 @@ def record_chat(sup, msgs):
 
 
 ZOOM_DOCS = Path.home() / "Documents" / "Zoom"
+SAVE_CHAT_OFF = ROOT / "zoom-save-chat.off"      # present: the Zoom helper doesn't press Save chat
 ZOOM_CHAT_HEAD = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) From (.+?) to (.+?):\s*$")
 
 
@@ -936,6 +938,8 @@ def watch_speakers(sup):
                 ev = json.loads(raw)
             except ValueError:
                 continue
+            if "chat_saved" in ev:
+                print(f"[pika] Zoom Save chat: {json.dumps(ev['chat_saved'])[:200]}", file=sys.stderr, flush=True)
             if "chat" in ev:
                 try:
                     record_chat(sup, ev["chat"] or [])
@@ -1308,6 +1312,18 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=meeting_started, args=(SUP,), daemon=True).start()
             meeting_event(SUP)
             return self._send(200, json.dumps(st).encode(), "application/json")
+        if u.path == "/zoom-save-chat":            # {"on": bool}
+            if body.get("on"):
+                SAVE_CHAT_OFF.unlink(missing_ok=True)
+            else:
+                write_private(SAVE_CHAT_OFF, "off\n")
+            meeting_event(SUP)
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/debug/zoom-save-chat":      # one-off test of ⋯ > Save chat
+            if not SPEAKERS_HELPER.exists():
+                return self._send(404, b'{"error":"no helper"}', "application/json")
+            r = subprocess.run([str(SPEAKERS_HELPER), "--save-chat"], capture_output=True, text=True, timeout=30)
+            return self._send(200, json.dumps({"out": r.stdout.strip()}).encode(), "application/json")
         if u.path == "/archive/open":
             d = archive.folder()
             if not d or not d.is_dir():

@@ -738,6 +738,8 @@
           <p class="menu-sec">Listening</p>
           <div class="menu-row"><label class="auto-sw" title="Start listening when you join a Zoom meeting, Google Meet or Slack huddle, and stop when it ends. Each call gets its own session.">
           <input class="toggle toggle-sm" type="checkbox" id="auto-zoom"><span>Listen during calls<small>Starts and stops with Zoom, Meet and Slack huddles</small></span></label></div>
+          <div class="menu-row"><label class="auto-sw" title="While Zoom's chat panel is open, PIKA clicks ⋯ > Save chat now and then, so after the call it can add any messages it missed. Zoom's menu may flash open for a moment. Never while you're typing.">
+          <input class="toggle toggle-sm" type="checkbox" id="save-chat"><span>Save Zoom chat<small>So no chat message is missed</small></span></label></div>
           <div class="menu-slot" id="inputs-home">
   <div class="inputs" id="inputs">
     <div class="card">
@@ -2147,6 +2149,7 @@ function setMeeting(m) {
   if (!m) return;
   MEET = m; chatHint();
   $("auto-zoom").checked = !!m.auto;
+  if ("save_chat" in m) $("save-chat").checked = !!m.save_chat;
   const st = $("auto-st");
   const call = {zoom: "a Zoom meeting", meet: "a Google Meet", slack: "a Slack huddle"}[m.app] || "a call";
   if (m.on && m.listening_for_it) { st.textContent = "In " + call + ", listening"; st.className = "auto-st oncall"; }
@@ -2170,6 +2173,7 @@ function setMeeting(m) {
   } else if (!want && ax) ax.remove();
 }
 $("auto-zoom").addEventListener("change", () => post("/auto", {zoom: $("auto-zoom").checked}));
+$("save-chat").addEventListener("change", () => post("/zoom-save-chat", {on: $("save-chat").checked}));
 
 /* ---- Archive folder: every session saved as a Markdown file, updated as you talk. */
 let archiveDir = "";
