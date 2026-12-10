@@ -104,17 +104,37 @@ def question(ask_id):
         pass
     return ""
 
+def ask_session(ask_id):
+    """The earlier session a History question is about, if it is one."""
+    if not ask_id:
+        return ""
+    try:
+        for raw in reversed((Path.home() / ".pika" / "asks.jsonl").read_text(encoding="utf-8").splitlines()):
+            try:
+                q = json.loads(raw)
+            except ValueError:
+                continue
+            if q.get("id") == ask_id:
+                return clip(str(q.get("session") or ""), 40)
+    except OSError:
+        pass
+    return ""
+
+
 card = {
     "id": secrets.token_hex(4),
     "ts": now(),
     "kind": a.kind,
     "title": clip(a.title, 90),
-    "body": clip(a.body, 700),
+    "body": clip(a.body, 1200),
     "ref": clip(a.ref, 200),
     "model": clip(a.model, 30),
     "ask": clip(a.ask, 20),
     "q": clip(question(a.ask), 300),
 }
+_sess = ask_session(a.ask)
+if _sess:
+    card["session"] = _sess
 if a.lookup:
     card["lookup"] = clip(a.lookup, 20)
 if a.offer.strip():

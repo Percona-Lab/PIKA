@@ -422,6 +422,17 @@
   .sb-auto { width: 100%; }
   .auto-sw { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--p-tx); font-weight: 500; }
   .toggle.toggle-sm { transform: scale(.75); transform-origin: left center; margin-right: -10px; }
+  .past-ask { margin: 14px 0 6px; padding: 12px 14px; border: 1px solid var(--p-hair); border-radius: 8px; }
+  .past-ask .det-h { margin-top: 0; }
+  .past-form { display: flex; gap: 8px; }
+  .past-in { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--p-hair2, var(--p-hair));
+    background: transparent; color: var(--p-tx); font: inherit; }
+  .past-chips { display: flex; gap: 14px; margin: 8px 0 4px; font-size: var(--text-caption); }
+  .past-qa:empty { display: none; }
+  .past-qa { margin-top: 10px; }
+  .past-qa li.pending { border-color: var(--p-pur); }
+  .past-qa .kind .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pk-spin .8s linear infinite; }
   .setup { margin-bottom: var(--spacing-6); border-color: var(--p-pur); }
   .setup .sec-h { margin-bottom: 6px; }
   .setup-later { margin-left: auto; font-size: var(--text-caption); }
@@ -1683,7 +1694,8 @@ async function openSession(id) {
   const body = $("drawer-body");
   const r = await fetch("/sessions/" + encodeURIComponent(id), {cache: "no-store"});
   if (!r.ok) { body.textContent = "Couldn't load this session."; return; }
-  const {session: sess, lines, cards, zoom, zoom_asked: zoomAsked, names: detNames, people: detPeople} = await r.json();
+  const {session: sess, lines, cards: allCards, asks: detAsks, zoom, zoom_asked: zoomAsked, names: detNames, people: detPeople} = await r.json();
+  const cards = allCards.filter((c) => !c.session);          // advice from the call itself
   let detMap = detNames || {};
   $("drawer-title").textContent = sess.name || untitled(sess);
   const frag = document.createDocumentFragment();
@@ -1704,6 +1716,7 @@ async function openSession(id) {
   dl.style.textDecoration = "none";
   acts.append(copy, dl);
   frag.append(acts);
+  if (!sess.current) frag.append(askPastBox(sess, allCards, detAsks || []));
   frag.append(zoomBox(sess, zoom, zoomAsked));
   if (cards.length) {
     frag.append(el("p", "det-h", "Advice from Claude"));
@@ -1737,6 +1750,70 @@ async function openSession(id) {
     frag.append(ul);
   } else frag.append(el("p", "empty", "Nothing was said in this session."));
   body.replaceChildren(frag);
+}
+
+/* ---- Ask Claude about an earlier session, from History ---- */
+function askPastBox(sess, cards, asks) {
+  const box = el("section", "past-ask");
+  box.append(el("p", "det-h", "Ask Claude about this call"));
+  const f = el("form", "past-form");
+  const inp = el("input", "past-in"); inp.type = "text"; inp.maxLength = 1000;
+  inp.placeholder = "What did we decide about…? Who owns…? Summarize…";
+  inp.setAttribute("aria-label", "Ask Claude about this call");
+  const go = el("button", "btn btn-primary btn-sm", "Ask"); go.type = "submit";
+  f.append(inp, go);
+  const chips = el("div", "past-chips");
+  for (const [label, q] of [["Summary", "Summarize this call in a few bullets."],
+                            ["Action items", "List the action items from this call, with owners and dates where said."],
+                            ["Decisions", "What was decided on this call?"]]) {
+    const b = el("button", "linkbtn", label); b.type = "button";
+    b.addEventListener("click", () => send(q)); chips.append(b);
+  }
+  const list = el("ul", "det-cards past-qa");
+  box.append(f, chips, list);
+  async function send(text) {
+    text = text.trim(); if (!text) return;
+    go.disabled = true;
+    const r = await post("/ask", {text, session: sess.id});
+    go.disabled = false;
+    if (r && r.ok) { inp.value = ""; refresh(); }
+  }
+  f.addEventListener("submit", (e) => { e.preventDefault(); send(inp.value); });
+  function draw(cs, as) {
+    const answered = new Set(cs.filter((c) => c.ask).map((c) => c.ask));
+    const items = [];
+    for (const a of as.filter((a) => a.session === sess.id && !answered.has(a.id)))
+      items.push({t: a.ts, pending: true, q: a.text});
+    for (const c of cs.filter((c) => c.session === sess.id)) items.push({t: c.ts, c});
+    items.sort((x, y) => String(y.t).localeCompare(String(x.t)));     // newest first
+    list.replaceChildren();
+    for (const it of items) {
+      const li = el("li", it.pending ? "reply pending" : (it.c.kind || ""));
+      const q = el("p", "asked"); q.append(el("b", null, "You asked"), " " + (it.pending ? it.q : (it.c.q || "")));
+      li.append(q);
+      if (it.pending) {
+        const k = el("span", "kind reply"); const sp = el("span", "spin"); sp.setAttribute("aria-hidden", "true");
+        k.append(sp, "working"); li.append(k, el("p", null, "Claude is reading the transcript. Usually under a minute."));
+      } else {
+        li.append(el("span", "kind reply", "reply"), el("h4", null, it.c.title || ""));
+        if (it.c.body) li.append(el("p", null, it.c.body));
+      }
+      list.append(li);
+    }
+    PAST.busy = items.some((i) => i.pending);
+  }
+  async function refresh() {
+    const r = await fetch("/sessions/" + encodeURIComponent(sess.id), {cache: "no-store"});
+    if (!r.ok) return;
+    const d = await r.json(); draw(d.cards || [], d.asks || []);
+  }
+  PAST.sid = sess.id; PAST.refresh = refresh;
+  draw(cards, asks);
+  return box;
+}
+const PAST = {sid: null, refresh: null, busy: false};
+function pastEvent(ev) {          // a History question or its answer: update that session's view only
+  if (!$("drawer").hidden && drawerView === ev.session && PAST.sid === ev.session && PAST.refresh) PAST.refresh();
 }
 
 function apply(ev) {
@@ -1773,7 +1850,7 @@ function apply(ev) {
     if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());
     return;
   }
-  if (ev.type === "card") { addCard(ev, null, true); return; }
+  if (ev.type === "card") { if (ev.session) { pastEvent(ev); return; } addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
   if (ev.type === "meeting") { setMeeting(ev); return; }
   if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
@@ -1787,6 +1864,7 @@ function apply(ev) {
                                     repaintChips($("lines"), NAMES.map); }
     return;
   }
+  if (ev.type === "ask" && ev.session) { pastEvent(ev); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text,
              body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :

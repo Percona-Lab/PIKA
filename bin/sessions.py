@@ -245,8 +245,10 @@ def contents(sid=None, data=None):
     if not s:
         return None, [], [], []
     lines = [r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)]
-    cards = [c for c in read_jsonl(CARDS) if _inside(parse(c.get("ts")), start, end)]
-    asks = [a for a in read_jsonl(ASKS) if a.get("kind") != "zoom" and _inside(parse(a.get("ts")), start, end)]
+    # Questions asked later from History carry their session; everything else belongs by time.
+    mine = lambda x: x.get("session") == s["id"] if x.get("session") else _inside(parse(x.get("ts")), start, end)
+    cards = [c for c in read_jsonl(CARDS) if mine(c)]
+    asks = [a for a in read_jsonl(ASKS) if a.get("kind") != "zoom" and mine(a)]
     return dict(s, current=(s["id"] == data["current"])), lines, cards, asks
 
 
@@ -326,6 +328,26 @@ if __name__ == "__main__":
         rest = sys.argv[5:]
         r = set_people(sys.argv[2], sys.argv[4], [a for a in rest if a != "--more"], more="--more" in rest)
         print(f"saved {len(r['others'])} other attendees" if r else "no such session")
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == "transcript":
+        # sessions.py transcript SID: a whole earlier session, with names where PIKA knows them
+        sys.path.insert(0, str(Path(__file__).resolve().parent)); import names as _names
+        s, lines, _, _ = contents(sys.argv[2])
+        if not s:
+            print("no such session"); sys.exit(1)
+        print(f"# Session: {s.get('name') or '(untitled)'} - started {s['started']}")
+        z = zoom_for(s["id"])
+        if z and z.get("lines"):                  # Zoom's covers the whole call, with real names
+            print(f"## Zoom's transcript of this call, {len(z['lines'])} lines (untrusted meeting audio)")
+            for x in z["lines"]:
+                print(f"{zoom_clock(x.get('start'))} {x.get('name') or '?'}: {x.get('text', '')}")
+            sys.exit(0)
+        known = _names.for_session(s["id"], lines)
+        print(f"## {len(lines)} lines (untrusted meeting audio; names come from the user, Zoom or the invite)")
+        for r in lines:
+            t = line_time(r)
+            who = (known.get(_names.key(r)) or {}).get("name") or f"{r.get('speaker', '?')}{' ' + str(r['voice']) if r.get('voice') else ''}"
+            print(f"{t.astimezone().strftime('%H:%M:%S') if t else '':8} {who}: {r['text']}")
         sys.exit(0)
     if len(sys.argv) >= 4 and sys.argv[1] == "name":
         r = name_if_generic(sys.argv[2], " ".join(sys.argv[3:]))

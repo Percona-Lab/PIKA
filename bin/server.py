@@ -1080,6 +1080,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, b"empty", "text/plain")
             ask = {"id": secrets.token_hex(3), "text": text,
                    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+            past = str(body.get("session") or "")[:40]
+            if past:                                   # asked from History, about that session
+                data = sessions.load()
+                if not sessions.window(data, past)[0]:
+                    return self._send(404, b"no such session", "text/plain")
+                if past != data.get("current"):
+                    ask["session"] = past
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")

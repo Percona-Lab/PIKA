@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.19.4",
+  "date": "2026-12-10",
+  "features": [
+   "Ask about any past call: open a session in History and ask Claude about it, or click Summary, Action items or Decisions. Claude reads that call's transcript (Zoom's, with names, when there is one) and answers right there"
+  ]
+ },
+ {
   "version": "2.19.3",
   "date": "2026-12-10",
   "features": [
