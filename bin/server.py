@@ -775,6 +775,64 @@ def watch_meetings(sup):
         time.sleep(5)                                # crashed: try again
 
 
+CHAT_SEEN = collections.OrderedDict()        # chat messages already written (from|time|text)
+
+
+def chat_time(clock, now):
+    """When a chat message was sent: now if Zoom's clock ("5:27 PM") says it just arrived,
+    otherwise that minute today (messages already in the panel when it was opened)."""
+    m = re.match(r"(\d{1,2}):(\d\d)\W*([AP]M)?", clock or "", re.I)
+    if not m:
+        return now
+    h, mi = int(m.group(1)), int(m.group(2))
+    if m.group(3):
+        h = h % 12 + (12 if m.group(3).upper() == "PM" else 0)
+    local = now.astimezone()
+    sent = local.replace(hour=h, minute=mi, second=30, microsecond=0)
+    if sent > local + datetime.timedelta(minutes=5):
+        sent -= datetime.timedelta(days=1)
+    return now if (local - sent).total_seconds() < 120 else sent.astimezone(datetime.timezone.utc)
+
+
+def record_chat(sup, msgs):
+    """Zoom chat messages become lines of the session (speaker "chat"), only while PIKA is
+    listening, like speech. A reply carries the start of the message it answers."""
+    with sup.lock:
+        run, live = sup.session, sup.pid is not None and not sup.paused
+    start = sessions.parse(run or "")
+    if not live or not start:
+        return
+    if not CHAT_SEEN:                            # after a restart: what this run already has
+        for r in read_jsonl(LINES)[-3000:]:
+            if r.get("speaker") == "chat" and r.get("session") == run:
+                CHAT_SEEN[r.get("chat_key", "")] = r
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for m in msgs:
+        who, text = " ".join(str(m.get("from", "")).split())[:80], " ".join(str(m.get("text", "")).split())[:2000]
+        k = f"{who}|{m.get('time', '')}|{text}"
+        if not who or not text or k in CHAT_SEEN:
+            continue
+        rec = {"t": round(max(0.0, (chat_time(m.get("time"), now) - start).total_seconds()), 1),
+               "speaker": "chat", "from": who, "chat": text, "final": True, "session": run, "chat_key": k}
+        to = " ".join(str(m.get("reply_to", "")).split())[:80]
+        context = ""
+        if to and to != who:                     # the thread: the latest message from the person replied to
+            prev = next((r for r in reversed(CHAT_SEEN.values()) if r.get("from") == to), None)
+            rec["reply_to"] = to
+            if prev:
+                q = prev.get("chat", "")
+                rec["reply_text"] = q[:160]
+                context = f' (replying to {to}: "{q[:80]}{"…" if len(q) > 80 else ""}")'
+            else:
+                context = f" (replying to {to})"
+        rec["text"] = f"{who}: {text}{context}"
+        CHAT_SEEN[k] = rec
+        while len(CHAT_SEEN) > 3000:
+            CHAT_SEEN.popitem(last=False)
+        append_private(LINES, rec)
+        sup.broadcast(dict(rec, type="final"))
+
+
 def watch_speakers(sup):
     """Zoom's unmuted participants, for naming call voices on big calls (names.from_unmuted).
     Needs Accessibility; without it the page offers to set it up."""
@@ -794,6 +852,12 @@ def watch_speakers(sup):
             try:
                 ev = json.loads(raw)
             except ValueError:
+                continue
+            if "chat" in ev:
+                try:
+                    record_chat(sup, ev["chat"] or [])
+                except Exception as e:           # never let chat take the names reader down
+                    print(f"[pika] chat: {e}", file=sys.stderr, flush=True)
                 continue
             if "trusted" in ev:
                 if MEETING.get("names_access") is not False:

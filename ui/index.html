@@ -400,6 +400,13 @@
   .kind.risk { color: var(--p-badt); box-shadow: inset 0 0 0 1.5px var(--p-badt); }
   .advisor .ask { flex: none; border-top: 1px solid var(--p-hair); padding-top: var(--spacing-4); margin-top: var(--spacing-2); }
   .ask { display: flex; gap: var(--spacing-3); flex-wrap: wrap; }
+  .chip.chat { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--p-tx);
+    border: 1px solid var(--p-pur); cursor: default; text-transform: none; letter-spacing: 0;
+    white-space: nowrap; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+  .chip.chat svg { flex: none; color: var(--p-purt, var(--p-pur)); }
+  .chat-body { display: block; }
+  .chat-reply { display: block; margin-bottom: 4px; padding-left: 8px; border-left: 2px solid var(--p-hair2, var(--p-hair));
+    color: var(--p-mu); font-size: .85em; }
   .ask-msg { flex-basis: 100%; margin: 0; font-size: var(--text-caption); color: var(--p-warnt, #e0a100); }
   .ask-scope { display: inline-flex; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 999px; padding: 2px; flex: none; }
   .ask-scope button { border: 0; background: transparent; color: var(--p-mu); font: inherit; font-size: var(--text-caption);
@@ -1529,7 +1536,24 @@ function nameVoice(chip, sid, after, people) {
   inp.addEventListener("blur", () => finish(true));
 }
 function repaintChips(root, names) { root.querySelectorAll(".chip[data-key]").forEach((c) => paintChip(c, names)); }
+function chatRow(ev) {            // a Zoom chat message, with the message it replies to
+  const li = el("li", "chat-row");
+  const chip = el("span", "chip chat");
+  chip.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+  chip.append(" " + (ev.from || "Chat")); chip.title = "Zoom chat";
+  const t = el("span", "t", lineClock(ev));
+  const body = el("span", "chat-body");
+  if (ev.reply_to) {
+    const q = el("span", "chat-reply");
+    q.append("↪ " + ev.reply_to + (ev.reply_text ? ": " + (ev.reply_text.length > 90 ? ev.reply_text.slice(0, 90) + "…" : ev.reply_text) : ""));
+    body.append(q);
+  }
+  body.append(ev.chat || ev.text);
+  li.append(chip, t, body);
+  return li;
+}
 function lineRow(ev, ctx) {
+  if (ev.speaker === "chat") return chatRow(ev);
   ctx = ctx || {sid: NAMES.sid, names: () => NAMES.map, root: () => $("lines"), people: () => NAMES.people};
   const li = document.createElement("li");
   const chip = document.createElement("button");

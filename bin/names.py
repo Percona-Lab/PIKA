@@ -198,6 +198,8 @@ def from_greetings(lines):
     """{key: name}: "Hey Mike" said by one voice names the voice that answers."""
     votes = defaultdict(Counter)
     for i, r in enumerate(lines):
+        if r.get("speaker") == "chat":
+            continue                             # a greeting typed in chat says nothing about voices
         m = GREET.match(r.get("text", "").strip())
         if not m or m.group(1).lower() in NOT_NAMES:
             continue

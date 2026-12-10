@@ -270,7 +270,9 @@ def contents(sid=None, data=None):
     s, start, end = window(data, sid or data["current"])
     if not s:
         return None, [], [], []
-    lines = fill_voices([r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)])
+    lines = [r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)]
+    lines.sort(key=line_time)        # chat already in Zoom's panel is written late but belongs where it was sent
+    lines = fill_voices(lines)
     # Questions asked later from History carry their session; everything else belongs by time.
     mine = lambda x: x.get("session") == s["id"] if x.get("session") else _inside(parse(x.get("ts")), start, end)
     cards = [c for c in read_jsonl(CARDS) if mine(c)]
