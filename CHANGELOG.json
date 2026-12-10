@@ -4,7 +4,9 @@
   "date": "2026-12-10",
   "features": [
    "Live names on Zoom work when several people are unmuted: PIKA picks the person who is unmuted whenever a voice speaks and mostly muted while others speak",
-   "Fixed: live names stopped after Zoom was quit and reopened, until PIKA restarted"
+   "Fixed: live names stopped after Zoom was quit and reopened, until PIKA restarted",
+   "Questions to Claude show a spinner and a running timer until the answer arrives, and Send to Claude shows it's working",
+   "Finished lines read better in a narrow column: name and time on one row, the words full width below"
   ]
  },
  {

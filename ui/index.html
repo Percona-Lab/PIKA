@@ -211,8 +211,22 @@
   .lines li { display: grid; grid-template-columns: 112px 84px 1fr; gap: var(--spacing-3);
               padding: var(--spacing-3) 0; border-top: 1px solid var(--p-hair); align-items: baseline; }
   .lines li:first-child { border-top: none; }
+  .lines { container-type: inline-size; }
+  @container (max-width: 560px) {
+    .lines li { grid-template-columns: auto 1fr; row-gap: 4px; }
+    .lines li > :nth-child(3) { grid-column: 1 / -1; }
+  }
   /* The newest line keeps a purple edge; a line that just arrived flashes once. */
   .lines li { padding-left: 10px; padding-right: 6px; border-radius: 4px; }
+  #cards li.pending { border-color: var(--p-pur); }
+  .kind .spin, .btn .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pk-spin .8s linear infinite; }
+  #cards li.pending .detail .body { color: var(--p-mu); }
+  .elapsed { font-variant-numeric: tabular-nums; }
+  #ask-send.busy::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; vertical-align: -1px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pk-spin .8s linear infinite; }
+  @keyframes pk-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .kind .spin, #ask-send.busy::before { animation-duration: 2.4s; } }
   .lines li.newest { background: var(--p-tint); box-shadow: inset 3px 0 0 var(--p-pur); }
   .lines li.newest + li, .lines li.newest { border-top-color: transparent; }
   .lines li.fresh { animation: line-in 1.8s cubic-bezier(.22,1,.36,1); }
@@ -791,7 +805,7 @@
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
     <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
-    <button class="btn btn-primary btn-sm" type="submit">Send to Claude</button>
+    <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Send to Claude</button>
     <button class="btn btn-ghost btn-sm" type="button" id="ask-sum">Summarize so far</button>
   </form>
 </aside>
@@ -1046,6 +1060,18 @@ function ago(ts) {
 }
 /* The newest card opens big; older ones fold to a one-line row you can click open.
    A card you opened or closed yourself is left the way you set it. */
+function askBusy() {
+  const b = $("ask-send"), on = !!document.querySelector("#cards [data-ask]");
+  if (!b) return;
+  b.classList.toggle("busy", on);
+  b.setAttribute("aria-busy", on ? "true" : "false");
+}
+setInterval(() => {                                     // "working · 12s" on questions in progress
+  for (const el of document.querySelectorAll("#cards [data-ask] .elapsed")) {
+    const s = Math.max(0, Math.round((Date.now() - Number(el.dataset.t)) / 1000));
+    el.textContent = s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+  }
+}, 1000);
 function addCard(c, pending, fresh) {
   $("cards-empty").style.display = "none";
   if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
@@ -1059,13 +1085,16 @@ function addCard(c, pending, fresh) {
   const s = document.createElement("summary");
   const k = document.createElement("span");
   k.className = "kind " + (c.kind || "");
-  k.textContent = c.kind === "reply" ? (pending ? "asking" : "reply") : (c.kind || "note");
+  k.textContent = c.kind === "reply" ? (pending ? "working" : "reply") : (c.kind || "note");
+  if (pending) { const sp = document.createElement("span"); sp.className = "spin"; sp.setAttribute("aria-hidden", "true"); k.prepend(sp); }
   const t = document.createElement("span");
   t.className = "title";
   t.textContent = c.title || "";
   const w = document.createElement("span");
   w.className = "when";
   w.textContent = (c.model ? c.model + " · " : "") + ago(c.ts);
+  if (pending) { w.textContent = ""; const e = document.createElement("span"); e.className = "elapsed";
+    e.dataset.t = String(Date.parse(c.ts) || Date.now()); e.textContent = "0s"; w.append(e); }
   s.append(k, t, w);
   if (c.kind === "reply" && c.q && !pending) {           // your question, above Claude's answer
     const q = document.createElement("p");
@@ -1098,7 +1127,7 @@ function addCard(c, pending, fresh) {
     d.append(box);
   }
   li.append(d);
-  if (pending) li.dataset.ask = pending;
+  if (pending) { li.dataset.ask = pending; li.classList.add("pending"); li.setAttribute("aria-busy", "true"); }
   if (fresh) {
     li.classList.add("fresh", "unseen");
     setTimeout(() => li.classList.remove("fresh"), 3600);
@@ -1107,6 +1136,7 @@ function addCard(c, pending, fresh) {
   ul.prepend(li);
   ul.scrollTop = 0;
   while (ul.children.length > 30) ul.lastChild.remove();
+  askBusy();
 }
 
 
@@ -1162,8 +1192,9 @@ $("txt-up").addEventListener("click", () => setScale(advScale + 0.1));
 async function ask(text) {
   text = text.trim();
   if (!text) return;
-  await post("/ask", {text});
-  $("ask-text").value = "";
+  const b = $("ask-send"); if (b) b.classList.add("busy");
+  const r = await post("/ask", {text});
+  if (!r || !r.ok) askBusy(); else $("ask-text").value = "";
 }
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text").value); });
 $("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners."));
@@ -1715,7 +1746,7 @@ function apply(ev) {
   }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text,
-             body: ev.linked ? "Sent to Claude, waiting for an answer." :
+             body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :
                    "Sent, but no Claude session is attached. It will be answered once one is.",
              ts: ev.ts}, ev.id);
     return;
