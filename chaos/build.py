@@ -47,11 +47,20 @@ def nice_date(d):
     except ValueError:
         return esc(d)
 
+def headline(t):
+    """A short line for a change: its own name (before the colon), else its first sentence, cut."""
+    h = t.split(":", 1)[0].strip() if ":" in t[:90] else t.split(". ")[0].strip()
+    return h if len(h) <= 90 else h[:85].rsplit(" ", 1)[0] + "…"
+
 def ver_block(v, new=False):
-    items = "".join(f"<li>{esc(f)}</li>" for f in v.get("features", []))
+    feats, fixes = v.get("features", []), v.get("fixes", [])
+    short = v.get("short") or [headline(f) for f in feats] + ["Fix: " + headline(f) for f in fixes]
     tag = '<span class="tag-new">latest</span>' if new else ""
+    more = bool(v.get("short")) or len(short) > 5 or short != list(feats) + ["Fix: " + f for f in fixes]
+    full = "".join(f"<li>{esc(f)}</li>" for f in feats) + "".join(f'<li><b>Fix:</b> {esc(f)}</li>' for f in fixes)
     return (f'<div class="ver"><h3>Version {esc(v["version"])} {tag}<span class="dt">{nice_date(v.get("date", ""))}</span></h3>'
-            f"<ul>{items}</ul></div>")
+            f'<ul class="short">{"".join(f"<li>{esc(h)}</li>" for h in short[:5])}</ul>'
+            + (f'<details class="full"><summary></summary><ul>{full}</ul></details>' if more else "") + "</div>")
 
 whatsnew = '<div class="versions">' + ver_block(changelog[0], True) + "</div>"
 if len(changelog) > 1:

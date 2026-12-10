@@ -6,7 +6,11 @@
    "A brief before each meeting: a few minutes before a meeting on your Google Calendar, PIKA asks (a Mac notification and a bar in the advice panel) if you want a brief. Click Get brief and Claude writes one in a small window: who's coming, what you last discussed, what's likely on the table, what to raise. Claude only runs if you ask. Set it up once in Set up PIKA: allow Calendar access and add your Percona Google account to the Mac's Calendar app. Or use Brief me on my next meeting in the advice ⋯ menu",
    "Advice cards that answer something said on the call are labelled \"Asked on the call\", or \"Asked by <name>\" when PIKA knows for sure who said it (from Zoom, the invite, or a name you gave that voice; never a guess)"
   ],
-  "fixes": []
+  "fixes": [],
+  "short": [
+   "A brief before each meeting, from your Google Calendar",
+   "\"Asked on the call\" labels, with who asked when known"
+  ]
  },
  {
   "version": "2.19.8",
@@ -14,6 +18,9 @@
   "features": [],
   "fixes": [
    "Usage: a full limit shows as a red bar, the chip's bar shows whichever limit is fullest, and the usage details are no longer cut off at the edge of the advice panel"
+  ],
+  "short": [
+   "Full usage limits show in red; the usage box no longer gets cut off"
   ]
  },
  {
@@ -30,6 +37,15 @@
   ],
   "fixes": [
    "Mac notifications: the menu now says what they're for, and if your browser blocks them it says why and how to allow them, instead of doing nothing. Turning them on sends a test alert"
+  ],
+  "short": [
+   "A calmer page: settings behind a gear, rare actions in ⋯ menus",
+   "Ask about the screen on Zoom",
+   "Zoom chat in the transcript, with threads",
+   "Missed chat messages added after the call",
+   "Shorter advice cards, with real bullets",
+   "Short lines get the right speaker",
+   "Mac notifications say why they can't turn on"
   ]
  },
  {
@@ -38,6 +54,10 @@
   "features": [
    "Ask Claude about this meeting: choose Recent (fast, the last few minutes) or Whole call (Claude reads everything said so far; slower). Summarize so far always reads the whole call",
    "The advice pop-out has the model picker too"
+  ],
+  "short": [
+   "Ask about this meeting: Recent or Whole call",
+   "Model picker in the advice pop-out"
   ]
  },
  {
@@ -46,6 +66,10 @@
   "features": [
    "Ask about a call right after it ends: the Ask Claude about this call box now shows on the current session too, not only older ones",
    "A question that failed and then got answered shows only the answer"
+  ],
+  "short": [
+   "Ask about a call right after it ends",
+   "Failed-then-answered questions show only the answer"
   ]
  },
  {
@@ -53,6 +77,9 @@
   "date": "2026-12-10",
   "features": [
    "Ask about any past call: open a session in History and ask Claude about it, or click Summary, Action items or Decisions. Claude reads that call's transcript (Zoom's, with names, when there is one) and answers right there"
+  ],
+  "short": [
+   "Ask about any past call from History"
   ]
  },
  {
@@ -63,6 +90,12 @@
    "Usage: when a limit is full, the Usage button says so and the popover says when it resets",
    "A question Claude couldn't answer (a usage limit, a time-out) now says why, instead of showing Working forever",
    "Fixed: the goat could end up standing in mid-air over the advice panel"
+  ],
+  "short": [
+   "PIKA's own usage bars",
+   "Full limits say when they reset",
+   "Failed questions say why",
+   "Fix: the goat floating in mid-air"
   ]
  },
  {
@@ -73,6 +106,12 @@
    "Fixed: live names stopped after Zoom was quit and reopened, until PIKA restarted",
    "Questions to Claude show a spinner and a running timer until the answer arrives, and Send to Claude shows it's working",
    "Finished lines read better in a narrow column: name and time on one row, the words full width below"
+  ],
+  "short": [
+   "Live Zoom names with several people unmuted",
+   "Fix: live names after reopening Zoom",
+   "A spinner and timer while Claude answers",
+   "Finished lines fit a narrow column"
   ]
  },
  {
@@ -81,6 +120,10 @@
   "features": [
    "Names after Zoom calls, without a click: when a Zoom call ends, PIKA asks Claude for Zoom's transcript and puts everyone's names on the finished lines. Zoom finishes the transcript a few minutes after the call, so Claude checks again for up to an hour",
    "Fixed: fetching Zoom's transcript failed with a permission error after a Claude Code update"
+  ],
+  "short": [
+   "Names after Zoom calls, automatically",
+   "Fix: Zoom transcript permission error"
   ]
  },
  {
@@ -94,6 +137,15 @@
    "Updates no longer cost you your Microphone and Screen Recording permissions. PIKA now signs itself with a certificate made on your Mac, so macOS knows each new version is the same app. This update asks one last time",
    "If macOS won't let PIKA hear the call audio, the page says why and how to fix it, with buttons to open the right Settings list and restart PIKA",
    "Big calls no longer get every voice named after one person. A large meeting's invite often shows only its organizer, so PIKA now names voices from the invite only when it really is a two-person call: not when the guest list is hidden, a group is invited, or the call audio clearly has several people"
+  ],
+  "short": [
+   "Live names on big Zoom calls",
+   "Set up PIKA checklist",
+   "Newest finished line on top",
+   "Tidier session bar",
+   "Updates keep your permissions",
+   "Help when call audio is blocked",
+   "Better names on big calls"
   ]
  },
  {
@@ -101,6 +153,9 @@
   "date": "2026-12-09",
   "features": [
    "The words pop-out in the PIKA app shows only the live words and finished lines, not the whole page"
+  ],
+  "short": [
+   "The words pop-out shows only the words"
   ]
  },
  {
@@ -111,6 +166,12 @@
    "Pop out the words or the advice into a small window that floats above other apps, a full-screen Zoom included. Move and resize it anywhere; PIKA remembers where. In Chrome it floats too; other browsers get a normal window",
    "Names from the start of a call: PIKA reads who's on the calendar invite. With one other person, every call voice is them and the microphone is you; on group calls, click a voice badge to pick from the invite's names",
    "Names from Zoom notes arrive more reliably: if Zoom hasn't finished the transcript when the call ends, PIKA tries again after 5, 15 and 30 minutes"
+  ],
+  "short": [
+   "Words PIKA should know",
+   "Pop-out windows above other apps",
+   "Names from the calendar invite",
+   "Zoom names arrive more reliably"
   ]
  },
  {
@@ -124,6 +185,15 @@
    "When routine advice needs a fact from your tools, it opens a lookup that a run with your connectors answers",
    "The usage bar no longer counts your other Claude Code work as this meeting's: limit movement is split by what PIKA and your other sessions used in the same minutes",
    "If you had picked the old Session's model, Live advice now uses Haiku, as the page shows (it was using Sonnet)"
+  ],
+  "short": [
+   "PIKA updates itself",
+   "Automatic installs on by default",
+   "One last manual update from 2.16.1 or older",
+   "Live advice uses far fewer tokens",
+   "Lookups with your connectors when needed",
+   "Usage counts only PIKA's share",
+   "Fix: old Session's model now uses Haiku"
   ]
  },
  {
@@ -131,6 +201,9 @@
   "date": "2026-12-08",
   "features": [
    "The Claude desktop app's Chat can search your PIKA transcripts too, not just Claude Code. Installing or updating PIKA sets this up for both, touching nothing else in their settings. Quit and reopen Claude once to pick it up"
+  ],
+  "short": [
+   "Search transcripts from the Claude desktop app"
   ]
  },
  {
@@ -141,6 +214,12 @@
    "Claude can search your transcripts too: a local, read-only MCP server (pika-transcripts), also used by Live advice",
    "Names instead of THEM 1 and ME 2: taken from the Zoom notes transcript when there is one, otherwise guessed from greetings (shown with a ?). Click any voice badge to type the right name",
    "Haiku writes advice unless you pick Sonnet or Opus, and your choice is remembered. The Session's model option is gone"
+  ],
+  "short": [
+   "Search every saved transcript",
+   "Claude can search your transcripts",
+   "Real names instead of THEM 1 and ME 2",
+   "Haiku by default; your model is remembered"
   ]
  },
  {
@@ -150,6 +229,11 @@
    "More room for advice: usage limits sit behind a small Usage button, and the connector list opens as a popover",
    "New advice drops in and flashes yellow, keeps a yellow edge until you look, and the tab title counts unseen advice",
    "Mac notifications for new advice while you're in another app: the bell in the advice panel"
+  ],
+  "short": [
+   "Usage behind a small button",
+   "New advice flashes and is counted",
+   "Mac notifications for new advice"
   ]
  },
  {
@@ -157,6 +241,9 @@
   "date": "2026-12-08",
   "features": [
    "Your usage limits in the advice panel: the 5-hour and weekly limits with reset times, coloured to show this PIKA session (yellow), earlier PIKA advice and your other Claude use, with token counts"
+  ],
+  "short": [
+   "Your usage limits in the advice panel"
   ]
  },
  {
@@ -164,6 +251,9 @@
   "date": "2026-12-08",
   "features": [
    "Token use of live advice in the advice panel: this meeting, today and all time, with a bar for this meeting's share of today (hover for cost at API prices)"
+  ],
+  "short": [
+   "Token use of live advice"
   ]
  },
  {
@@ -191,6 +281,9 @@
   "date": "2026-12-08",
   "features": [
    "Simpler icon in PIKA's own colours: a white speech bubble on carbon with the purple corner. Updating keeps your Microphone and Screen Recording permissions"
+  ],
+  "short": [
+   "Simpler icon"
   ]
  },
  {
@@ -198,6 +291,9 @@
   "date": "2026-12-07",
   "features": [
    "New icon: the G.O.A.T. in a Percona-yellow speech bubble. Updating keeps your Microphone and Screen Recording permissions"
+  ],
+  "short": [
+   "New icon: the G.O.A.T."
   ]
  },
  {
@@ -215,6 +311,12 @@
    "Start listening always starts a new session; name it before you start or while you talk",
    "While nothing is running, the header shows the next session, not the last call",
    "Hiding the advice panel after widening it no longer leaves the page squeezed"
+  ],
+  "short": [
+   "Much better transcription (Parakeet)",
+   "Start listening always starts a new session",
+   "Header shows the next session",
+   "Fix: page squeezed after hiding advice"
   ]
  },
  {
@@ -224,6 +326,11 @@
    "Call sessions take the meeting's name from your calendar, or from the Zoom topic when the Zoom transcript arrives",
    "Advice from Claude is optional: hide the advice panel from the header or its ×",
    "Apache License 2.0; PIKA is for internal calls only"
+  ],
+  "short": [
+   "Sessions named from your calendar or Zoom",
+   "The advice panel is optional",
+   "Apache License 2.0"
   ]
  },
  {
@@ -235,6 +342,13 @@
    "Start listening starts a new session; the separate New session button is gone",
    "Advice keeps one Claude for the whole meeting, so it remembers what was said and your connectors are ready from the first card",
    "PIKA stops within seconds of leaving a call"
+  ],
+  "short": [
+   "New name: Perconian's Instantaneous Knowledge Assistant",
+   "Google Meet and Slack huddles",
+   "One Start button",
+   "Advice remembers the whole meeting",
+   "Stops within seconds of leaving a call"
   ]
  },
  {
@@ -245,6 +359,12 @@
    "Live advice turns on by itself once Claude is connected",
    "Do it: when Claude can take an action (an email, a ticket, an invite), the card shows exactly what it would do, and it only happens when you click",
    "The PIKA installer adds Claude Code if it is missing"
+  ],
+  "short": [
+   "Connect Claude in one click",
+   "Live advice turns on by itself",
+   "Do it: actions only on your click",
+   "The installer adds Claude Code"
   ]
  },
  {
@@ -254,6 +374,11 @@
    "Live advice runs by itself: PIKA asks Claude Code in the background, no need to say \"start PIKA\" (Claude Code must be signed in on this Mac)",
    "Different voices on the microphone or call audio show as ME 1, ME 2 ... for in-person meetings and talks (worked out on this Mac; nothing about a voice is saved)",
    "Listening that starts or restarts during a Zoom meeting now stops when the meeting ends"
+  ],
+  "short": [
+   "Live advice runs by itself",
+   "Different voices as ME 1, ME 2",
+   "Stops when the Zoom meeting ends"
   ]
  },
  {
@@ -263,6 +388,11 @@
    "Listen during Zoom meetings: PIKA starts listening when you join a Zoom meeting and stops when it ends (off until you switch it on)",
    "Each Zoom meeting gets its own session, and its Zoom notes transcript is fetched when it ends",
    "The page shows when a Zoom meeting is on and whether PIKA is listening for it"
+  ],
+  "short": [
+   "Listen during Zoom meetings",
+   "A session per Zoom meeting",
+   "Shows when a Zoom meeting is on"
   ]
  },
  {
@@ -273,6 +403,12 @@
    "Ask Claude to search your saved transcripts",
    "Zoom notes transcripts, with everyone's name, are saved with the session after the call",
    "Get Zoom transcript button in History for any session"
+  ],
+  "short": [
+   "Auto-save sessions to a folder",
+   "Ask Claude to search transcripts",
+   "Zoom transcripts saved with the session",
+   "Get Zoom transcript in History"
   ]
  },
  {
@@ -281,6 +417,10 @@
   "features": [
    "When someone on the call asks a technical question, an \"Answering\" card appears right away while Claude looks it up",
    "Cancel a lookup you don't need with one click"
+  ],
+  "short": [
+   "Answering cards for technical questions",
+   "Cancel a lookup"
   ]
  },
  {

@@ -740,6 +740,12 @@
   .wn-ver li { margin: 3px 0; }
   .wn-ver.old { opacity: .62; }
   .pill-new { background: var(--p-pur); color: #fff; }
+.wn-ver details.full>summary{cursor:pointer;list-style:none;display:inline-block;margin-top:4px;font-size:12px;font-weight:600;color:var(--p-purt)}
+.wn-ver details.full>summary::-webkit-details-marker{display:none}
+.wn-ver details.full>summary::after{content:"Show more"}
+.wn-ver details.full[open]>summary::after{content:"Show less"}
+.wn-ver details.full[open]{display:flex;flex-direction:column-reverse}
+.wn-ver:has(details.full[open]) ul.short{display:none}
 </style>
 </head>
 <body>
@@ -2452,8 +2458,20 @@ function versionBlock(v, cls, tag) {
   const h = el("h3", null, "Version " + v.version);
   if (tag) h.append(el("span", "pill-now" + (tag === "new" ? " pill-new" : ""), tag === "new" ? "new" : "yours"));
   if (v.date) h.append(el("span", "dt", new Date(v.date + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})));
-  const ul = el("ul"); for (const f of v.features || []) ul.append(el("li", null, f));
-  box.append(h, ul); return box;
+  const feats = v.features || [], fixes = v.fixes || [];
+  const short = v.short || feats.map(verHeadline).concat(fixes.map(f => "Fix: " + verHeadline(f)));
+  const ul = el("ul", "short"); for (const t of short.slice(0, 5)) ul.append(el("li", null, t));
+  const full = el("details", "full"), sum = el("summary"), all = el("ul");
+  for (const f of feats) all.append(el("li", null, f));
+  for (const f of fixes) { const li = el("li"); li.append(el("b", null, "Fix: "), f); all.append(li); }
+  full.append(sum, all);
+  const plain = feats.concat(fixes.map(f => "Fix: " + f));
+  const more = !!v.short || short.length > 5 || short.some((t, i) => t !== plain[i]);
+  box.append(h, ul); if (more) box.append(full); return box;
+}
+function verHeadline(t) {   // a change's own name (before the colon), else its first sentence, cut
+  const h = (t.slice(0, 90).includes(":") ? t.split(":")[0] : t.split(". ")[0]).trim();
+  return h.length <= 90 ? h : h.slice(0, 85).replace(/\s+\S*$/, "") + "…";
 }
 /* ---- briefs before meetings: offered from the Mac's Calendar, written by Claude only on request ---- */
 let BRIEF = {};
