@@ -125,6 +125,8 @@ ol.steps p{margin:0}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .grid.g2{grid-template-columns:repeat(2,1fr)}
+.two-h{margin:28px 0 4px}
+.two-h + .sub{margin-left:0;padding-left:0}
 @media (max-width:640px){.grid.g2{grid-template-columns:1fr}}
 .card{background:var(--p-well);border:1px solid var(--p-hair);border-radius:8px;padding:22px;
   transition:transform .2s var(--p-ease),border-color .12s ease}
@@ -233,7 +235,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
         </div>
         <p class="small">If a window asks to install "developer tools", click <b>Install</b>.</p></li>
       <li><h3>Click Allow</h3><p>PIKA opens by itself. The first time it listens, click <b>Allow</b> when your Mac asks. If System Settings opens, switch <b>PIKA</b> on.</p></li>
-      <li><h3>Connect Claude <span class="opt">optional</span></h3><p>Want live advice? In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. Advice then uses your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more). Just want transcripts? Skip this, and hide the advice panel with the panel button at the top.</p></li>
+      <li><h3>Connect Claude <span class="opt">optional</span></h3><p>In PIKA, click <b>Connect Claude</b>, then <b>Authorize</b> in your browser. You can then ask Claude about the conversation, or switch on live advice (see <b>Two ways to use Claude</b> below). Both use your own Claude, with the connectors you already use (Drive, Slack, Jira, Salesforce, Gmail, Zoom and more). Just want transcripts? Skip this, and hide the advice panel with the panel button at the top.</p></li>
     </ol>
   </section>
 
@@ -267,7 +269,15 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
         <h3>In person, press Start</h3><p>Meetings in a room or a talk at a conference: open <b>PIKA</b> and press <b>Start listening</b>. Different voices show as ME 1, ME 2 and so on.</p></div>
       <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg></span>
-        <h3>Advice, and Do it</h3><p>Cards appear on the right, and questions asked on the call get looked up and answered. When Claude could send a follow-up or file a ticket, the card says exactly what, and it happens only if you click <b>Do it</b>.</p></div>
+        <h3>Claude, when you want it</h3><p>Ask about the conversation any time, or let Claude advise you as it happens. When Claude could send a follow-up or file a ticket, the card says exactly what, and it happens only if you click <b>Do it</b>.</p></div>
+    </div>
+    <h3 class="two-h">Two ways to use Claude</h3>
+    <p class="sub">Both work once you've clicked <b>Connect Claude</b>, and you can use both in the same meeting.</p>
+    <div class="grid g2">
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg></span>
+        <h3>Chat with the transcript</h3><p>Type a question in <b>Ask Claude about this meeting</b>, or click <b>Summarize so far</b>. Claude reads the transcript, looks things up in your connectors if it needs to, and answers in a card. Works during the call and afterwards. Claude only runs when you ask, so it uses little of your Claude plan.</p></div>
+      <div class="card"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg></span>
+        <h3>Live advice</h3><p>Switch on <b>Live advice</b> and Claude follows the conversation by itself: it answers questions asked on the call, suggests points to make, and notes decisions and action items, as cards on the right. Because Claude reads every minute or so of talk, it uses much more of your Claude plan. Switch it on for the meetings where it helps; <b>Usage</b> shows how much it has used.</p></div>
     </div>
     <div class="note"><p><b>Private.</b> Audio never leaves your Mac and is never saved; voices are told apart on your Mac and forgotten when you stop. Only text goes to your Claude. On calls with people outside Percona, follow the same rules as recording.</p></div>
   </section>
@@ -293,7 +303,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       <tr><th>No advice cards</th><td>Check <b>Live advice</b> is on. If PIKA says Claude is signed out, click <b>Connect Claude</b> again.</td></tr>
       <tr><th>A call didn't start PIKA</th><td>Check <b>Listen during calls</b> is on. For Google Meet, PIKA needs Screen &amp; System Audio Recording switched on (it reads the window title, nothing else).</td></tr>
       <tr><th>Update PIKA</th><td>Nothing to do: from 2.17.0, PIKA installs new versions by itself when you're not listening, and tells you when it's done. On 2.16.1 or older, update once the old way: when PIKA shows <b>Update available</b>, click it, then <b>Get update</b>, then in Claude Code say <b>update PIKA</b>.</td></tr>
-      <tr><th>What goes to Claude</th><td>Only text, and only while <b>Live advice</b> is on or when you ask a question. Claude looks things up in your connected tools by itself, but never sends, posts or changes anything unless you click <b>Do it</b> on a card. Advice uses your own Claude plan.</td></tr>
+      <tr><th>What goes to Claude</th><td>Only text, and only while <b>Live advice</b> is on or when you ask a question. Asking uses little of your Claude plan; live advice uses much more. Claude looks things up in your connected tools by itself, but never sends, posts or changes anything unless you click <b>Do it</b> on a card. Advice uses your own Claude plan.</td></tr>
       <tr><th>Remove PIKA</th><td>In Claude Code, say <b>remove PIKA</b>.</td></tr>
     </table>
     </details>
