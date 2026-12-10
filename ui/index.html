@@ -285,9 +285,8 @@
   #u-chip.near { border-color: var(--p-warnt, #f5a524); }
   #u-chip { font-size: var(--text-caption); white-space: nowrap; }
   .usage { max-height: calc(100vh - 16px); overflow: auto; }
-  .usage .u-legend, .usage .u-pika-sec { display: none !important; }
-  .usage .u-bar span { background: var(--p-pur) !important; }
-  .usage .u-row.full .u-bar span { background: var(--p-badt, #e5484d) !important; }
+  .usage .u-pika-sec .u-head { margin-top: 2px; }
+  .usage .u-legend { margin: -2px 0 8px; }
   .usage .u-full { margin: 4px 0 10px; }
   .usage .u-txt { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--p-hair); }
   .u-mini span:last-child { background: var(--u-sess, #f6fe54); }
@@ -931,10 +930,10 @@
         <p class="u-legend" id="u-legend"></p>
         <p class="u-full" id="u-full" hidden></p>
         <div class="u-pika-sec" id="u-pika-sec" hidden>
-          <p class="u-head">PIKA's part of your weekly limit</p>
+          <p class="u-head">PIKA's share</p>
           <div class="u-row" id="u-p-sess"><div class="u-top"><span class="u-name">This session</span><span class="u-meta"></span></div>
             <div class="u-bar" aria-hidden="true"><span class="u-sess"></span></div></div>
-          <div class="u-row" id="u-p-all"><div class="u-top"><span class="u-name">All PIKA this week</span><span class="u-meta"></span></div>
+          <div class="u-row" id="u-p-all"><div class="u-top"><span class="u-name">All PIKA</span><span class="u-meta"></span></div>
             <div class="u-bar" aria-hidden="true"><span class="u-pika"></span></div></div>
         </div>
       </div>
@@ -1221,7 +1220,7 @@ function setUsage(u) {
     const when = new Date(w.resets * 1000);
     const soon = when - Date.now() < 86400000;
     const meta = row.querySelector(".u-meta");
-    meta.textContent = "Resets " + (soon ? "at " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
+    meta.textContent = "resets " + (soon ? when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
                                          : when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}));
     const b = meta.appendChild(document.createElement("b")); b.textContent = pct(used);
     row.classList.toggle("full", used >= 1);
@@ -1233,15 +1232,15 @@ function setUsage(u) {
     const w = L.seven_day || L.five_hour, sec = $("u-pika-sec");
     sec.hidden = !w;
     if (w) {
-      sec.querySelector(".u-head").textContent = "PIKA's part of your " + (L.seven_day ? "weekly" : "5-hour") + " limit";
-      $("u-p-all").querySelector(".u-name").textContent = "All PIKA " + (L.seven_day ? "this week" : "in these 5 hours");
+      sec.querySelector(".u-head").textContent = "PIKA's share of your " + (L.seven_day ? "week" : "5 hours");
       const sp = Math.max(0, w.session_pct || 0), ap = sp + Math.max(0, w.pika_pct || 0);
       const fill = (id, frac, tok) => {
         const row = $(id), bar = row.querySelector(".u-bar span"), meta = row.querySelector(".u-meta");
         bar.style.width = Math.min(100, 100 * frac) + "%"; bar.classList.toggle("some", (tok || 0) > 0);
-        meta.textContent = fmtTok(tok) + " tokens";
+        meta.textContent = "";
+        row.title = fmtTok(tok) + " tokens";
         const b = meta.appendChild(document.createElement("b"));
-        b.textContent = frac > 0 && frac < 0.01 ? "<1%" : "about " + Math.round(100 * frac) + "%";
+        b.textContent = frac > 0 && frac < 0.01 ? "<1%" : Math.round(100 * frac) + "%";
       };
       fill("u-p-sess", sp, w.session_tokens);
       fill("u-p-all", ap, w.pika_tokens);
@@ -1266,19 +1265,17 @@ function setUsage(u) {
     const sp = lg.appendChild(document.createElement("span"));
     const i = sp.appendChild(document.createElement("i")); i.style.background = `var(--u-${cls})`;
     sp.append(label);
-    if (tok != null) { sp.append(" "); const b = sp.appendChild(document.createElement("b")); b.textContent = fmtTok(tok); }
+    if (tok != null) sp.title = fmtTok(tok) + " tokens";
   };
-  key("sess", "This session", sessTok); key("pika", "Earlier PIKA", pikaTok); key("other", "Other Claude use");
+  key("sess", "This session", sessTok); key("pika", "Earlier PIKA", pikaTok); key("other", "Other");
   const txt = $("u-txt");
   txt.innerHTML = "";
   const b = (v) => { const el = document.createElement("b"); el.textContent = fmtTok(v); return el; };
   const wk = L.seven_day || L.five_hour;
   const share = wk ? Math.max(0, (wk.session_pct || 0) + (wk.pika_pct || 0)) : null;
-  txt.append("PIKA: ", b(s.tokens), " tokens this meeting");
-  if (share !== null) {
-    const el = document.createElement("b"); el.textContent = share > 0 && share < 0.01 ? "<1%" : "about " + Math.round(100 * share) + "%";
-    txt.append(" · ", el, L.seven_day ? " of your week" : " of these 5 hours");
-  }
+  txt.hidden = !!wk;                              // with limits, the bars say it; without, a token count
+  if (!wk) txt.append("PIKA: ", b(s.tokens), " tokens this meeting");
+  void share;
   txt.title = `Advice tokens today ${fmtTok(t.tokens)}, all time ${fmtTok(a.tokens)}. At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}.` +
               (L.as_of ? `\nLimits as of ${new Date(L.as_of * 1000).toLocaleTimeString()}; PIKA's part is estimated from how much they moved during its turns.` : "");
 }
