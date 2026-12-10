@@ -282,6 +282,9 @@
   .u-mini span { display: block; height: 100%; width: 0; }
   .u-mini span:first-child { background: #4f8ff7; }
   #u-chip.full { border-color: var(--p-badt, #e5484d); }
+  #u-chip.near { border-color: var(--p-warnt, #f5a524); }
+  #u-chip { font-size: var(--text-caption); white-space: nowrap; }
+  .usage { max-height: calc(100vh - 16px); overflow: auto; }
   .u-mini span:last-child { background: var(--u-sess, #f6fe54); }
   .usage { --u-other: #4f8ff7; --u-pika: var(--p-pur); --u-sess: #f6fe54; }
   .u-head { margin: 0 0 8px; font-size: var(--text-caption); color: var(--p-mu); }
@@ -900,7 +903,6 @@
             <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
-          <button class="mi" id="u-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Usage</span></button>
           <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications</span></button>
           <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
           <button type="button" class="mi" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Wide panel</span></button>
@@ -1120,13 +1122,13 @@ for (const m of MENUS()) {
     if (it && !it.hasAttribute("aria-pressed") && !it.closest(".srcs")) setTimeout(() => { m.open = false; }, 0);
   });
 }
-$("u-open").addEventListener("click", (e) => { e.stopPropagation(); toggleUsage(true, $("adv-menu").querySelector("summary")); });
 function placePop(pop, trigger) {
   const r = trigger.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
   const below = r.bottom + 6, above = r.top - 6 - h;
   pop.style.left = left + "px";
-  pop.style.top = (below + h <= innerHeight - 8 || above < 8 ? below : above) + "px";
+  const top = below + h <= innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, innerHeight - 8 - h);
+  pop.style.top = top + "px";
 }
 let usageAt = null;          // what the usage box opened from: the chip, or the advice menu
 function toggleUsage(open, from) {
@@ -1134,10 +1136,22 @@ function toggleUsage(open, from) {
   open = open === undefined ? pop.hidden : open;
   pop.hidden = !open;
   chip.setAttribute("aria-expanded", String(open));
-  usageAt = from || (chip.hidden ? $("adv-menu").querySelector("summary") : chip);
-  if (open) { $("srcs").open = false; placePop(pop, usageAt); }
+  usageAt = chip;
+  if (open) { $("srcs").open = false; for (const m of MENUS()) m.open = false; placePop(pop, chip); }
+  if (!open) usagePinned = false;
 }
-$("u-chip").addEventListener("click", (e) => { e.stopPropagation(); toggleUsage(); });
+// Hover shows the details; a click keeps them open until you click elsewhere.
+let usagePinned = false, usageHoverT = 0;
+$("u-chip").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if ($("usage").hidden) { toggleUsage(true); usagePinned = true; }
+  else if (!usagePinned) usagePinned = true;
+  else toggleUsage(false);
+});
+for (const el of [$("u-chip"), $("usage")]) {
+  el.addEventListener("mouseenter", () => { clearTimeout(usageHoverT); if ($("usage").hidden) usageHoverT = setTimeout(() => toggleUsage(true), 250); });
+  el.addEventListener("mouseleave", () => { clearTimeout(usageHoverT); if (!usagePinned) usageHoverT = setTimeout(() => toggleUsage(false), 300); });
+}
 $("srcs").addEventListener("toggle", () => {
   if ($("srcs").open) { toggleUsage(false); placePop($("srcs-pop"), $("srcs-sum")); }
 });
@@ -1164,8 +1178,9 @@ function setUsage(u) {
     if (w) {
       const used = Math.min(1, w.used || 0), sp = Math.min(used, w.session_pct || 0);
       o.style.width = 100 * (used - sp) + "%"; ss.style.width = 100 * sp + "%";
-      $("u-chip-txt").textContent = "Usage " + Math.round(100 * used) + "%";
-      $("u-chip").title = `5-hour limit ${Math.round(100 * used)}% used; this PIKA session ${fmtTok(w.session_tokens)} tokens. Click for details.`;
+      const wk = L.seven_day ? Math.round(100 * Math.min(1, L.seven_day.used || 0)) : null;
+      $("u-chip-txt").textContent = "5-hr " + Math.round(100 * used) + "%" + (wk === null ? "" : " · Week " + wk + "%");
+      $("u-chip").title = "";
     } else {
       $("u-chip-txt").textContent = "Usage " + fmtTok(s.tokens);
     }
@@ -1213,14 +1228,14 @@ function setUsage(u) {
     }
     const full = ["five_hour", "seven_day"].map((k) => L[k] && (L[k].used || 0) >= 1 ? [k, L[k]] : null).find(Boolean);
     const near = ["five_hour", "seven_day"].some((k) => L[k] && (L[k].used || 0) >= 0.8);
-    $("u-chip").hidden = !near;                  // the rest of the time, Usage is in the advice menu
+    $("u-chip").classList.toggle("near", near && !full);
     $("u-full").hidden = !full;
     $("u-chip").classList.toggle("full", !!full);
     if (full) {
       const [k, w2] = full, when = new Date(w2.resets * 1000);
       $("u-full").textContent = (k === "seven_day" ? "Weekly" : "5-hour") + " limit reached. Claude may refuse questions and advice until it resets, " +
         when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ", unless your plan allows extra usage.";
-      $("u-chip-txt").textContent = (k === "seven_day" ? "Weekly" : "5-hour") + " limit reached";
+      $("u-chip-txt").textContent = $("u-chip-txt").textContent.replace(k === "seven_day" ? /Week \d+%/ : /5-hr \d+%/, (k === "seven_day" ? "Week" : "5-hr") + " full");
     }
   }
   const lg = $("u-legend");
