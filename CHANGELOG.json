@@ -4,7 +4,8 @@
   "date": "2026-12-10",
   "features": [
    "Ask about the screen: one click takes a picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers",
-   "Shorter advice cards, made for reading mid-call: a few-word title, at most about 25 words, lists as 3 short lines. Questions asked after the call from History can still get a fuller answer"
+   "Shorter advice cards, made for reading mid-call: a few-word title, at most about 25 words, lists as 3 short lines. Questions asked after the call from History can still get a fuller answer",
+   "Fixed: one- or two-word lines too short to tell voices apart could all show one person's name (\\\"John?\\\"); they now show the plain call label"
   ]
  },
  {

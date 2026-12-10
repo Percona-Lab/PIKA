@@ -202,8 +202,9 @@ def from_greetings(lines):
         if not m or m.group(1).lower() in NOT_NAMES:
             continue
         name, me = m.group(1).capitalize(), key(r)
-        other = next((key(x) for x in lines[i + 1:i + 4] if key(x) != me and x.get("session") == r.get("session")), None) \
-            or next((key(x) for x in reversed(lines[max(0, i - 3):i]) if key(x) != me and x.get("session") == r.get("session")), None)
+        ok = lambda x: key(x) != me and x.get("voice") and x.get("session") == r.get("session")   # skip voiceless fragments
+        other = next((key(x) for x in lines[i + 1:i + 4] if ok(x)), None) \
+            or next((key(x) for x in reversed(lines[max(0, i - 3):i]) if ok(x)), None)
         if other:
             votes[other][name] += 1
     return {k: c.most_common(1)[0][0] for k, c in votes.items()}
@@ -263,6 +264,10 @@ def for_session(sid, lines):
             out[k] = {"name": n, "how": "you"}
         else:
             out.pop(k, None)                     # cleared by the user: show the voice label
+    # Lines too short for a voice print share one group, whoever said them: a name from a greeting,
+    # Zoom or the unmuted list would land on everyone's short words. Only a one-guest invite holds.
+    for k in [k for k, v in out.items() if k.endswith("|") and v["how"] not in ("invite", "you")]:
+        out.pop(k)
     return out
 
 
