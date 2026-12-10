@@ -400,6 +400,10 @@
   .kind.risk { color: var(--p-badt); box-shadow: inset 0 0 0 1.5px var(--p-badt); }
   .advisor .ask { flex: none; border-top: 1px solid var(--p-hair); padding-top: var(--spacing-4); margin-top: var(--spacing-2); }
   .ask { display: flex; gap: var(--spacing-3); flex-wrap: wrap; }
+  .ask-scope { display: inline-flex; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 999px; padding: 2px; flex: none; }
+  .ask-scope button { border: 0; background: transparent; color: var(--p-mu); font: inherit; font-size: var(--text-caption);
+    padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+  .ask-scope button[aria-checked="true"] { background: var(--p-tx); color: var(--p-bg); font-weight: 600; }
   .ask input { flex: 1 1 260px; font-family: var(--font-poppins); font-size: var(--text-body); color: var(--p-tx);
                background: var(--p-field); border: 1px solid var(--p-hair2); border-radius: 4px;
                height: 40px; padding: 0 12px; }
@@ -830,6 +834,10 @@
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
     <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
+    <div class="ask-scope" role="radiogroup" aria-label="What Claude reads">
+      <button type="button" role="radio" data-scope="recent" title="Fast: the last few minutes of the meeting">Recent</button>
+      <button type="button" role="radio" data-scope="full" title="Slower, uses more of your plan: everything said so far">Whole call</button>
+    </div>
     <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Send to Claude</button>
     <button class="btn btn-ghost btn-sm" type="button" id="ask-sum">Summarize so far</button>
   </form>
@@ -1243,15 +1251,24 @@ function setScale(v) {
 setScale(advScale);
 $("txt-down").addEventListener("click", () => setScale(advScale - 0.1));
 $("txt-up").addEventListener("click", () => setScale(advScale + 0.1));
-async function ask(text) {
+let askScope = "recent";
+try { askScope = localStorage.getItem("pika-ask-scope") === "full" ? "full" : "recent"; } catch (e) {}
+function showScope() {
+  for (const b of document.querySelectorAll(".ask-scope button")) b.setAttribute("aria-checked", b.dataset.scope === askScope ? "true" : "false");
+}
+for (const b of document.querySelectorAll(".ask-scope button")) b.addEventListener("click", () => {
+  askScope = b.dataset.scope; try { localStorage.setItem("pika-ask-scope", askScope); } catch (e) {} showScope();
+});
+showScope();
+async function ask(text, scope) {
   text = text.trim();
   if (!text) return;
   const b = $("ask-send"); if (b) b.classList.add("busy");
-  const r = await post("/ask", {text});
+  const r = await post("/ask", {text, scope: scope || askScope});
   if (!r || !r.ok) askBusy(); else $("ask-text").value = "";
 }
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text").value); });
-$("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners."));
+$("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners.", "full"));
 
 /* ---- transcript ---- */
 async function copyText(textPromise, b, label) {

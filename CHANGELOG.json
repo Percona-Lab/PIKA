@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.19.6",
+  "date": "2026-12-10",
+  "features": [
+   "Ask Claude about this meeting: choose Recent (fast, the last few minutes) or Whole call (Claude reads everything said so far; slower). Summarize so far always reads the whole call"
+  ]
+ },
+ {
   "version": "2.19.5",
   "date": "2026-12-10",
   "features": [

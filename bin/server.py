@@ -1080,6 +1080,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, b"empty", "text/plain")
             ask = {"id": secrets.token_hex(3), "text": text,
                    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+            if body.get("scope") == "full":
+                ask["scope"] = "full"                  # read the whole meeting, not only recent lines
             past = str(body.get("session") or "")[:40]
             if past:                                   # asked from History, about that session
                 data = sessions.load()

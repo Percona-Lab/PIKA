@@ -177,7 +177,7 @@ while True:
             continue
         text = one_line(q.get("text", ""))
         if text:
-            sess = f" session={one_line(q['session'])}" if q.get("session") else ""
+            sess = f" session={one_line(q['session'])}" if q.get("session") else (" scope=full" if q.get("scope") == "full" else "")
             emit(f"ASK id={one_line(q.get('id', '?'))} model={model}{sess} :: {text}")
 
     for lk in lookups.read():
