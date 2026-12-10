@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.19.9",
+  "date": "2026-12-10",
+  "features": [
+   "Advice cards that answer something said on the call are labelled \"Asked on the call\", or \"Asked by <name>\" when PIKA knows for sure who said it (from Zoom, the invite, or a name you gave that voice; never a guess)"
+  ],
+  "fixes": []
+ },
+ {
   "version": "2.19.8",
   "date": "2026-12-10",
   "features": [],

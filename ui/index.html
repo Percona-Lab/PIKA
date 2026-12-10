@@ -1086,6 +1086,13 @@ $("cards").addEventListener("mouseenter", () => {
 
 /* ---- floating popovers: under their button, closed by a click outside or Esc ---- */
 /* ---- menus: one open at a time; outside click or Esc closes; an action closes its menu ---- */
+// A card's label. Answers to something said on the call name who said it, when PIKA knows for sure
+// (Zoom, the invite, the unmuted list or you named that voice; never a guess from a greeting).
+function kindText(c, map) {
+  if (c.kind !== "answer") return c.kind || "note";
+  const n = c.ref_key && map && map[c.ref_key];
+  return n && n.name && n.how !== "guess" ? "Asked by " + n.name.split(" ")[0] : "Asked on the call";
+}
 // A card's text: lines starting "- " or "1)" / "1." become a real list. Older cards had their
 // line breaks squashed ("- a - b - c"), so those are split back apart.
 function bodyEl(text, cls) {
@@ -1362,7 +1369,8 @@ function addCard(c, pending, fresh) {
   const s = document.createElement("summary");
   const k = document.createElement("span");
   k.className = "kind " + (c.kind || "");
-  k.textContent = c.kind === "reply" ? (pending ? "working" : "reply") : (c.kind || "note");
+  k.textContent = c.kind === "reply" ? (pending ? "working" : "reply") : kindText(c, NAMES.map);
+  if (c.kind === "answer" && c.ref_key) k.dataset.refKey = c.ref_key;
   if (pending) { const sp = document.createElement("span"); sp.className = "spin"; sp.setAttribute("aria-hidden", "true"); k.prepend(sp); }
   const t = document.createElement("span");
   t.className = "title";
@@ -2014,7 +2022,7 @@ async function openSession(id) {
     for (const c of cards) {
       const li = el("li", c.kind || "");
       if (c.kind === "reply" && c.q) { const q = el("p", "asked"); q.append(el("b", null, "You asked"), c.q); li.append(q); }
-      li.append(el("span", "kind " + (c.kind || ""), c.kind === "reply" ? "reply" : (c.kind || "note")));
+      li.append(el("span", "kind " + (c.kind || ""), c.kind === "reply" ? "reply" : kindText(c, detNames || {})));
       li.append(el("h4", null, c.title || ""));
       if (c.body) li.append(bodyEl(c.body));
       ul.append(li);
@@ -2153,7 +2161,9 @@ function apply(ev) {
   if (ev.type === "update") { upd.server = ev; updView(); return; }
   if (ev.type === "names") {
     if (ev.session === NAMES.sid) { NAMES.map = ev.names || {}; NAMES.people = ev.people || [];
-                                    repaintChips($("lines"), NAMES.map); }
+                                    repaintChips($("lines"), NAMES.map);
+                                    for (const k of document.querySelectorAll("#cards .kind[data-ref-key]"))
+                                      k.textContent = kindText({kind: "answer", ref_key: k.dataset.refKey}, NAMES.map); }
     return;
   }
   if (ev.type === "ask" && ev.session) { pastEvent(ev); return; }

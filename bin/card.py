@@ -128,6 +128,36 @@ def ask_session(ask_id):
     return ""
 
 
+def ref_line(ref):
+    """The transcript line a card's quote came from, as a names key (session|speaker|voice), so the page
+    can say who said it once that voice has a name. Only the recent lines of the current capture run."""
+    import re
+    norm = lambda t: " ".join(re.findall(r"[a-z0-9']+", str(t).lower()))
+    parts = [norm(x) for x in re.split(r"\.\.\.|…", ref or "") if len(norm(x)) >= 8]
+    if not parts:
+        return ""
+    try:
+        with open(Path.home() / ".pika" / "lines.jsonl", "rb") as f:
+            f.seek(0, 2); f.seek(max(0, f.tell() - 400_000))
+            raw = f.read().decode("utf-8", "replace").splitlines()[1:]
+    except OSError:
+        return ""
+    rows = []
+    for x in raw:
+        try:
+            rows.append(json.loads(x))
+        except ValueError:
+            pass
+    rows = [r for r in rows if r.get("speaker") in ("me", "them") and r.get("final", True)]
+    if not rows:
+        return ""
+    run = rows[-1].get("session")
+    for r in reversed(rows[-400:]):
+        if r.get("session") == run and parts[0] in norm(r.get("text", "")):
+            return f"{r.get('session', '')}|{r.get('speaker', '')}|{r.get('voice') or ''}"
+    return ""
+
+
 card = {
     "id": secrets.token_hex(4),
     "ts": now(),
@@ -144,6 +174,10 @@ if _sess:
     card["session"] = _sess
 if a.lookup:
     card["lookup"] = clip(a.lookup, 20)
+if a.ref and not a.ask:
+    _k = ref_line(a.ref)
+    if _k and not _k.endswith("|"):           # short voiceless lines share one key: no name for those
+        card["ref_key"] = _k
 if a.offer.strip():
     card["offer"] = clip(a.offer, 500)
 append(OUT, card)
