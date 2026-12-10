@@ -512,7 +512,8 @@
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
-  body.pop-advice .advisor .controls > :not(.sizer):not(.switch) { display: none; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model) { display: none; }
+  body.pop-advice #model { max-width: 160px; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
   .state:has(.perm-fix) { flex-wrap: wrap; }
   .perm-fix { flex-basis: 100%; margin-top: 8px; color: var(--p-tx); }
