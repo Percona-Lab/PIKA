@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.19.10",
+  "date": "2026-12-10",
+  "features": [
+   "What's new is easier to scan: each version shows up to 5 short lines, with Show more for the full notes, and fixes are listed too"
+  ],
+  "fixes": [],
+  "short": [
+   "Shorter What's new, with Show more"
+  ]
+ },
+ {
   "version": "2.19.9",
   "date": "2026-12-10",
   "features": [
