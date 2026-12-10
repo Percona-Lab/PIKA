@@ -281,6 +281,7 @@
   .u-mini { display: flex; width: 36px; height: 5px; border-radius: 3px; background: var(--p-hair); overflow: hidden; }
   .u-mini span { display: block; height: 100%; width: 0; }
   .u-mini span:first-child { background: #4f8ff7; }
+  #u-chip.full { border-color: var(--p-badt, #e5484d); }
   .u-mini span:last-child { background: var(--u-sess, #f6fe54); }
   .usage { --u-other: #4f8ff7; --u-pika: var(--p-pur); --u-sess: #f6fe54; }
   .u-head { margin: 0 0 8px; font-size: var(--text-caption); color: var(--p-mu); }
@@ -295,6 +296,11 @@
   .u-bar .u-other { background: var(--u-other); }
   .u-bar .u-pika { background: var(--u-pika); }
   .u-bar .u-sess { background: var(--u-sess); }
+  .u-full { margin: 8px 0 0; padding: 8px 10px; border-radius: 4px; font-size: var(--text-caption);
+    background: color-mix(in srgb, var(--p-badt, #e5484d) 14%, transparent); color: var(--p-tx); }
+  .u-pika-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--p-hair); }
+  .u-pika-sec .u-bar span { min-width: 0; }
+  .u-pika-sec .u-bar span.some { min-width: 3px; }
   .u-legend { margin: 2px 0 0; font-size: var(--text-caption); color: var(--p-mu); display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .u-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .u-legend b { color: var(--p-tx); font-weight: 600; }
@@ -797,6 +803,14 @@
         <div class="u-row" id="u-seven_day"><div class="u-top"><span class="u-name">Weekly · all models</span><span class="u-meta"></span></div>
           <div class="u-bar" aria-hidden="true"><span class="u-other"></span><span class="u-pika"></span><span class="u-sess"></span></div></div>
         <p class="u-legend" id="u-legend"></p>
+        <p class="u-full" id="u-full" hidden></p>
+        <div class="u-pika-sec" id="u-pika-sec" hidden>
+          <p class="u-head">PIKA's part of your weekly limit</p>
+          <div class="u-row" id="u-p-sess"><div class="u-top"><span class="u-name">This session</span><span class="u-meta"></span></div>
+            <div class="u-bar" aria-hidden="true"><span class="u-sess"></span></div></div>
+          <div class="u-row" id="u-p-all"><div class="u-top"><span class="u-name">All PIKA this week</span><span class="u-meta"></span></div>
+            <div class="u-bar" aria-hidden="true"><span class="u-pika"></span></div></div>
+        </div>
       </div>
       <p class="u-txt" id="u-txt"></p>
     </div>
@@ -990,6 +1004,35 @@ function setUsage(u) {
     row.title = `${pct(used)} of this limit used. This PIKA session: about ${pct(sp)} (${fmtTok(w.session_tokens)} tokens). ` +
                 `Earlier PIKA advice: about ${pct(pp)}. The rest is your other Claude use.`;
     if (k === "five_hour") { sessTok = w.session_tokens; pikaTok = w.pika_tokens - w.session_tokens; }
+  }
+  { // PIKA's own share, on its own bars: hard to see as slivers of the whole limit
+    const w = L.seven_day || L.five_hour, sec = $("u-pika-sec");
+    sec.hidden = !w;
+    if (w) {
+      sec.querySelector(".u-head").textContent = "PIKA's part of your " + (L.seven_day ? "weekly" : "5-hour") + " limit";
+      $("u-p-all").querySelector(".u-name").textContent = "All PIKA " + (L.seven_day ? "this week" : "in these 5 hours");
+      const sp = Math.max(0, w.session_pct || 0), ap = sp + Math.max(0, w.pika_pct || 0);
+      const fill = (id, frac, tok) => {
+        const row = $(id), bar = row.querySelector(".u-bar span"), meta = row.querySelector(".u-meta");
+        bar.style.width = Math.min(100, 100 * frac) + "%"; bar.classList.toggle("some", (tok || 0) > 0);
+        meta.textContent = fmtTok(tok) + " tokens";
+        const b = meta.appendChild(document.createElement("b"));
+        b.textContent = frac > 0 && frac < 0.01 ? "<1%" : "about " + Math.round(100 * frac) + "%";
+      };
+      fill("u-p-sess", sp, w.session_tokens);
+      fill("u-p-all", ap, w.pika_tokens);
+      sec.title = "PIKA's share is estimated from how much your limit moved while PIKA's Claude was working. " +
+                  "Once a limit is full it can't move, so the estimate stops growing; the token counts keep counting.";
+    }
+    const full = ["five_hour", "seven_day"].map((k) => L[k] && (L[k].used || 0) >= 1 ? [k, L[k]] : null).find(Boolean);
+    $("u-full").hidden = !full;
+    $("u-chip").classList.toggle("full", !!full);
+    if (full) {
+      const [k, w2] = full, when = new Date(w2.resets * 1000);
+      $("u-full").textContent = (k === "seven_day" ? "Weekly" : "5-hour") + " limit reached. Claude may refuse questions and advice until it resets, " +
+        when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ", unless your plan allows extra usage.";
+      $("u-chip-txt").textContent = (k === "seven_day" ? "Weekly" : "5-hour") + " limit reached";
+    }
   }
   const lg = $("u-legend");
   lg.innerHTML = "";

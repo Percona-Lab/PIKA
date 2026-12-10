@@ -1,5 +1,15 @@
 [
  {
+  "version": "2.19.3",
+  "date": "2026-12-10",
+  "features": [
+   "Usage: PIKA's part of your limit gets its own bars, one for this session and one for all PIKA this week, with token counts",
+   "Usage: when a limit is full, the Usage button says so and the popover says when it resets",
+   "A question Claude couldn't answer (a usage limit, a time-out) now says why, instead of showing Working forever",
+   "Fixed: the goat could end up standing in mid-air over the advice panel"
+  ]
+ },
+ {
   "version": "2.19.2",
   "date": "2026-12-10",
   "features": [
