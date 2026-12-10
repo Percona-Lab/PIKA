@@ -172,6 +172,9 @@ while True:
             emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
                  f"end={one_line(q.get('end', ''))}")
             continue
+        if q.get("kind") == "brief":
+            emit(f"BRIEF id={one_line(q.get('id', '?'))} model={model} :: {json.dumps(q.get('event') or {}, ensure_ascii=False)}")
+            continue
         if q.get("kind") == "do":
             emit(f"DO id={one_line(q.get('id', '?'))} card={one_line(q.get('card', '?'))} :: {one_line(q.get('text', ''))}")
             continue

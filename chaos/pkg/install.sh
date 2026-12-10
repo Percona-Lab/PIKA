@@ -122,6 +122,10 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -framework ScreenCaptureKit \
 swiftc -O -target "$(uname -m)-apple-macos14.0" -framework ScreenCaptureKit \
   -o "$HOME_DIR/bin/zoom-shot" "$HOME_DIR/bin/zoom-shot.swift" 2>/dev/null \
   || rm -f "$HOME_DIR/bin/zoom-shot"
+# Next meetings from the Mac's Calendar, for briefs. Optional.
+swiftc -O -target "$(uname -m)-apple-macos13.0" \
+  -o "$HOME_DIR/bin/pika-calendar" "$HOME_DIR/bin/pika-calendar.swift" 2>/dev/null \
+  || rm -f "$HOME_DIR/bin/pika-calendar"
 # Live names on Zoom calls (who is unmuted). Optional: PIKA works without it.
 swiftc -O -target "$(uname -m)-apple-macos13.0" \
   -o "$HOME_DIR/bin/zoom-speakers" "$HOME_DIR/bin/zoom-speakers.swift" 2>/dev/null \

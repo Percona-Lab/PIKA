@@ -3,6 +3,7 @@
   "version": "2.19.9",
   "date": "2026-12-10",
   "features": [
+   "A brief before each meeting: a few minutes before a meeting on your Google Calendar, PIKA asks (a Mac notification and a bar in the advice panel) if you want a brief. Click Get brief and Claude writes one in a small window: who's coming, what you last discussed, what's likely on the table, what to raise. Claude only runs if you ask. Set it up once in Set up PIKA: allow Calendar access and add your Percona Google account to the Mac's Calendar app. Or use Brief me on my next meeting in the advice ⋯ menu",
    "Advice cards that answer something said on the call are labelled \"Asked on the call\", or \"Asked by <name>\" when PIKA knows for sure who said it (from Zoom, the invite, or a name you gave that voice; never a guess)"
   ],
   "fixes": []

@@ -128,6 +128,8 @@ cat > "$HELPER/Contents/Info.plist" <<PL
   <key>LSUIElement</key><true/>
   <key>LSBackgroundOnly</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>PIKA turns what your microphone hears into text on this Mac. No audio is saved.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>PIKA reads your calendar on this Mac to offer a brief a few minutes before each meeting. It never changes your calendar.</string>
+  <key>NSCalendarsUsageDescription</key><string>PIKA reads your calendar on this Mac to offer a brief a few minutes before each meeting. It never changes your calendar.</string>
 </dict></plist>
 PL
 echo "$SUM" > "$APP/Contents/Resources/build.sha"

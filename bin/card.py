@@ -17,7 +17,7 @@ one never sends, posts or changes anything anywhere else.
 import argparse, datetime, json, os, secrets, sys
 from pathlib import Path
 
-KINDS = ("answer", "suggest", "action", "decision", "risk", "term", "reply")
+KINDS = ("answer", "suggest", "action", "decision", "risk", "term", "reply", "brief")
 OUT = Path.home() / ".pika" / "cards.jsonl"
 LOOKUPS = Path.home() / ".pika" / "lookups.jsonl"
 
@@ -169,6 +169,28 @@ card = {
     "ask": clip(a.ask, 20),
     "q": clip(question(a.ask), 300),
 }
+def ask_event(ask_id):
+    """For a brief: the calendar event it was asked for."""
+    if not ask_id:
+        return {}
+    try:
+        for raw in reversed((Path.home() / ".pika" / "asks.jsonl").read_text(encoding="utf-8").splitlines()):
+            try:
+                q = json.loads(raw)
+            except ValueError:
+                continue
+            if q.get("id") == ask_id:
+                return q.get("event") or {}
+    except OSError:
+        pass
+    return {}
+
+
+if a.kind == "brief":
+    _ev = ask_event(a.ask)
+    if _ev.get("start"):
+        card["for_start"] = clip(_ev["start"], 40)   # the session for that meeting shows it first
+        card["for_title"] = clip(_ev.get("title", ""), 200)
 _sess = ask_session(a.ask)
 if _sess:
     card["session"] = _sess

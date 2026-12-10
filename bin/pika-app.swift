@@ -238,15 +238,15 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(handler, name: "pika")
         cfg.userContentController.addUserScript(WKUserScript(
-            source: "window.PIKA_APP = {popout: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: view == "advice" ? 620 : 520),
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: view == "advice" ? 620 : view == "brief" ? 560 : 520),
                         styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         super.init()
         web.navigationDelegate = self
-        panel.title = view == "advice" ? "PIKA · Advice" : "PIKA · Words"
+        panel.title = view == "advice" ? "PIKA · Advice" : view == "brief" ? "PIKA · Brief" : "PIKA · Words"
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -310,7 +310,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "pika")
         cfg.userContentController.addUserScript(WKUserScript(   // the page offers what this app can do
-            source: "window.PIKA_APP = {popout: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -426,7 +426,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if let force = body["checkUpdates"] { updates.check(force: (force as? Bool) ?? false) }
         if body["signin"] != nil { updates.signin() }
         if body["getUpdate"] != nil { updates.download() }
-        if let v = body["popout"] as? String, v == "words" || v == "advice" { popOut(v) }
+        if let v = body["popout"] as? String, v == "words" || v == "advice" || v == "brief" { popOut(v) }
         if let cur = body["chooseArchive"] { chooseArchive(current: cur as? String ?? "") }
         if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
         if body["showDownload"] != nil, let file = body["showDownload"] as? String {

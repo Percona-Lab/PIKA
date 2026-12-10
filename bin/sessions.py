@@ -275,7 +275,11 @@ def contents(sid=None, data=None):
     lines = fill_voices(lines)
     # Questions asked later from History carry their session; everything else belongs by time.
     mine = lambda x: x.get("session") == s["id"] if x.get("session") else _inside(parse(x.get("ts")), start, end)
-    cards = [c for c in read_jsonl(CARDS) if mine(c)]
+    # A brief is written before its meeting: it belongs to the session that starts near the meeting's start.
+    def for_meeting(c):
+        st, a0 = parse(c.get("for_start")), parse(s.get("started"))
+        return bool(st and a0 and abs((st - a0).total_seconds()) <= 20 * 60)
+    cards = [c for c in read_jsonl(CARDS) if (for_meeting(c) if c.get("for_start") else mine(c))]
     asks = [a for a in read_jsonl(ASKS) if a.get("kind") != "zoom" and mine(a)]
     return dict(s, current=(s["id"] == data["current"])), lines, cards, asks
 

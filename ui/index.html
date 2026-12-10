@@ -400,6 +400,15 @@
           padding: 3px 11px; border-radius: 999px; flex: none;
           background: transparent; color: var(--p-mu); box-shadow: inset 0 0 0 1px var(--p-hair2); }
   .kind.answer, .kind.reply { background: var(--p-pur); color: #fff; box-shadow: none; }
+  .kind.brief { background: #f6fe54; color: var(--p-carbon, #282727); box-shadow: none; }
+  .brief-offer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px;
+    border: 1px solid var(--p-pur); border-radius: 8px; background: color-mix(in srgb, var(--p-pur) 14%, transparent); font-size: var(--text-caption); }
+  .brief-offer[hidden] { display: none; }
+  .brief-offer svg { width: 18px; height: 18px; flex: none; color: var(--p-purt, var(--p-pur)); }
+  .brief-offer #bo-txt { flex: 1 1 160px; min-width: 0; }
+  .cal-row { font-size: 12px; color: var(--p-mu); padding: 0 12px 8px; }
+  .cal-row[hidden] { display: none; }
+  body.pop-brief .advisor .controls, body.pop-brief #ask, body.pop-brief #brief-offer, body.pop-brief .advisor .head .pop-btn { display: none !important; }
   .kind.action { background: var(--p-yellow); color: var(--p-carbon); box-shadow: none; }
   .cards .asked { margin: 0; padding: var(--spacing-3) var(--spacing-4) 0; font-size: calc(14px * var(--adv-scale));
                   color: var(--p-mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -789,6 +798,10 @@
   </div>
           </div>
           <p class="menu-cap">Switching an input starts a new part of the session.</p>
+          <p class="menu-sec">Meetings</p>
+          <div class="menu-row"><label class="auto-sw" title="A few minutes before a meeting on your calendar, PIKA asks if you want a brief. Claude only writes one if you click Get brief.">
+          <input class="toggle toggle-sm" type="checkbox" id="brief-offers"><span>Offer a brief before meetings<small id="cal-cap">Reads your Mac's Calendar app</small></span></label></div>
+          <div class="menu-row cal-row" id="cal-row" hidden><span id="cal-msg"></span> <button class="linkbtn" type="button" id="cal-allow">Allow Calendar access</button></div>
           <p class="menu-sec">Saving</p>
           <div class="menu-row"><span class="sb-arch" id="arch"></span></div>
           <div class="menu-sep"></div>
@@ -916,6 +929,7 @@
       </details>
           <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications<small class="mi-cap" id="notify-msg">Alerts you to new advice when PIKA isn't in front</small></span></button>
           <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
+          <button type="button" class="mi" id="brief-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Brief me on my next meeting<small class="mi-cap" id="brief-next-msg" hidden></small></span></button>
           <button type="button" class="mi" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Wide panel</span></button>
           <button type="button" class="mi" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hide panel</span></button>
         </div>
@@ -942,6 +956,11 @@
       <p class="u-txt" id="u-txt"></p>
     </div>
   </div>
+  <div class="brief-offer" id="brief-offer" hidden role="status">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span id="bo-txt"></span>
+    <button class="btn btn-primary btn-sm" type="button" id="bo-yes">Get brief</button>
+    <button class="linkbtn" type="button" id="bo-no">Not now</button>
+  </div>
   <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.</p>
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
@@ -963,8 +982,9 @@
 
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
-const POP = (({words: 1, advice: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
+const POP = (({words: 1, advice: 1, brief: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
 if (POP) document.body.classList.add("pop", "pop-" + POP);
+if (POP === "brief") document.body.classList.add("pop-advice");      // the advice panel, showing only the brief
 const $ = (id) => document.getElementById(id);
 let running = false;
 
@@ -1357,6 +1377,7 @@ setInterval(() => {                                     // "working · 12s" on q
   }
 }, 1000);
 function addCard(c, pending, fresh) {
+  if (POP === "brief" && c.kind !== "brief") return;
   $("cards-empty").style.display = "none";
   if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
   if (c.lookup) { const old = document.querySelector('[data-lookup="' + c.lookup + '"]'); if (old) old.remove(); }
@@ -1657,6 +1678,11 @@ const SETUP_ITEMS = [
    steps: ["Click Open Settings. PIKA clears any old PIKA entry that no longer works, and a Finder window opens with PIKA selected.",
            "Drag PIKA from Finder into the list, and switch it on.",
            "Click Restart PIKA."]},
+  {k: "calendar", name: "Google Calendar", why: "offers a brief a few minutes before each meeting (optional)", need: false,
+   steps: ["Click Allow Calendar access, then OK when macOS asks. PIKA only reads your calendar.",
+           "Your Percona Google account must be in the Mac's Calendar app: click Open Internet Accounts, choose Google, "
+           + "sign in with your Percona account and switch on Calendars.",
+           "Briefs are free until you ask for one: Claude only writes a brief when you click Get brief."]},
   {k: "accessibility", name: "Accessibility", why: "names who's talking on Zoom calls (optional)", need: false,
    steps: ["Click Open Settings. A Finder window opens too, with PIKA Background selected.",
            "Drag PIKA Background from Finder into the list, and switch it on. No restart needed."]},
@@ -1665,26 +1691,43 @@ async function checkSetup(force) {
   let v;
   try { const r = await fetch("/setup", {cache: "no-store"}); v = r.ok ? await r.json() : null; } catch (e) { v = null; }
   if (!v || !v.app || !("screen" in v)) { $("setup").hidden = true; return; }   // no PIKA app here (developer run)
-  const has = (it) => it.k === "microphone" ? v.microphone === "granted" : !!v[it.k];
-  const missingNeed = SETUP_ITEMS.some((it) => it.need && !has(it)) || SETUP.refused;
-  const missingAny = SETUP_ITEMS.some((it) => !has(it));
+  const items = SETUP_ITEMS.filter((it) => it.k !== "calendar" || "calendar" in v);   // an older PIKA has no calendar helper
+  const has = (it) => it.k === "microphone" ? v.microphone === "granted"
+                    : it.k === "calendar" ? v.calendar === "granted" && !!v.google : !!v[it.k];
+  const missingNeed = items.some((it) => it.need && !has(it)) || SETUP.refused;
+  const missingAny = items.some((it) => !has(it));
   let later = false; try { later = localStorage.getItem("pika-setup-later") === "1"; } catch (e) {}
   const show = force || missingNeed || (missingAny && !later);
   $("setup").hidden = !show; SETUP.shown = show;
   $("setup-later").hidden = missingNeed;
   if (!show) { clearInterval(SETUP.timer); SETUP.timer = null; return; }
   const ol = $("setup-list"); ol.replaceChildren();
-  for (const it of SETUP_ITEMS) {
+  for (const it of items) {
     const ok = has(it), refusedNow = it.k === "screen" && ok && SETUP.refused;
     const li = el2("li", ok && !refusedNow ? "ok" : "todo");
     const top = el2("div", "setup-top");
     const nm = el2("div"); nm.append(el2("b", null, it.name), document.createTextNode(" "), el2("span", "why", "\u2014 " + it.why));
-    top.append(nm, el2("span", "st", refusedNow ? "Restart PIKA to finish" : ok ? "\u2713 Allowed" : "Not yet"));
+    top.append(nm, el2("span", "st", refusedNow ? "Restart PIKA to finish" : ok ? "\u2713 Allowed"
+      : it.k === "calendar" && v.calendar === "granted" ? "Add Google" : "Not yet"));
     li.append(top);
     if (!ok || refusedNow) {
       if (!refusedNow) { const steps = el2("ol", "setup-steps"); it.steps.forEach((x) => steps.append(el2("li", null, x))); li.append(steps); }
       const btns = el2("div", "setup-btns");
-      if (!refusedNow) {
+      if (it.k === "calendar") {
+        if (v.calendar !== "granted") {
+          const a = el2("button", "btn btn-primary btn-sm", v.calendar === "denied" ? "Open Settings" : "Allow Calendar access"); a.type = "button";
+          a.addEventListener("click", () => v.calendar === "denied" ? post("/setup/open", {what: "calendars"}) : post("/calendar/request", {}));
+          btns.append(a);
+        }
+        const g = el2("button", "btn " + (v.calendar === "granted" ? "btn-primary" : "btn-ghost") + " btn-sm", "Open Internet Accounts"); g.type = "button";
+        g.addEventListener("click", () => post("/calendar/accounts", {}));
+        btns.append(g);
+        if (v.calendar === "granted") {
+          const c = el2("button", "btn btn-ghost btn-sm", "Check again"); c.type = "button";
+          c.addEventListener("click", async () => { await post("/calendar/refresh", {}); checkSetup(true); });
+          btns.append(c);
+        }
+      } else if (!refusedNow) {
         const o = el2("button", "btn btn-primary btn-sm", "Open Settings"); o.type = "button";
         o.addEventListener("click", () => post("/setup/open", {what: it.k}));
         btns.append(o);
@@ -1853,7 +1896,7 @@ function renderHeader() {
     inp.placeholder = untitled(current) + " (click to name)";
     $("sess-when").textContent = "Started " + fmtDay(current.started);
     document.title = (current.name ? current.name + " · " : "") + "PIKA";
-    if (POP) document.title = POP === "words" ? "PIKA · Words" : "PIKA · Advice";
+    if (POP) document.title = POP === "words" ? "PIKA · Words" : POP === "brief" ? "PIKA · Brief" : "PIKA · Advice";
   } else {
     if (!typing) inp.value = nextName;
     inp.placeholder = "Name it now or while you talk";
@@ -2134,6 +2177,7 @@ function apply(ev) {
     if (!ev.paused) { $("session").textContent = ""; $("session").className = "meta"; }
     renderResume(ev.running ? null : ev.resumable);
     setAdvisor(ev.advisor);
+    if (ev.brief) setBrief(ev.brief);
     $("cards").innerHTML = "";
     $("cards-empty").style.display = "";
     (ev.cards || []).forEach((c) => addCard(c));
@@ -2167,6 +2211,13 @@ function apply(ev) {
     return;
   }
   if (ev.type === "ask" && ev.session) { pastEvent(ev); return; }
+  if (ev.type === "ask" && ev.kind === "brief") {
+    addCard({kind: "brief", title: (ev.event && ev.event.title) || "Your next meeting",
+             body: ev.linked ? "Claude is reading your past meetings and connected tools. This takes a minute or two." :
+                   "Sent, but Claude isn't connected yet. It will be written once it is.", ts: ev.ts}, ev.id);
+    return;
+  }
+  if (ev.type === "brief") { setBrief(ev); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text,
              body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :
@@ -2404,18 +2455,95 @@ function versionBlock(v, cls, tag) {
   const ul = el("ul"); for (const f of v.features || []) ul.append(el("li", null, f));
   box.append(h, ul); return box;
 }
+/* ---- briefs before meetings: offered from the Mac's Calendar, written by Claude only on request ---- */
+let BRIEF = {};
+const clock = (iso) => new Date(iso).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+function setBrief(b) {
+  BRIEF = Object.assign({}, BRIEF, b);
+  const o = BRIEF.offer;
+  $("brief-offer").hidden = !o || POP === "words" || POP === "brief";
+  if (o) {
+    const mins = Math.round((new Date(o.start) - Date.now()) / 60000);
+    $("bo-txt").textContent = (mins > 0 ? "In " + mins + " min: " : mins > -1 ? "Starting now: " : "Started " + clock(o.start) + ": ")
+                              + (o.title || "a meeting") + ". Want a brief?";
+  }
+  if (b.new && o && !POP && "Notification" in window && Notification.permission === "granted") {
+    try {
+      const n = new Notification("Meeting at " + clock(o.start) + ": " + (o.title || "on your calendar"),
+                                 {body: "Click for a brief from Claude: who's coming and what to raise.", tag: "brief-" + o.id,
+                                  icon: "/ui/icons/icon-192.png", requireInteraction: true});
+      n.onclick = () => { window.focus(); n.close(); getBrief(o.id); };
+    } catch (e) {}
+  }
+  // Settings
+  $("brief-offers").checked = BRIEF.offers !== false;
+  const a = BRIEF.access, row = $("cal-row"), allow = $("cal-allow");
+  row.hidden = !a || a === "missing" || (a === "granted" && BRIEF.google);
+  allow.onclick = null;
+  if (a === "granted" && !BRIEF.google) {
+    $("cal-msg").textContent = "Add your Percona Google account to the Mac's Calendar app (Google, then Calendars on).";
+    allow.textContent = "Open Internet Accounts"; allow.onclick = () => post("/calendar/accounts", {});
+  } else if (a === "denied") {
+    $("cal-msg").textContent = "Calendar access is off for PIKA.";
+    allow.textContent = "Open Settings"; allow.onclick = () => post("/setup/open", {what: "calendars"});
+  } else {
+    $("cal-msg").textContent = "PIKA needs to read your calendar.";
+    allow.textContent = "Allow Calendar access"; allow.onclick = () => post("/calendar/request", {});
+  }
+  $("cal-cap").textContent = a === "granted" && BRIEF.google ? "From your Google Calendar, on this Mac" : "Uses Google Calendar, through the Mac's Calendar app";
+}
+async function getBrief(eventId) {
+  const r = await post("/brief", eventId ? {event: eventId} : {next: true});
+  if (!r || !r.ok) {
+    let msg = "No upcoming meeting found in your calendar.";
+    try { msg = (await r.json()).error || msg; } catch (e) {}
+    return msg;
+  }
+  popOut("brief");
+  return "";
+}
+$("bo-yes").addEventListener("click", () => { const o = BRIEF.offer; $("brief-offer").hidden = true; getBrief(o && o.id); });
+$("bo-no").addEventListener("click", () => { $("brief-offer").hidden = true; post("/brief/dismiss", {}); });
+$("brief-offers").addEventListener("change", () => post("/brief/offers", {on: $("brief-offers").checked}));
+$("brief-next").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const m = $("brief-next-msg");
+  if (BRIEF.access !== "granted" || !BRIEF.google) {
+    m.hidden = false; m.textContent = "Set up Google Calendar first: Settings (the gear) > Meetings.";
+    return;
+  }
+  m.hidden = false; m.textContent = "Asking Claude\u2026";
+  const err = await getBrief(null);
+  m.textContent = err; m.hidden = !err;
+  if (!err) $("adv-menu").open = false;
+});
+if (POP === "brief") (async () => {            // this window: the newest brief, or a note that it's coming
+  $("cards").innerHTML = "";
+  $("cards-empty").textContent = "No brief yet. Click Get brief when PIKA offers one, or Brief me on my next meeting.";
+  try {
+    const r = await (await fetch("/brief/latest", {cache: "no-store"})).json();
+    if (r.card) addCard(r.card);
+    else if (r.ask) addCard({kind: "brief", title: (r.ask.event && r.ask.event.title) || "Your next meeting",
+                             body: "Claude is reading your past meetings and connected tools. This takes a minute or two.", ts: r.ask.ts}, r.ask.id);
+  } catch (e) {}
+  const h = document.querySelector(".advisor .sec-h h2"); if (h) h.textContent = "Meeting brief";
+})();
+
 /* ---- pop-outs: words or advice in a window of their own ---- */
 const popWins = {};
 async function popOut(view) {
   const url = "/?view=" + view;
-  const size = view === "advice" ? {width: 440, height: 620} : {width: 440, height: 520};
+  const size = view === "advice" ? {width: 440, height: 620} : view === "brief" ? {width: 460, height: 560} : {width: 440, height: 520};
   const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pika;
+  if (bridge && view === "brief" && !(window.PIKA_APP && window.PIKA_APP.brief)) {   // an older PIKA app: show it here
+    $("cards").scrollTop = 0; return;
+  }
   if (bridge && window.PIKA_APP && window.PIKA_APP.popout) { bridge.postMessage({popout: view}); return; }
   if (bridge) { alert("Pop-out windows need the newest PIKA app. Update PIKA, then try again."); return; }
   if ("documentPictureInPicture" in window) {        // Chrome: stays on top of other apps
     try {
       const w = await documentPictureInPicture.requestWindow(size);
-      w.document.title = view === "words" ? "PIKA · Words" : "PIKA · Advice";
+      w.document.title = view === "words" ? "PIKA · Words" : view === "brief" ? "PIKA · Brief" : "PIKA · Advice";
       w.document.body.style.cssText = "margin:0;background:#1f1e1e";
       const f = w.document.createElement("iframe");
       f.src = url; f.style.cssText = "border:0;width:100vw;height:100vh;display:block";

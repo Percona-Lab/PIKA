@@ -417,6 +417,7 @@ class Supervisor:
                 "names": names.for_session(cur["id"], cur_lines) if cur else {},
                 "people": names.people_of(cur["id"]) if cur else [],
                 "next_name": self.next_name,
+                "brief": brief_state(),
             }
 
     # -- reading the child
@@ -594,7 +595,8 @@ def zoom_shot(aid):
                    "denied": "PIKA needs Screen Recording permission to see the share. Open Set up PIKA."
                    }.get(res.get("error"), "Couldn't take the picture of Zoom's window.")
 BG_APP = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
-PANES = {"screen": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility", "microphone": "Privacy_Microphone"}
+PANES = {"screen": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility", "microphone": "Privacy_Microphone",
+         "calendars": "Privacy_Calendars"}
 _access = {"t": 0.0, "v": None}
 
 
@@ -918,6 +920,103 @@ def chat_after_call(sup, since):
             return
 
 
+# ---- briefs before meetings: the Mac's Calendar (free, no Claude), then a brief only if the user asks ----
+CAL_HELPER = ROOT / "bin" / "pika-calendar"
+BRIEF_OFF = ROOT / "brief-offers.off"            # present: don't offer briefs before meetings
+BRIEFS_SEEN = ROOT / "briefs-offered.json"       # event ids already offered (or briefed), so each is offered once
+CAL = {"access": None, "events": [], "google": None, "t": 0.0}
+OFFER = {"event": None}                          # the brief currently offered on the page
+OFFER_LEAD = 6 * 60                              # offer this long before the start ...
+OFFER_LATE = 3 * 60                              # ... until this long after it
+
+
+def calendar(refresh=False):
+    """Next meetings from the Mac's Calendar: {"access", "events"}; read at most every 2 minutes."""
+    if not CAL_HELPER.exists():
+        return {"access": "missing", "events": []}
+    if refresh or time.monotonic() - CAL["t"] > 120:
+        try:
+            v = json.loads(subprocess.run([str(CAL_HELPER), "next", "30"], capture_output=True, text=True,
+                                          timeout=20).stdout or "{}")
+            CAL.update(access=v.get("access"), events=v.get("events") or [], google=v.get("google"), t=time.monotonic())
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            CAL["t"] = time.monotonic()
+    return {"access": CAL["access"], "events": CAL["events"]}
+
+
+def is_meeting(e):
+    """Worth a brief: a video link, or someone besides you invited."""
+    return bool(e.get("video")) or any(not p.get("me") for p in e.get("attendees") or [])
+
+
+def next_meeting():
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for e in calendar()["events"]:
+        st = sessions.parse(e.get("start"))
+        if st and st > now - datetime.timedelta(seconds=OFFER_LATE) and is_meeting(e):
+            return e
+    return None
+
+
+def _seen():
+    try:
+        return set(json.loads(BRIEFS_SEEN.read_text()))
+    except (OSError, ValueError):
+        return set()
+
+
+def _mark_seen(eid):
+    seen = _seen() | {eid}
+    write_private(BRIEFS_SEEN, json.dumps(sorted(seen)[-300:]))
+
+
+def brief_state():
+    return {"offers": not BRIEF_OFF.exists(), "access": CAL["access"] or (calendar()["access"]), "google": CAL["google"],
+            "offer": OFFER["event"] and {k: OFFER["event"].get(k) for k in ("id", "title", "start", "video")}}
+
+
+def watch_calendar(sup):
+    """Every 30 s: a meeting starts in a few minutes and hasn't been offered: offer a brief."""
+    while True:
+        try:
+            if not BRIEF_OFF.exists() and calendar()["access"] == "granted":
+                now = datetime.datetime.now(datetime.timezone.utc)
+                cur = OFFER["event"]
+                if cur and (sessions.parse(cur["start"]) or now) < now - datetime.timedelta(seconds=OFFER_LATE):
+                    OFFER["event"] = None                  # too late now
+                    sup.broadcast({"type": "brief", **brief_state()})
+                seen = _seen()
+                for e in calendar()["events"]:
+                    st = sessions.parse(e.get("start"))
+                    if (st and -OFFER_LATE <= (st - now).total_seconds() <= OFFER_LEAD
+                            and is_meeting(e) and e["id"] not in seen):
+                        _mark_seen(e["id"])
+                        OFFER["event"] = e
+                        sup.broadcast({"type": "brief", **brief_state(), "new": True})
+                        print("[pika] offered a brief for a meeting starting soon", file=sys.stderr, flush=True)
+                        break
+        except Exception as e:                        # never let this stop
+            print(f"[pika] calendar: {e}", file=sys.stderr, flush=True)
+        time.sleep(30)
+
+
+def request_brief(e):
+    """The user said yes: ask Claude for a brief on this calendar event."""
+    ev = {"id": str(e.get("id", ""))[:200], "title": str(e.get("title", ""))[:200], "start": e.get("start"),
+          "end": e.get("end"), "organizer": str(e.get("organizer", ""))[:200],
+          "attendees": [{"name": str(p.get("name", ""))[:80], "email": str(p.get("email", ""))[:120], "me": bool(p.get("me"))}
+                        for p in (e.get("attendees") or [])[:60]]}
+    ask = {"id": secrets.token_hex(3), "kind": "brief", "text": "Brief: " + (ev["title"] or "next meeting"),
+           "event": ev, "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    append_private(ASKS, ask)
+    if OFFER["event"] and OFFER["event"].get("id") == ev["id"]:
+        OFFER["event"] = None
+    _mark_seen(ev["id"])
+    SUP.broadcast({"type": "brief", **brief_state()})
+    SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
+    return ask
+
+
 def watch_speakers(sup):
     """Zoom's unmuted participants, for naming call voices on big calls (names.from_unmuted).
     Needs Accessibility; without it the page offers to set it up."""
@@ -1192,10 +1291,23 @@ class Handler(BaseHTTPRequestHandler):
             import vocabulary
             return self._send(200, json.dumps({"terms": vocabulary.load()}).encode(), "application/json")
         if u.path == "/setup":
-            return self._send(200, json.dumps(access()).encode(), "application/json")
+            v = dict(access())
+            if CAL_HELPER.exists():                   # Google Calendar through the Mac's Calendar, for briefs
+                c = calendar()
+                v["calendar"], v["google"] = c["access"], bool(CAL["google"])
+            return self._send(200, json.dumps(v).encode(), "application/json")
         if u.path == "/search/settings":
             import search
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
+        if u.path == "/brief/latest":              # the brief window: the newest brief request and its card
+            ask = next((q for q in reversed(sessions.read_jsonl(ASKS)) if q.get("kind") == "brief"), None)
+            card = ask and next((c for c in reversed(sessions.read_jsonl(CARDS_FILE)) if c.get("ask") == ask["id"]), None)
+            return self._send(200, json.dumps({"ask": ask, "card": card}).encode(), "application/json")
+        if u.path == "/calendar/next":             # the next meeting, for "Brief me on my next meeting"
+            c = calendar()
+            e = next_meeting() if c["access"] == "granted" else None
+            return self._send(200, json.dumps({"access": c["access"], "event": e and {k: e.get(k) for k in ("id", "title", "start")}}).encode(),
+                              "application/json")
         if u.path == "/sessions":
             # History lists only sessions with something in them. The live one stays,
             # even before its first line, so it can be opened and renamed.
@@ -1312,6 +1424,44 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=meeting_started, args=(SUP,), daemon=True).start()
             meeting_event(SUP)
             return self._send(200, json.dumps(st).encode(), "application/json")
+        if u.path == "/brief":                     # {"event": id} or {"next": true}
+            eid = str(body.get("event") or "")
+            e = (OFFER["event"] if OFFER["event"] and OFFER["event"].get("id") == eid else
+                 next((x for x in calendar(refresh=True)["events"] if x.get("id") == eid), None) if eid else next_meeting())
+            if not e:
+                return self._send(404, json.dumps({"error": "No upcoming meeting found in your calendar."}).encode(), "application/json")
+            return self._send(200, json.dumps(request_brief(e)).encode(), "application/json")
+        if u.path == "/brief/dismiss":
+            OFFER["event"] = None
+            SUP.broadcast({"type": "brief", **brief_state()})
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/brief/offers":              # {"on": bool}
+            if body.get("on"):
+                BRIEF_OFF.unlink(missing_ok=True)
+            else:
+                write_private(BRIEF_OFF, "off\n")
+                OFFER["event"] = None
+            SUP.broadcast({"type": "brief", **brief_state()})
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/calendar/accounts":         # System Settings > Internet Accounts, to add Google
+            subprocess.Popen(["open", "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension"])
+            return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/calendar/refresh":
+            calendar(refresh=True)
+            SUP.broadcast({"type": "brief", **brief_state()})
+            return self._send(200, json.dumps(brief_state()).encode(), "application/json")
+        if u.path == "/calendar/request":          # shows macOS's Calendars prompt for PIKA, once
+            if not CAL_HELPER.exists():
+                return self._send(404, b'{"error":"no helper"}', "application/json")
+            def ask_mac():
+                try:
+                    subprocess.run([str(CAL_HELPER), "request"], capture_output=True, text=True, timeout=180)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                calendar(refresh=True)
+                SUP.broadcast({"type": "brief", **brief_state()})
+            threading.Thread(target=ask_mac, daemon=True).start()
+            return self._send(202, b'{"ok":true}', "application/json")
         if u.path == "/zoom-save-chat":            # {"on": bool}
             if body.get("on"):
                 SAVE_CHAT_OFF.unlink(missing_ok=True)
@@ -1537,6 +1687,7 @@ def main():
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_speakers, args=(SUP,), daemon=True).start()
+    threading.Thread(target=watch_calendar, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_advisor, daemon=True).start()
     threading.Thread(target=keep_updating, args=(SUP,), daemon=True).start()
     url = f"http://{FRIENDLY_HOST}:{args.port}/?t={TOKEN}"
