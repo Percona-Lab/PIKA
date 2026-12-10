@@ -418,6 +418,10 @@
   .advisor .ib, .actions .ib { color: var(--p-tx); border-color: var(--p-hair2); }
   .advisor .ib:hover, .actions .ib:hover { background: var(--p-alt); border-color: var(--p-mu); }
   .menu-pop[hidden] { display: none; }
+  .card-list { margin: 4px 0 0; padding-left: 1.2em; }
+  .card-list li { margin: 2px 0; }
+  .card-list li::marker { color: var(--p-purt, var(--p-pur)); }
+  div.body > p, li > div > p { margin: 0 0 4px; }
   .menu-pop { position: fixed; right: 0; top: calc(100% + 8px); z-index: 70; min-width: 220px; max-height: min(78vh, 640px); overflow: auto;
     background: var(--p-card); color: var(--p-tx); border: 1px solid var(--p-hair2); border-radius: 8px; padding: 6px;
     box-shadow: 0 14px 36px rgba(0, 0, 0, .35); text-align: left; font-size: var(--text-caption); }
@@ -1058,6 +1062,27 @@ $("cards").addEventListener("mouseenter", () => {
 
 /* ---- floating popovers: under their button, closed by a click outside or Esc ---- */
 /* ---- menus: one open at a time; outside click or Esc closes; an action closes its menu ---- */
+// A card's text: lines starting "- " or "1)" / "1." become a real list. Older cards had their
+// line breaks squashed ("- a - b - c"), so those are split back apart.
+function bodyEl(text, cls) {
+  let lines = String(text).split("\n").map(s => s.trim()).filter(Boolean);
+  const item = /^(?:[-•*]\s+|\d+[.)]\s+)/;
+  if (lines.length === 1 && /^-\s/.test(lines[0])) lines = lines[0].split(/\s+-\s+(?=\S)/).map((s, i) => i ? "- " + s : s);
+  else if (lines.length === 1 && /^1[.)]\s/.test(lines[0])) lines = lines[0].split(/\s+(?=\d+[.)]\s)/);
+  const box = document.createElement("div");
+  if (cls) box.className = cls;
+  let ul = null;
+  for (const l of lines) {
+    if (item.test(l)) {
+      if (!ul) { ul = document.createElement(/^\d/.test(l) ? "ol" : "ul"); ul.className = "card-list"; box.append(ul); }
+      const li = document.createElement("li"); li.textContent = l.replace(item, ""); ul.append(li);
+    } else {
+      ul = null;
+      const p = document.createElement("p"); p.textContent = l; box.append(p);
+    }
+  }
+  return box;
+}
 const MENUS = () => document.querySelectorAll("details.menu");
 // Each menu's panel lives at the top of the page (the header's corner cut would clip it) and opens by its button.
 for (const m of MENUS()) {
@@ -1315,7 +1340,7 @@ function addCard(c, pending, fresh) {
   if (c.body || c.ref) {
     const box = document.createElement("div");
     box.className = "detail";
-    if (c.body) { const p = document.createElement("p"); p.className = "body"; p.textContent = c.body; box.append(p); }
+    if (c.body) box.append(bodyEl(c.body, "body"));
     if (c.ref) { const r = document.createElement("p"); r.className = "ref"; r.textContent = "“" + c.ref + "”"; box.append(r); }
     if (c.offer && c.id) {
       const o = document.createElement("div"); o.className = "offer";
@@ -1946,7 +1971,7 @@ async function openSession(id) {
       if (c.kind === "reply" && c.q) { const q = el("p", "asked"); q.append(el("b", null, "You asked"), c.q); li.append(q); }
       li.append(el("span", "kind " + (c.kind || ""), c.kind === "reply" ? "reply" : (c.kind || "note")));
       li.append(el("h4", null, c.title || ""));
-      if (c.body) li.append(el("p", null, c.body));
+      if (c.body) li.append(bodyEl(c.body));
       ul.append(li);
     }
     frag.append(ul);
@@ -2016,7 +2041,7 @@ function askPastBox(sess, cards, asks) {
         k.append(sp, "working"); li.append(k, el("p", null, "Claude is reading the transcript. Usually under a minute."));
       } else {
         li.append(el("span", "kind reply", "reply"), el("h4", null, it.c.title || ""));
-        if (it.c.body) li.append(el("p", null, it.c.body));
+        if (it.c.body) li.append(bodyEl(it.c.body));
       }
       list.append(li);
     }

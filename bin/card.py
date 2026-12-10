@@ -47,6 +47,13 @@ def lookup_state(lid):
     return st
 
 
+def clip_lines(s, n):
+    """Like clip, but keeps line breaks (lists are one item per line)."""
+    s = str(s).replace("\\n", "\n")             # a typed "\n" in a shell argument means a new line
+    s = "\n".join(x for x in (" ".join(l.split()) for l in s.splitlines()) if x)
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
 def clip(s, n):
     s = " ".join(str(s).split())
     return s if len(s) <= n else s[: n - 1] + "…"
@@ -126,7 +133,7 @@ card = {
     "ts": now(),
     "kind": a.kind,
     "title": clip(a.title, 90),
-    "body": clip(a.body, 1200),
+    "body": clip_lines(a.body, 1200),
     "ref": clip(a.ref, 200),
     "model": clip(a.model, 30),
     "ask": clip(a.ask, 20),
