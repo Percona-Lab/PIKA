@@ -85,6 +85,7 @@ main{padding:40px 0 24px}
 .hero-in{position:relative;z-index:1;max-width:620px}
 .by{position:relative;font-size:13px;color:#cfcfcf;cursor:pointer;border-bottom:1px dotted currentColor;white-space:nowrap;outline:none}
 .by-tip{position:fixed;top:0;left:0;z-index:50;width:max-content;max-width:320px;white-space:normal;padding:8px 12px;border-radius:6px;background:#3a3939;border:1px solid #555;color:#fff;font-size:12.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .15s,transform .15s,visibility .15s}
+.by-tip a{color:#b9a6fa;text-decoration:underline}
 .by-tip.show{opacity:1;visibility:visible;transform:none}
 .hero .eyebrow{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--p-mu);margin:0 0 16px}
 .hero h2{font-size:clamp(44px,6vw,72px)}
@@ -205,7 +206,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       </div>
     </div>
     <div class="hdr-tools">
-      <span class="by" tabindex="0" role="button" aria-describedby="by-tip">by Dennis Kittrell<span class="by-tip" id="by-tip" role="tooltip">Dennis Kittrell's submission to the Build with AI competition 2026, round 2</span></span>
+      <span class="by" tabindex="0" role="button" aria-describedby="by-tip">by Dennis Kittrell<span class="by-tip" id="by-tip" role="tooltip">Dennis Kittrell's submission to the <a href="https://percona.atlassian.net/wiki/spaces/COO/pages/767950870/Build+with+AI+Competition+Nov+2026+to+Feb+2027" target="_blank" rel="noopener">Build with AI Competition</a>, Q4 edition</span></span>
       <span class="pill">Version {{VERSION}}</span>
       <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
       <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
@@ -337,7 +338,10 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
       tip.style.left = Math.max(8, Math.min(r.right - tip.offsetWidth, innerWidth - tip.offsetWidth - 8)) + "px";
       tip.classList.add("show"); };
     var hide = function(){ if (!pinned) tip.classList.remove("show"); };
-    by.addEventListener("mouseenter", show); by.addEventListener("mouseleave", hide);
+    var t; var later = function(){ t = setTimeout(hide, 250); };
+    by.addEventListener("mouseenter", function(){ clearTimeout(t); show(); }); by.addEventListener("mouseleave", later);
+    tip.addEventListener("mouseenter", function(){ clearTimeout(t); }); tip.addEventListener("mouseleave", later);
+    tip.addEventListener("click", function(e){ e.stopPropagation(); });
     by.addEventListener("focus", show); by.addEventListener("blur", function(){ pinned = false; hide(); });
     by.addEventListener("click", function(e){ e.stopPropagation(); pinned = !pinned; pinned ? show() : tip.classList.remove("show"); });
     document.addEventListener("click", function(){ pinned = false; tip.classList.remove("show"); });
