@@ -238,13 +238,39 @@ def _inside(t, start, end):
     return t is not None and start is not None and t >= start and (end is None or t < end)
 
 
+NEAR_AFTER, NEAR_BEFORE = 8.0, 30.0       # seconds: how close the voices around a short line must be
+
+
+def fill_voices(lines):
+    """A line too short for a voice print takes the voice that speaks just before and just after it,
+    when that is the same voice ("Again," in the middle of someone's turn). Marked "near"."""
+    last = {}            # (capture run, source) -> last voiced line
+    waiting = {}         # (capture run, source) -> voiceless lines since then
+    for r in lines:
+        k = (r.get("session"), r.get("speaker"))
+        if not r.get("voice"):
+            if r.get("speaker") == "them" or r.get("speaker") == "me":
+                waiting.setdefault(k, []).append(r)
+            continue
+        prev = last.get(k)
+        for w in waiting.pop(k, []):
+            try:
+                if prev and prev["voice"] == r["voice"] and float(r["t"]) - float(w["t"]) <= NEAR_AFTER \
+                        and float(w["t"]) - float(prev["t"]) <= NEAR_BEFORE:
+                    w["voice"], w["voice_near"] = r["voice"], True
+            except (KeyError, TypeError, ValueError):
+                pass
+        last[k] = r
+    return lines
+
+
 def contents(sid=None, data=None):
     """(session, lines, cards, asks) for one session (default: the current one)."""
     data = data or load()
     s, start, end = window(data, sid or data["current"])
     if not s:
         return None, [], [], []
-    lines = [r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)]
+    lines = fill_voices([r for r in read_jsonl(LINES) if r.get("text") and _inside(line_time(r), start, end)])
     # Questions asked later from History carry their session; everything else belongs by time.
     mine = lambda x: x.get("session") == s["id"] if x.get("session") else _inside(parse(x.get("ts")), start, end)
     cards = [c for c in read_jsonl(CARDS) if mine(c)]

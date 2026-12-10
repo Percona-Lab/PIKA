@@ -1551,10 +1551,26 @@ function lineRow(ev, ctx) {
 /* Newest line on top, right under Live words. A line that just finished slides in
    and flashes; if you've scrolled down to read, your place is kept and a button
    offers the way back up. */
+/* A line too short for a voice print takes the voice just before and after it, if that's the same
+   voice (as PIKA does for saved lines): redraw those rows once the next voiced line arrives. */
+const NEAR = {};
+function nearVoices(ev, li) {
+  if (ev.speaker !== "me" && ev.speaker !== "them") return;
+  const k = ev.session + "|" + ev.speaker, st = NEAR[k] || (NEAR[k] = {prev: null, wait: []});
+  if (!ev.voice) { st.wait.push({ev, li}); return; }
+  const p = st.prev;
+  for (const w of st.wait)
+    if (p && p.voice === ev.voice && ev.t - w.ev.t <= 8 && w.ev.t - p.t <= 30 && w.li.isConnected) {
+      const ne = Object.assign({}, w.ev, {voice: ev.voice, voice_near: true}), nl = lineRow(ne);
+      nl.className = w.li.className; w.li.replaceWith(nl);
+    }
+  st.wait = []; st.prev = ev;
+}
 function addLine(ev, live) {
   $("empty").style.display = "none";
   const ul = $("lines");
   const li = lineRow(ev);
+  nearVoices(ev, li);
   ul.querySelectorAll("li.newest").forEach((x) => x.classList.remove("newest", "fresh", "enter"));
   li.classList.add("newest");
   const away = ul.scrollTop > 8;
