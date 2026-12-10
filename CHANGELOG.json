@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.19.8",
+  "date": "2026-12-10",
+  "features": [],
+  "fixes": [
+   "Usage: a full limit shows as a red bar, the chip's bar shows whichever limit is fullest, and the usage details are no longer cut off at the edge of the advice panel"
+  ]
+ },
+ {
   "version": "2.19.7",
   "date": "2026-12-10",
   "features": [
