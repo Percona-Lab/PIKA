@@ -90,12 +90,14 @@ def _state_at(timeline, t):
 
 
 def from_unmuted(lines, timeline, me=""):
-    """{key: name}: a call voice whose lines start while one other person is the only one
-    unmuted on Zoom, both as the line starts and a moment later, is that person."""
+    """{key: name}: the person who is unmuted on Zoom whenever a call voice speaks, and
+    mostly muted while the other voices speak. Others may be unmuted but quiet; they are
+    unmuted for everyone's lines, so they don't stand out. Each person names one voice."""
     if not timeline:
         return {}
     mine = {me.strip().lower()} if me else set()
-    votes = defaultdict(Counter)
+    others = lambda st: {n for n in st if n.strip().lower() not in mine and not n.endswith("(me)")}
+    seen = defaultdict(list)                 # voice -> [set of others unmuted for that line]
     for r in lines:
         if r.get("speaker") != "them" or not r.get("voice"):
             continue
@@ -103,17 +105,29 @@ def from_unmuted(lines, timeline, me=""):
         if t is None:
             continue
         a, b = _state_at(timeline, t), _state_at(timeline, t + datetime.timedelta(seconds=1.5))
-        if not a or not b:
+        if a is None or b is None:
             continue
-        others = lambda st: {n for n in st if n.strip().lower() not in mine and not n.endswith("(me)")}
-        oa, ob = others(a), others(b)
-        if len(oa) == 1 and oa == ob:
-            votes[key(r)][next(iter(oa))] += 1
-    out = {}
-    for k, c in votes.items():
-        name, top = c.most_common(1)[0]
-        if top >= 2 and top / sum(c.values()) >= 0.6:
-            out[k] = name
+        both = others(a) & others(b)
+        if both:
+            seen[key(r)].append(both)
+    scored = []
+    for k, sets in seen.items():
+        if len(sets) < 3:
+            continue
+        rest = [x for k2, v in seen.items() if k2 != k for x in v]
+        def score(n):
+            f = sum(n in x for x in sets) / len(sets)
+            g = sum(n in x for x in rest) / len(rest) if rest else 0.0
+            return f, f - g
+        ranked = sorted(((score(n), n) for n in set().union(*sets)), key=lambda x: -x[0][1])
+        (f, lead), name = ranked[0]
+        second = ranked[1][0][1] if len(ranked) > 1 else -1.0
+        if f >= 0.8 and lead >= 0.4 and lead - second >= 0.25:
+            scored.append((lead, k, name))
+    out, used = {}, set()
+    for lead, k, name in sorted(scored, reverse=True):
+        if name not in used:
+            out[k] = name; used.add(name)
     return out
 
 

@@ -23,6 +23,12 @@ func json(_ obj: [String: Any]) -> String {
 func say(_ obj: [String: Any]) { print(json(obj)) }
 
 /// "<name>, Computer audio unmuted, Video on" (also Phone audio) -> (name, unmuted)
+/// Zoom, asked fresh each time. NSWorkspace's list only refreshes while a run loop runs,
+/// so this long-lived helper kept a stale list and never saw Zoom after Zoom restarted.
+func zoomApp() -> NSRunningApplication? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: "us.zoom.xos").first { !$0.isTerminated }
+}
+
 func tile(_ label: String) -> (String, Bool)? {
     let parts = label.components(separatedBy: ", ")
     guard parts.count >= 2, let a = parts.dropFirst().first(where: { $0.lowercased().contains("audio") }) else { return nil }
@@ -55,7 +61,7 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
             "d=" + s(kAXDescriptionAttribute), "v=" + s(kAXValueAttribute), "id=" + s("AXIdentifier")].joined(separator: " | ") + "\n"
         for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []) { walk(c, d + 1) }
     }
-    if let zoom = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "us.zoom.xos" }) {
+    if let zoom = zoomApp() {
         for w in (attr(AXUIElementCreateApplication(zoom.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? []) { walk(w, 0) }
     }
     FileManager.default.createFile(atPath: CommandLine.arguments[2], contents: text.data(using: .utf8),
@@ -75,7 +81,7 @@ while true {
     trustedSaid = false
     var seen: [String: Bool] = [:]
     var inMeeting = false
-    if let zoom = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "us.zoom.xos" }) {
+    if let zoom = zoomApp() {
         let app = AXUIElementCreateApplication(zoom.processIdentifier)
         for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) {
             let id = attr(w, "AXIdentifier") as? String ?? ""
@@ -91,5 +97,5 @@ while true {
         : ["meeting": false]
     let line = json(msg)                       // sorted keys: the same answer prints the same
     if line != last { print(line); last = line }
-    Thread.sleep(forTimeInterval: inMeeting ? 0.5 : 3)
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: inMeeting ? 0.5 : 3))   // also keeps app info current
 }

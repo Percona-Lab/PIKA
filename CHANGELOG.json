@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.19.2",
+  "date": "2026-12-10",
+  "features": [
+   "Live names on Zoom work when several people are unmuted: PIKA picks the person who is unmuted whenever a voice speaks and mostly muted while others speak",
+   "Fixed: live names stopped after Zoom was quit and reopened, until PIKA restarted"
+  ]
+ },
+ {
   "version": "2.19.1",
   "date": "2026-12-09",
   "features": [
