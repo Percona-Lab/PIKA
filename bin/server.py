@@ -734,6 +734,7 @@ def watch_meetings(sup):
     def end_now():
         pending[0] = None
         was_zoom = MEETING.get("app") == "zoom"
+        began = sessions.parse(MEETING.get("since") or "")
         MEETING.update(on=False, app="", how="", since=None)
         meeting_ended(sup)
         meeting_event(sup)
@@ -742,6 +743,8 @@ def watch_meetings(sup):
                 zoom_after_call()
             except Exception as e:                  # never let this stop the meeting watcher
                 print(f"[pika] Zoom transcript request: {e}", file=sys.stderr, flush=True)
+            since = began.timestamp() if began else time.time() - 4 * 3600
+            threading.Thread(target=chat_after_call, args=(sup, since), daemon=True).start()
 
     while True:
         if not WATCHER.exists():
@@ -834,6 +837,83 @@ def record_chat(sup, msgs):
             CHAT_SEEN.popitem(last=False)
         append_private(LINES, rec)
         sup.broadcast(dict(rec, type="final"))
+
+
+ZOOM_DOCS = Path.home() / "Documents" / "Zoom"
+ZOOM_CHAT_HEAD = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) From (.+?) to (.+?):\s*$")
+
+
+def parse_zoom_chat(path):
+    """Zoom's saved chat: "2026-12-09 17:27:24 From Ana to Everyone:" then the message, tab-indented."""
+    out, cur = [], None
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = ZOOM_CHAT_HEAD.match(raw)
+        if m:
+            try:
+                when = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").astimezone()   # Mac local time
+            except ValueError:
+                cur = None
+                continue
+            cur = {"when": when, "from": " ".join(m.group(2).split())[:80], "to": m.group(3).strip(), "text": []}
+            out.append(cur)
+        elif cur is not None and raw.strip():
+            cur["text"].append(raw.strip())
+    for c in out:
+        c["text"] = " ".join(" ".join(c["text"]).split())[:2000]
+    return [c for c in out if c["text"]]
+
+
+def import_zoom_chat(since, sup=None, files=None, dry=False):
+    """After a Zoom call: add the chat messages from Zoom's saved chat file that the live reader missed
+    (sent before the chat panel was opened, or scrolled past), each at its exact time, in the capture
+    run that was listening then. Only messages to Everyone; never direct messages. Returns how many."""
+    if files is None:
+        files = [f for f in ZOOM_DOCS.glob("*/meeting_saved*chat*.txt") if f.stat().st_mtime >= since]
+    all_lines = read_jsonl(LINES)
+    norm = lambda t: " ".join(str(t).split()).lower()
+    have = {(r.get("from"), norm(r.get("chat", ""))) for r in all_lines if r.get("speaker") == "chat"}
+    runs = {}                                   # capture run -> (start, last line time)
+    for r in all_lines:
+        run, t = r.get("session"), sessions.line_time(r)
+        if run and t:
+            a, b = runs.get(run, (sessions.parse(run), t))
+            runs[run] = (a, max(b, t))
+    added = []
+    for f in files:
+        for c in parse_zoom_chat(f):
+            if not c["to"].lower().startswith("everyone") or (c["from"], norm(c["text"])) in have:
+                continue
+            when = c["when"].astimezone(datetime.timezone.utc)
+            fits = [(a, run) for run, (a, b) in runs.items() if a and a <= when <= b + datetime.timedelta(minutes=2)]
+            if not fits:
+                continue                          # PIKA wasn't listening then
+            start, run = max(fits)
+            rec = {"t": round((when - start).total_seconds(), 1), "speaker": "chat", "from": c["from"], "chat": c["text"],
+                   "final": True, "session": run, "chat_key": f"{c['from']}|file|{c['text']}", "source": "zoom-file",
+                   "text": f"{c['from']}: {c['text']}"}
+            have.add((c["from"], norm(c["text"])))
+            added.append(rec)
+    if not dry:
+        for rec in added:
+            append_private(LINES, rec)
+        if added and sup is not None:
+            sup.broadcast(sup.snapshot())         # the page redraws the session with them in place
+    return added
+
+
+def chat_after_call(sup, since):
+    """Zoom writes its chat file as the meeting ends, if Auto saving chats is on. Wait a few minutes for it."""
+    for _ in range(30):
+        time.sleep(10)
+        try:
+            if any(f.stat().st_mtime >= since for f in ZOOM_DOCS.glob("*/meeting_saved*chat*.txt")):
+                time.sleep(5)                    # let Zoom finish writing
+                n = len(import_zoom_chat(since, sup))
+                print(f"[pika] Zoom chat file: added {n} messages the live reader missed", file=sys.stderr, flush=True)
+                return
+        except Exception as e:
+            print(f"[pika] Zoom chat file: {e}", file=sys.stderr, flush=True)
+            return
 
 
 def watch_speakers(sup):
