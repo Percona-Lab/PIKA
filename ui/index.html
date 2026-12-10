@@ -342,7 +342,7 @@
   body.adv-hidden .layout { grid-template-columns: minmax(0, 1fr); }
   #adv-toggle[aria-pressed="false"] { opacity: .55; }
   @media (min-width: 1101px) {
-    #adv-wide { display: block; }
+    #adv-wide { display: flex; }
     body.adv-wide:not(.adv-hidden) .layout { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.7fr); }
     body.adv-wide:not(.adv-hidden) .wrap { max-width: none; }
     body.adv-wide:not(.adv-hidden) .inputs { grid-template-columns: 1fr; }
@@ -368,7 +368,7 @@
   @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(246, 254, 84, 0); background: var(--p-card); }
                      40% { box-shadow: 0 0 0 3px rgba(246, 254, 84, .95); background: var(--p-tint); } }
   @media (prefers-reduced-motion: reduce) { .cards li.fresh { animation: none; background: var(--p-tint); } }
-  #notify[aria-pressed="true"] { color: var(--p-carbon, #282727); background: #f6fe54; border-color: #f6fe54; }
+  #notify[aria-pressed="true"] svg { color: var(--p-purt, var(--p-pur)); }
   .cards details { padding: 0 var(--spacing-4); }
   .cards summary { list-style: none; cursor: pointer; display: flex; align-items: center;
                    gap: var(--spacing-3); padding: var(--spacing-4) 0; }
@@ -407,6 +407,57 @@
   .chat-body { display: block; }
   .chat-reply { display: block; margin-bottom: 4px; padding-left: 8px; border-left: 2px solid var(--p-hair2, var(--p-hair));
     color: var(--p-mu); font-size: .85em; }
+  /* ---- menus: set-once settings and rare actions live here, not on the page ---- */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .menu { position: relative; flex: none; }
+  .menu > summary { list-style: none; cursor: pointer; position: relative; }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu[open] > summary { border-color: var(--p-pur); }
+  .ib-sm { width: 32px; height: 32px; }
+  .ib-sm svg { width: 16px; height: 16px; }
+  .advisor .ib, .actions .ib { color: var(--p-tx); border-color: var(--p-hair2); }
+  .advisor .ib:hover, .actions .ib:hover { background: var(--p-alt); border-color: var(--p-mu); }
+  .menu-pop[hidden] { display: none; }
+  .menu-pop { position: fixed; right: 0; top: calc(100% + 8px); z-index: 70; min-width: 220px; max-height: min(78vh, 640px); overflow: auto;
+    background: var(--p-card); color: var(--p-tx); border: 1px solid var(--p-hair2); border-radius: 8px; padding: 6px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .35); text-align: left; font-size: var(--text-caption); }
+  .menu-wide { width: 320px; }
+  .mi { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: none; border: 0;
+    color: var(--p-tx); font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
+  .mi:hover, .mi:focus-visible { background: var(--p-alt); outline: none; }
+  .mi svg { width: 16px; height: 16px; flex: none; color: var(--p-mu); }
+  .mi[aria-pressed="true"] { color: var(--p-tx); }
+  .mi[aria-pressed="true"]::after { content: "On"; margin-left: auto; font-size: 11px; color: var(--p-purt, var(--p-pur)); font-weight: 600; }
+  .mi[aria-pressed="false"]::after { content: "Off"; margin-left: auto; font-size: 11px; color: var(--p-mu); }
+  .mi-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; }
+  .mi-row .sizer { margin-left: auto; }
+  .menu-sec { margin: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
+  .menu-sec:first-child { margin-top: 4px; }
+  .menu-row { padding: 4px 10px; }
+  .menu-row .auto-sw { align-items: flex-start; }
+  .menu-row .auto-sw small { display: block; font-weight: 400; color: var(--p-mu); }
+  .menu-cap { margin: 2px 10px 4px; color: var(--p-mu); font-size: 11px; }
+  .menu-sep { height: 1px; background: var(--p-hair); margin: 6px 4px; }
+  .menu-foot { margin: 6px 10px 2px; color: var(--p-mu); font-size: 11px; }
+  .menu-pop .inputs { grid-template-columns: 1fr !important; gap: 6px !important; margin: 4px 4px 2px !important; }
+  .menu-pop .inputs .card { padding: 8px 10px !important; box-shadow: none; }
+  .menu-pop .srcs { padding: 0; }
+  .menu-pop .srcs > summary { display: flex; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; height: auto; }
+  .menu-pop .srcs > summary:hover { background: var(--p-alt); }
+  .menu-pop .srcs > summary::after { margin-left: auto; }
+  .badge { position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--p-badt, #e5484d);
+    border: 2px solid var(--p-carbon, #282727); }
+  .badge[hidden] { display: none; }
+  body.inputs-alert .inputs { margin-bottom: var(--spacing-4); }
+  .pop-btn span { display: none; }
+  .pop-btn { padding: 6px; }
+  .link-state.ok { display: none; }            /* Claude attached: nothing to say. Problems still show in words. */
+  .advisor .controls #model { order: 1; } .advisor .controls .switch { order: 0; }
+  .advisor .controls #u-chip { order: 2; }
+  .advisor .controls #adv-menu { order: 3; margin-left: auto; }
+  .ask-more { flex-basis: 100%; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: var(--text-caption); }
+  .ask-more .ask-scope { margin-right: auto; }
+  .ask-more .linkbtn svg { width: 14px !important; height: 14px !important; }
   .chat-hint { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px;
     border: 1px solid var(--p-pur); background: var(--p-tint); font-size: var(--text-caption); line-height: 1.5; }
   .chat-hint[hidden] { display: none; }
@@ -527,7 +578,7 @@
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
-  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model) { display: none; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(#adv-menu) { display: none; }
   body.pop-advice #model { max-width: 160px; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
   .state:has(.perm-fix) { flex-wrap: wrap; }
@@ -678,9 +729,57 @@
       <button class="upd" id="upd" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Update available</span></button>
       <span class="status" id="conn" role="status">connecting</span>
       <button class="ib" id="adv-toggle" type="button" aria-pressed="true" aria-label="Hide advice from Claude" title="Hide advice from Claude"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M18 9l.6 1.4L20 11l-1.4.6L18 13l-.6-1.4L16 11l1.4-.6L18 9Z" fill="currentColor" stroke="none"/></svg></button>
-      <button class="ib" id="vocab-btn" type="button" aria-label="Words PIKA should know" title="Words PIKA should know: your team's names and acronyms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M6 21h13v-3"/><path d="M9 7h6M9 10.5h4"/></svg></button>
-      <button class="ib" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg></button>
+      
+      
       <button class="ib" id="p-theme" type="button" aria-label="Switch theme"></button>
+      <details class="menu" id="settings">
+        <summary class="ib" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span class="badge" id="settings-badge" hidden></span></summary>
+        <div class="menu-pop menu-wide" role="menu">
+          <p class="menu-sec">Listening</p>
+          <div class="menu-row"><label class="auto-sw" title="Start listening when you join a Zoom meeting, Google Meet or Slack huddle, and stop when it ends. Each call gets its own session.">
+          <input class="toggle toggle-sm" type="checkbox" id="auto-zoom"><span>Listen during calls<small>Starts and stops with Zoom, Meet and Slack huddles</small></span></label></div>
+          <div class="menu-slot" id="inputs-home">
+  <div class="inputs" id="inputs">
+    <div class="card">
+      <div class="row">
+        <div class="ttl">
+          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <div>
+            <p class="name">Microphone</p>
+            <p class="sub">Labelled "me". Picks up the room, not only you.</p>
+          </div>
+        </div>
+        <input class="toggle" type="checkbox" id="src-me" checked aria-label="Capture the microphone">
+      </div>
+      <p class="state" id="state-me"><span class="dot"></span><span>off</span></p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div class="ttl">
+          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
+          <div>
+            <p class="name">System audio</p>
+            <p class="sub">Labelled "them". Whatever the Mac plays.</p>
+          </div>
+        </div>
+        <input class="toggle" type="checkbox" id="src-them" checked aria-label="Capture system audio">
+      </div>
+      <p class="state" id="state-them"><span class="dot"></span><span>off</span></p>
+    </div>
+  </div>
+          </div>
+          <p class="menu-cap">Switching an input starts a new part of the session.</p>
+          <p class="menu-sec">Saving</p>
+          <div class="menu-row"><span class="sb-arch" id="arch"></span></div>
+          <div class="menu-sep"></div>
+          <button class="mi" id="vocab-btn" type="button" aria-label="Words PIKA should know" title="Words PIKA should know: your team's names and acronyms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M6 21h13v-3"/><path d="M9 7h6M9 10.5h4"/></svg><span>Words PIKA should know</span></button>
+          <button class="mi" id="ver-setup" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg><span>Permissions</span></button>
+          <button class="mi" id="ver-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>What's new</span></button>
+          <button class="mi" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg><span>Goat</span></button>
+          <p class="menu-foot ver" id="ver"><span id="ver-n">PIKA</span><span id="ver-state"></span></p>
+        </div>
+      </details>
+
     </div>
   </div>
 </header>
@@ -709,56 +808,31 @@
 
   <section class="session-bar" aria-label="Session">
     <div class="sb-name">
-      <label class="sb-lbl" for="sess-name" id="sess-lbl">Session</label>
+      <label class="sb-lbl sr-only" for="sess-name" id="sess-lbl">Session</label>
       <input id="sess-name" class="sess-name" type="text" maxlength="80" autocomplete="off"
              placeholder="Name this session" title="Click to rename">
       <span class="sb-when" id="sess-when"></span>
-      <span class="sb-arch" id="arch"></span>
       <span class="sb-arch sb-auto" id="auto">
-        <label class="auto-sw" title="Start listening when you join a Zoom meeting, Google Meet or Slack huddle, and stop when it ends. Each call gets its own session.">
-          <input class="toggle toggle-sm" type="checkbox" id="auto-zoom">Listen during calls</label>
+        
         <span class="auto-st" id="auto-st"></span>
       </span>
     </div>
     <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
   </section>
 
-  <div class="inputs">
-    <div class="card">
-      <div class="row">
-        <div class="ttl">
-          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
-          <div>
-            <p class="name">Microphone</p>
-            <p class="sub">Labelled "me". Picks up the room, not only you.</p>
-          </div>
-        </div>
-        <input class="toggle" type="checkbox" id="src-me" checked aria-label="Capture the microphone">
-      </div>
-      <p class="state" id="state-me"><span class="dot"></span><span>off</span></p>
-    </div>
-    <div class="card">
-      <div class="row">
-        <div class="ttl">
-          <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
-          <div>
-            <p class="name">System audio</p>
-            <p class="sub">Labelled "them". Whatever the Mac plays.</p>
-          </div>
-        </div>
-        <input class="toggle" type="checkbox" id="src-them" checked aria-label="Capture system audio">
-      </div>
-      <p class="state" id="state-them"><span class="dot"></span><span>off</span></p>
-    </div>
-  </div>
 
   <div class="actions">
     <button class="btn btn-primary" id="go">Start listening</button>
     <button class="btn btn-ghost" id="pause" type="button" hidden aria-pressed="false" title="Stop transcribing for now; the session stays open">Pause</button>
     <span class="meta" id="session"></span>
     <span class="spacer"></span>
-    <button class="btn btn-ghost btn-sm" id="copy-tx" type="button">Copy transcript</button>
-    <a class="btn btn-ghost btn-sm" id="dl-tx" href="/transcript?download=1" style="text-decoration:none">Download transcript</a>
+    <details class="menu" id="tx-menu">
+      <summary class="ib ib-sm" aria-label="Transcript options" title="Transcript"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+      <div class="menu-pop" role="menu">
+        <button class="mi" id="copy-tx" type="button" role="menuitem">Copy transcript</button>
+        <a class="mi" id="dl-tx" href="/transcript?download=1" role="menuitem">Download transcript</a>
+      </div>
+    </details>
   </div>
 
   <section class="live">
@@ -778,9 +852,7 @@
     </div>
     <div class="chat-hint" id="chat-hint" role="note" hidden>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
-      <div><b>Want Zoom's chat here too?</b> Open <b>Chat</b> in Zoom (the Chat button in the meeting toolbar, or <kbd>⇧⌘H</kbd>) and
-        keep the panel open for the call, docked or popped out. You can move it out of the way, but don't close it: PIKA reads messages
-        only while the panel is open.</div>
+      <div>To add Zoom's chat here, open <b>Chat</b> in Zoom (<kbd>⇧⌘H</kbd>) and leave the panel open.</div>
       <button class="linkbtn" type="button" id="chat-hint-x" title="Hide this until the next call">Not now</button>
     </div>
     <p class="empty" id="empty">Nothing yet. Lines appear here when a pause ends one.</p>
@@ -788,10 +860,6 @@
     <ul class="lines" id="lines"></ul>
   </section>
 
-  <p class="note"><strong>Changing an input restarts capture.</strong> A line being spoken at that moment is
-  finished and written first, but timings restart from zero and a new session begins. Every finished line is
-  appended to <code>~/.pika/lines.jsonl</code> whichever way you start it.</p>
-  <p class="ver" id="ver"><span id="ver-n">PIKA</span> · <button type="button" id="ver-new">What's new</button> · <button type="button" id="ver-setup">Permissions</button><span id="ver-state"></span></p>
   <div class="goat-ground" id="goat-ground" aria-hidden="true"></div>
 </main>
 
@@ -813,6 +881,9 @@
         <option value="sonnet">Sonnet: balanced</option>
         <option value="opus">Opus: deepest</option>
       </select>
+      <details class="menu" id="adv-menu">
+        <summary class="ib ib-sm" aria-label="Advice options" title="Advice options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+        <div class="menu-pop menu-wide" role="menu">
       <details class="srcs" id="srcs">
         <summary class="select" id="srcs-sum" title="Which connectors Claude may read from for advice">Connectors: all</summary>
         <div class="srcs-pop floatpop" id="srcs-pop" role="group" aria-label="Connectors for advice">
@@ -823,15 +894,15 @@
             <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
+          <button class="mi" id="u-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Usage</span></button>
+          <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications</span></button>
+          <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
+          <button type="button" class="mi" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Wide panel</span></button>
+          <button type="button" class="mi" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hide panel</span></button>
+        </div>
+      </details>
       <button type="button" class="select u-chip" id="u-chip" hidden aria-expanded="false" aria-controls="usage"
               title="Your usage limits and what PIKA used. Click for details."><span class="u-mini" aria-hidden="true"><span></span><span></span></span><span id="u-chip-txt"></span></button>
-      <span class="sizer">
-        <button type="button" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
-        <button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button>
-        <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button>
-        <button type="button" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        <button type="button" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
-      </span>
     </div>
     <div class="usage floatpop" id="usage" hidden role="dialog" aria-label="Usage">
       <div id="u-limits" hidden>
@@ -857,14 +928,16 @@
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
     <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
-    <div class="ask-scope" role="radiogroup" aria-label="What Claude reads">
+    <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Ask</button>
+    <div class="ask-more">
+    <div class="ask-scope" role="radiogroup" aria-label="What Claude reads" id="ask-scope-box">
       <button type="button" role="radio" data-scope="recent" title="Fast: the last few minutes of the meeting">Recent</button>
       <button type="button" role="radio" data-scope="full" title="Slower, uses more of your plan: everything said so far">Whole call</button>
     </div>
-    <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Send to Claude</button>
-    <button class="btn btn-ghost btn-sm" type="button" id="ask-sum">Summarize so far</button>
-    <button class="btn btn-ghost btn-sm" type="button" id="ask-shot" title="Takes one picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers.">
+      <button class="linkbtn" type="button" id="ask-sum" title="Summary and action items so far (reads the whole call)">Summarize</button>
+    <button class="linkbtn" type="button" id="ask-shot" title="Takes one picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers.">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ask about the screen</button>
+    </div>
     <p class="ask-msg" id="ask-msg" role="status" hidden></p>
   </form>
 </aside>
@@ -918,6 +991,7 @@ function setAdvisor(st) {
                     : au.session ? "Claude attached (your Claude Code session)" : "Claude attached";
     if (!linked && au.detail) txt.title = au.detail;
     el.append(dot, txt);
+    el.classList.toggle("ok", linked); el.title = txt.textContent;
     if (!linked && au.state === "connecting") txt.textContent = "Waiting for you to authorize Claude in your browser";
     if (!linked && (au.state === "signin" || au.state === "connecting")) {
       const how = el.appendChild(document.createElement("span"));
@@ -981,6 +1055,45 @@ $("cards").addEventListener("mouseenter", () => {
 });
 
 /* ---- floating popovers: under their button, closed by a click outside or Esc ---- */
+/* ---- menus: one open at a time; outside click or Esc closes; an action closes its menu ---- */
+const MENUS = () => document.querySelectorAll("details.menu");
+// Each menu's panel lives at the top of the page (the header's corner cut would clip it) and opens by its button.
+for (const m of MENUS()) {
+  const pop = m.querySelector(":scope > .menu-pop");
+  if (!pop) continue;
+  m._pop = pop; pop.hidden = true; pop.dataset.menu = m.id;
+  document.body.append(pop);
+}
+function placeMenu(m) {
+  const pop = m._pop, r = m.querySelector(":scope > summary").getBoundingClientRect();
+  if (!pop) return;
+  pop.style.position = "fixed"; pop.style.left = "auto";
+  pop.style.right = Math.max(8, innerWidth - r.right) + "px";
+  const below = r.bottom + 8, room = innerHeight - below - 12;
+  if (room >= 260 || r.top < innerHeight / 2) { pop.style.top = below + "px"; pop.style.bottom = "auto"; pop.style.maxHeight = room + "px"; }
+  else { pop.style.top = "auto"; pop.style.bottom = (innerHeight - r.top + 8) + "px"; pop.style.maxHeight = (r.top - 20) + "px"; }
+}
+addEventListener("resize", () => { for (const m of MENUS()) if (m.open) placeMenu(m); });
+addEventListener("scroll", () => { for (const m of MENUS()) if (m.open) placeMenu(m); }, true);
+document.addEventListener("click", (e) => {
+  for (const m of MENUS())
+    if (m.open && !m.contains(e.target) && !(m._pop && m._pop.contains(e.target)) && !(e.target.closest && e.target.closest(".floatpop")))
+      m.open = false;
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const m of MENUS()) m.open = false; });
+for (const m of MENUS()) {
+  m.addEventListener("toggle", () => {
+    if (m._pop) m._pop.hidden = !m.open;
+    if (!m.open) return;
+    for (const o of MENUS()) if (o !== m) o.open = false;
+    placeMenu(m);
+  });
+  if (m._pop) m._pop.addEventListener("click", (e) => {
+    const it = e.target.closest(".mi");
+    if (it && !it.hasAttribute("aria-pressed") && !it.closest(".srcs")) setTimeout(() => { m.open = false; }, 0);
+  });
+}
+$("u-open").addEventListener("click", (e) => { e.stopPropagation(); toggleUsage(true, $("adv-menu").querySelector("summary")); });
 function placePop(pop, trigger) {
   const r = trigger.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
@@ -988,12 +1101,14 @@ function placePop(pop, trigger) {
   pop.style.left = left + "px";
   pop.style.top = (below + h <= innerHeight - 8 || above < 8 ? below : above) + "px";
 }
-function toggleUsage(open) {
+let usageAt = null;          // what the usage box opened from: the chip, or the advice menu
+function toggleUsage(open, from) {
   const pop = $("usage"), chip = $("u-chip");
   open = open === undefined ? pop.hidden : open;
   pop.hidden = !open;
   chip.setAttribute("aria-expanded", String(open));
-  if (open) { $("srcs").open = false; placePop(pop, chip); }
+  usageAt = from || (chip.hidden ? $("adv-menu").querySelector("summary") : chip);
+  if (open) { $("srcs").open = false; placePop(pop, usageAt); }
 }
 $("u-chip").addEventListener("click", (e) => { e.stopPropagation(); toggleUsage(); });
 $("srcs").addEventListener("toggle", () => {
@@ -1004,7 +1119,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleUsage(false); });
 for (const ev of ["resize", "scroll"]) addEventListener(ev, () => {
-  if (!$("usage").hidden) placePop($("usage"), $("u-chip"));
+  if (!$("usage").hidden) placePop($("usage"), usageAt || $("u-chip"));
   if ($("srcs").open) placePop($("srcs-pop"), $("srcs-sum"));
 }, true);
 
@@ -1070,6 +1185,8 @@ function setUsage(u) {
                   "Once a limit is full it can't move, so the estimate stops growing; the token counts keep counting.";
     }
     const full = ["five_hour", "seven_day"].map((k) => L[k] && (L[k].used || 0) >= 1 ? [k, L[k]] : null).find(Boolean);
+    const near = ["five_hour", "seven_day"].some((k) => L[k] && (L[k].used || 0) >= 0.8);
+    $("u-chip").hidden = !near;                  // the rest of the time, Usage is in the advice menu
     $("u-full").hidden = !full;
     $("u-chip").classList.toggle("full", !!full);
     if (full) {
@@ -1441,6 +1558,14 @@ function setState(src, state, detail) {
 function compactInputs() {
   const ok = ["me", "them"].every((s) => !($("state-" + s) || {}).classList?.contains("failed"));
   document.body.classList.toggle("inputs-compact", ok);   // Set up PIKA explains permissions, so the cards stay slim
+  // The inputs live in Settings; one that fails comes out onto the page until it works.
+  const box = $("inputs"), home = $("inputs-home");
+  if (box && home) {
+    if (!ok && box.parentElement === home) document.querySelector(".actions").before(box);
+    else if (ok && box.parentElement !== home) home.append(box);
+  }
+  document.body.classList.toggle("inputs-alert", !ok);
+  if ($("settings-badge")) $("settings-badge").hidden = ok;
 }
 /* ---- Setup: the macOS permissions PIKA needs, checked as PIKA, with directions ---- */
 const SETUP = {shown: false, timer: null, refused: false};

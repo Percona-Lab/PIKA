@@ -3,6 +3,7 @@
   "version": "2.19.7",
   "date": "2026-12-10",
   "features": [
+   "A calmer page: set-once settings (listen during calls, microphone and system audio, save folder, words to know, permissions, what's new) are in one Settings menu behind the gear; transcript copy and download, and advice options (connectors, usage, notifications, text size), are behind ⋯ menus. Problems still show on the page: an input that fails comes back out, and usage shows when you're near a limit",
    "Ask about the screen: one click takes a picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers",
    "Zoom chat in the transcript: while PIKA is listening and Zoom's chat panel is open, each message appears in Finished lines with the sender's name, and a reply shows the message that started its thread (found by which thread's reply count went up). A note above Finished lines says to open Zoom's chat panel when it's closed. Chat is saved with the call, goes into transcripts and History, and Claude sees it with what's said",
    "Shorter advice cards, made for reading mid-call: a few-word title, at most about 25 words, lists as 3 short lines. Questions asked after the call from History can still get a fuller answer",
