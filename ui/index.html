@@ -285,6 +285,11 @@
   #u-chip.near { border-color: var(--p-warnt, #f5a524); }
   #u-chip { font-size: var(--text-caption); white-space: nowrap; }
   .usage { max-height: calc(100vh - 16px); overflow: auto; }
+  .usage .u-legend, .usage .u-pika-sec { display: none !important; }
+  .usage .u-bar span { background: var(--p-pur) !important; }
+  .usage .u-row.full .u-bar span { background: var(--p-badt, #e5484d) !important; }
+  .usage .u-full { margin: 4px 0 10px; }
+  .usage .u-txt { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--p-hair); }
   .u-mini span:last-child { background: var(--u-sess, #f6fe54); }
   .usage { --u-other: #4f8ff7; --u-pika: var(--p-pur); --u-sess: #f6fe54; }
   .u-head { margin: 0 0 8px; font-size: var(--text-caption); color: var(--p-mu); }
@@ -421,10 +426,12 @@
   .advisor .ib, .actions .ib { color: var(--p-tx); border-color: var(--p-hair2); }
   .advisor .ib:hover, .actions .ib:hover { background: var(--p-alt); border-color: var(--p-mu); }
   .menu-pop[hidden] { display: none; }
-  .card-list { margin: 4px 0 0; padding-left: 1.2em; }
+  .card-list { margin: 4px 0 0; padding-left: 1.2em; list-style: disc; }
+  ol.card-list { list-style: decimal; }
   .mi-cap { display: block; font-size: 11px; color: var(--p-mu); font-weight: 400; line-height: 1.35; margin-top: 2px; white-space: normal; }
   .mi.warn .mi-cap { color: var(--p-warnt, #f5a524); }
-  .card-list li { margin: 2px 0; }
+  .card-list li, #cards .card-list li, .drawer .card-list li { display: list-item; margin: 2px 0; padding: 0; border: 0;
+    background: none; box-shadow: none; border-radius: 0; animation: none; min-height: 0; }
   .card-list li::marker { color: var(--p-purt, var(--p-pur)); }
   div.body > p, li > div > p { margin: 0 0 4px; }
   .menu-pop { position: fixed; right: 0; top: calc(100% + 8px); z-index: 70; min-width: 220px; max-height: min(78vh, 640px); overflow: auto;
@@ -587,7 +594,8 @@
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
-  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(#adv-menu) { display: none; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(#adv-menu):not(#u-chip) { display: none; }
+  body.pop-advice #u-chip[hidden] { display: none; }
   body.pop-advice #model { max-width: 160px; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
   .state:has(.perm-fix) { flex-wrap: wrap; }
@@ -916,10 +924,9 @@
     </div>
     <div class="usage floatpop" id="usage" hidden role="dialog" aria-label="Usage">
       <div id="u-limits" hidden>
-        <p class="u-head">Your usage limits</p>
         <div class="u-row" id="u-five_hour"><div class="u-top"><span class="u-name">5-hour limit</span><span class="u-meta"></span></div>
           <div class="u-bar" aria-hidden="true"><span class="u-other"></span><span class="u-pika"></span><span class="u-sess"></span></div></div>
-        <div class="u-row" id="u-seven_day"><div class="u-top"><span class="u-name">Weekly · all models</span><span class="u-meta"></span></div>
+        <div class="u-row" id="u-seven_day"><div class="u-top"><span class="u-name">Weekly limit</span><span class="u-meta"></span></div>
           <div class="u-bar" aria-hidden="true"><span class="u-other"></span><span class="u-pika"></span><span class="u-sess"></span></div></div>
         <p class="u-legend" id="u-legend"></p>
         <p class="u-full" id="u-full" hidden></p>
@@ -1217,6 +1224,7 @@ function setUsage(u) {
     meta.textContent = "Resets " + (soon ? "at " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
                                          : when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}));
     const b = meta.appendChild(document.createElement("b")); b.textContent = pct(used);
+    row.classList.toggle("full", used >= 1);
     row.title = `${pct(used)} of this limit used. This PIKA session: about ${pct(sp)} (${fmtTok(w.session_tokens)} tokens). ` +
                 `Earlier PIKA advice: about ${pct(pp)}. The rest is your other Claude use.`;
     if (k === "five_hour") { sessTok = w.session_tokens; pikaTok = w.pika_tokens - w.session_tokens; }
@@ -1247,8 +1255,8 @@ function setUsage(u) {
     $("u-chip").classList.toggle("full", !!full);
     if (full) {
       const [k, w2] = full, when = new Date(w2.resets * 1000);
-      $("u-full").textContent = (k === "seven_day" ? "Weekly" : "5-hour") + " limit reached. Claude may refuse questions and advice until it resets, " +
-        when.toLocaleDateString([], {weekday: "short"}) + " " + when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ", unless your plan allows extra usage.";
+      $("u-full").textContent = "Full until " + when.toLocaleDateString([], {weekday: "short"}) + " " +
+        when.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ". Claude may not answer until then.";
       $("u-chip-txt").textContent = $("u-chip-txt").textContent.replace(k === "seven_day" ? /Week \d+%/ : /5-hr \d+%/, (k === "seven_day" ? "Week" : "5-hr") + " full");
     }
   }
@@ -1264,8 +1272,14 @@ function setUsage(u) {
   const txt = $("u-txt");
   txt.innerHTML = "";
   const b = (v) => { const el = document.createElement("b"); el.textContent = fmtTok(v); return el; };
-  txt.append("Advice tokens: this meeting ", b(s.tokens), " · today ", b(t.tokens), " · all time ", b(a.tokens));
-  txt.title = `At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}.` +
+  const wk = L.seven_day || L.five_hour;
+  const share = wk ? Math.max(0, (wk.session_pct || 0) + (wk.pika_pct || 0)) : null;
+  txt.append("PIKA: ", b(s.tokens), " tokens this meeting");
+  if (share !== null) {
+    const el = document.createElement("b"); el.textContent = share > 0 && share < 0.01 ? "<1%" : "about " + Math.round(100 * share) + "%";
+    txt.append(" · ", el, L.seven_day ? " of your week" : " of these 5 hours");
+  }
+  txt.title = `Advice tokens today ${fmtTok(t.tokens)}, all time ${fmtTok(a.tokens)}. At API prices: this meeting ${usd(s.cost)}, today ${usd(t.cost)}, all time ${usd(a.cost)}.` +
               (L.as_of ? `\nLimits as of ${new Date(L.as_of * 1000).toLocaleTimeString()}; PIKA's part is estimated from how much they moved during its turns.` : "");
 }
 
