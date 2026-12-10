@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.19.7",
+  "date": "2026-12-10",
+  "features": [
+   "Shorter advice cards, made for reading mid-call: a few-word title, at most about 25 words, lists as 3 short lines. Questions asked after the call from History can still get a fuller answer"
+  ]
+ },
+ {
   "version": "2.19.6",
   "date": "2026-12-10",
   "features": [
