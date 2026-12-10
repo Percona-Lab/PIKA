@@ -51,12 +51,17 @@ func scan(_ e: AXUIElement, _ depth: Int, _ seen: inout [String: Bool], _ budget
     for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []) { scan(c, depth + 1, &seen, &budget) }
 }
 
+var chatPanel = false        // Zoom's chat panel is open (set while reading it)
 /// Zoom's chat messages on screen: each is a ZMTextMessageCellView with the sender's profile button,
 /// a time, the text, and for thread replies "<sender>, replying to <who>".
 func chatMessages(_ e: AXUIElement, _ depth: Int, _ out: inout [[String: Any]], _ budget: inout Int) {
     budget -= 1
     if depth > 40 || budget < 0 { return }
     let kids = attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    if !chatPanel, (attr(e, kAXRoleAttribute) as? String) == "AXTable",
+       ((attr(e, kAXDescriptionAttribute) as? String) ?? "").hasPrefix("Chat list") {
+        chatPanel = true
+    }
     if (attr(e, "AXIdentifier") as? String) == "ZMTextMessageCellView" {
         var from = "", time = "", text = "", replyTo = "", replies = 0
         for c in kids {
@@ -79,13 +84,48 @@ func chatMessages(_ e: AXUIElement, _ depth: Int, _ out: inout [[String: Any]], 
         }
         if !from.isEmpty && !text.isEmpty {
             var m: [String: Any] = ["from": from, "time": time, "text": String(text.prefix(2000))]
-            if !replyTo.isEmpty { m["reply_to"] = replyTo }
-            if replies > 0 { m["replies"] = replies }
+            if replies > 0 { m["replies"] = replies }              // a thread's first message
+            else if !replyTo.isEmpty { m["reply_to"] = replyTo }   // Zoom names the thread's starter
             out.append(m)
         }
         return
     }
     for c in kids { chatMessages(c, depth + 1, &out, &budget) }
+}
+
+var chatSeen = Set<String>()
+var chatHistory: [[String: Any]] = []     // every message seen this run, oldest first (threads scroll away)
+var threadCounts: [String: Int] = [:]      // thread starter -> its "N replies", to see which thread a reply joined
+func chatKey(_ m: [String: Any]) -> String { "\(m["from"] ?? "")|\(m["time"] ?? "")|\(m["text"] ?? "")" }
+var chatOpen = false
+/// The messages not seen before, each reply with the start of the message that began its thread.
+func newMessages(_ msgs: [[String: Any]]) -> [[String: Any]] {
+    // Threads whose reply count just went up: a new reply belongs to the one started by its person.
+    var bumped: [[String: Any]] = []
+    for m in msgs {                          // a message's first reply turns no count into "1 reply"
+        let n = (m["replies"] as? Int) ?? 0, k = chatKey(m)
+        if let old = threadCounts[k], n > old { bumped.append(m) }
+        threadCounts[k] = n
+    }
+    var fresh: [[String: Any]] = []
+    for (i, var m) in msgs.enumerated() {
+        guard chatSeen.insert(chatKey(m)).inserted else { continue }
+        if let to = m["reply_to"] as? String {
+            let root = bumped.first { ($0["from"] as? String) == to }
+                ?? msgs[..<i].last { ($0["from"] as? String) == to && $0["replies"] != nil }   // nearest thread above it
+                ?? msgs[..<i].last { ($0["from"] as? String) == to && $0["reply_to"] == nil }
+                ?? chatHistory.last { ($0["from"] as? String) == to && $0["replies"] != nil }   // scrolled away since
+                ?? chatHistory.last { ($0["from"] as? String) == to && $0["reply_to"] == nil }
+            if let r = root {
+                m["reply_text"] = String((r["text"] as? String ?? "").prefix(300))
+                m["reply_time"] = r["time"] as? String ?? ""
+            }
+        }
+        fresh.append(m)
+        chatHistory.append(m)
+        if chatHistory.count > 3000 { chatHistory.removeFirst(500) }
+    }
+    return fresh
 }
 
 // zoom-speakers --dump FILE: write every Zoom window's structure once (roles and labels),
@@ -108,7 +148,7 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
         for w in (attr(AXUIElementCreateApplication(zoom.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? []) {
             chatMessages(w, 0, &msgs, &budget)
         }
-        text += "CHAT " + json(["chat": msgs]) + "\n"
+        text += "CHAT " + json(["chat": newMessages(msgs)]) + "\n"
     }
     FileManager.default.createFile(atPath: CommandLine.arguments[2], contents: text.data(using: .utf8),
                                    attributes: [.posixPermissions: 0o600])
@@ -116,7 +156,6 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--dump" {
     exit(0)
 }
 
-var chatSeen = Set<String>()
 var lastChatLook = Date.distantPast
 var last = ""
 var trustedSaid = false
@@ -144,15 +183,14 @@ while true {
         lastChatLook = Date()
         let app = AXUIElementCreateApplication(zoom.processIdentifier)
         var msgs: [[String: Any]] = [], budget = 40000
+        chatPanel = false
         for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) { chatMessages(w, 0, &msgs, &budget) }
-        let fresh = msgs.filter { m in
-            let k = "\(m["from"] ?? "")|\(m["time"] ?? "")|\(m["text"] ?? "")"
-            return chatSeen.insert(k).inserted
-        }
+        chatOpen = chatPanel
+        let fresh = newMessages(msgs)
         if !fresh.isEmpty { say(["chat": fresh]) }
     }
     let msg: [String: Any] = inMeeting
-        ? ["meeting": true, "unmuted": seen.filter { $0.value }.keys.sorted(), "people": seen.keys.sorted()]
+        ? ["meeting": true, "unmuted": seen.filter { $0.value }.keys.sorted(), "people": seen.keys.sorted(), "chat_open": chatOpen]
         : ["meeting": false]
     let line = json(msg)                       // sorted keys: the same answer prints the same
     if line != last { print(line); last = line }

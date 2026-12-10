@@ -816,11 +816,14 @@ def record_chat(sup, msgs):
                "speaker": "chat", "from": who, "chat": text, "final": True, "session": run, "chat_key": k}
         to = " ".join(str(m.get("reply_to", "")).split())[:80]
         context = ""
-        if to and to != who:                     # the thread: the latest message from the person replied to
-            prev = next((r for r in reversed(CHAT_SEEN.values()) if r.get("from") == to), None)
+        if to:                                   # the thread: the helper matched its first message
+            q = " ".join(str(m.get("reply_text", "")).split())
+            if not q:                            # else the last thread this person started, or their last message
+                prev = next((r for r in reversed(CHAT_SEEN.values()) if r.get("from") == to and not r.get("reply_to")), None) \
+                    or next((r for r in reversed(CHAT_SEEN.values()) if r.get("from") == to), None)
+                q = prev.get("chat", "") if prev else ""
             rec["reply_to"] = to
-            if prev:
-                q = prev.get("chat", "")
+            if q:
                 rec["reply_text"] = q[:160]
                 context = f' (replying to {to}: "{q[:80]}{"…" if len(q) > 80 else ""}")'
             else:
@@ -868,6 +871,10 @@ def watch_speakers(sup):
                 MEETING["names_access"] = True
                 meeting_event(sup)
             names.record_speakers(ev)
+            chat_open = ev.get("chat_open") if ev.get("meeting") else None
+            if MEETING.get("chat_open") != chat_open:   # the page's hint to open Zoom's chat panel
+                MEETING["chat_open"] = chat_open
+                meeting_event(sup)
             if ev.get("meeting") and time.monotonic() - last_push[0] > 5:
                 last_push[0] = time.monotonic()
                 sup.broadcast(current_names())

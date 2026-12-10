@@ -407,6 +407,13 @@
   .chat-body { display: block; }
   .chat-reply { display: block; margin-bottom: 4px; padding-left: 8px; border-left: 2px solid var(--p-hair2, var(--p-hair));
     color: var(--p-mu); font-size: .85em; }
+  .chat-hint { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px;
+    border: 1px solid var(--p-pur); background: var(--p-tint); font-size: var(--text-caption); line-height: 1.5; }
+  .chat-hint[hidden] { display: none; }
+  .chat-hint svg { flex: none; margin-top: 2px; color: var(--p-purt, var(--p-pur)); }
+  .chat-hint div { flex: 1; min-width: 0; }
+  .chat-hint kbd { font: inherit; font-weight: 600; padding: 0 5px; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 4px; }
+  .chat-hint .linkbtn { flex: none; }
   .ask-msg { flex-basis: 100%; margin: 0; font-size: var(--text-caption); color: var(--p-warnt, #e0a100); }
   .ask-scope { display: inline-flex; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 999px; padding: 2px; flex: none; }
   .ask-scope button { border: 0; background: transparent; color: var(--p-mu); font: inherit; font-size: var(--text-caption);
@@ -768,6 +775,13 @@
     <div class="sec-h">
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span>
       <h2>Finished lines</h2>
+    </div>
+    <div class="chat-hint" id="chat-hint" role="note" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+      <div><b>Want Zoom's chat here too?</b> Open <b>Chat</b> in Zoom (the Chat button in the meeting toolbar, or <kbd>⇧⌘H</kbd>) and
+        keep the panel open for the call, docked or popped out. You can move it out of the way, but don't close it: PIKA reads messages
+        only while the panel is open.</div>
+      <button class="linkbtn" type="button" id="chat-hint-x" title="Hide this until the next call">Not now</button>
     </div>
     <p class="empty" id="empty">Nothing yet. Lines appear here when a pause ends one.</p>
     <button class="lines-new" id="lines-new" type="button" hidden>New line &uarr;</button>
@@ -1323,6 +1337,7 @@ for (const s of ["me", "them"]) {
 
 function setRunning(on) {
   running = on;
+  if (typeof chatHint === "function") chatHint();
   renderHeader();
   $("go").textContent = on ? "End session" : "Start listening";
   $("go").title = on ? "Stop listening and close this session; it stays in History" : "";
@@ -1995,8 +2010,17 @@ function apply(ev) {
 
 
 /* ---- Zoom meetings: listen by itself while one is on (opt-in). */
+let MEET = null, chatHintOff = false;
+function chatHint() {     // Zoom chat goes into the transcript only while Zoom's chat panel is open
+  const m = MEET || {};
+  if (!m.on) chatHintOff = false;                          // asked again on the next call
+  const show = running && m.on && m.app === "zoom" && m.names_access === true && m.chat_open === false && !chatHintOff;
+  $("chat-hint").hidden = !show;
+}
+$("chat-hint-x").addEventListener("click", () => { chatHintOff = true; chatHint(); });
 function setMeeting(m) {
   if (!m) return;
+  MEET = m; chatHint();
   $("auto-zoom").checked = !!m.auto;
   const st = $("auto-st");
   const call = {zoom: "a Zoom meeting", meet: "a Google Meet", slack: "a Slack huddle"}[m.app] || "a call";
@@ -2008,9 +2032,9 @@ function setMeeting(m) {
   const want = m.on && m.app === "zoom" && m.names_access === false;
   if (want && !ax) {
     ax = el2("span", "ax-hint"); ax.id = "ax-hint";
-    const b = el2("button", "linkbtn", "Show names live");
+    const b = el2("button", "linkbtn", "Show names and chat live");
     b.type = "button";
-    b.title = "PIKA can name who's talking on Zoom calls from who is unmuted. It needs Accessibility for PIKA Background: "
+    b.title = "PIKA can name who's talking on Zoom calls from who is unmuted, and add Zoom's chat to the transcript. It needs Accessibility for PIKA Background: "
       + "click, then drag PIKA Background from the Finder window into the Accessibility list and switch it on. No restart needed.";
     b.addEventListener("click", () => {
       post("/permissions/accessibility", {});
