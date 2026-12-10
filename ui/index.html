@@ -1695,7 +1695,10 @@ async function openSession(id) {
   const r = await fetch("/sessions/" + encodeURIComponent(id), {cache: "no-store"});
   if (!r.ok) { body.textContent = "Couldn't load this session."; return; }
   const {session: sess, lines, cards: allCards, asks: detAsks, zoom, zoom_asked: zoomAsked, names: detNames, people: detPeople} = await r.json();
-  const cards = allCards.filter((c) => !c.session);          // advice from the call itself
+  // A question answered twice (an error, then the real answer) shows only the last answer.
+  const lastFor = new Map(); allCards.forEach((c, i) => { if (c.ask) lastFor.set(c.ask, i); });
+  const kept = allCards.filter((c, i) => !c.ask || lastFor.get(c.ask) === i);
+  const cards = kept.filter((c) => !c.session);              // advice from the call itself
   let detMap = detNames || {};
   $("drawer-title").textContent = sess.name || untitled(sess);
   const frag = document.createDocumentFragment();
@@ -1716,7 +1719,7 @@ async function openSession(id) {
   dl.style.textDecoration = "none";
   acts.append(copy, dl);
   frag.append(acts);
-  if (!sess.current) frag.append(askPastBox(sess, allCards, detAsks || []));
+  frag.append(askPastBox(sess, kept, detAsks || []));
   frag.append(zoomBox(sess, zoom, zoomAsked));
   if (cards.length) {
     frag.append(el("p", "det-h", "Advice from Claude"));
@@ -1805,7 +1808,9 @@ function askPastBox(sess, cards, asks) {
   async function refresh() {
     const r = await fetch("/sessions/" + encodeURIComponent(sess.id), {cache: "no-store"});
     if (!r.ok) return;
-    const d = await r.json(); draw(d.cards || [], d.asks || []);
+    const d = await r.json(), cs = d.cards || [], last = new Map();
+    cs.forEach((c, i) => { if (c.ask) last.set(c.ask, i); });
+    draw(cs.filter((c, i) => !c.ask || last.get(c.ask) === i), d.asks || []);
   }
   PAST.sid = sess.id; PAST.refresh = refresh;
   draw(cards, asks);

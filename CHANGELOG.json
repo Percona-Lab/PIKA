@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.19.5",
+  "date": "2026-12-10",
+  "features": [
+   "Ask about a call right after it ends: the Ask Claude about this call box now shows on the current session too, not only older ones",
+   "A question that failed and then got answered shows only the answer"
+  ]
+ },
+ {
   "version": "2.19.4",
   "date": "2026-12-10",
   "features": [

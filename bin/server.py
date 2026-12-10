@@ -1085,8 +1085,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = sessions.load()
                 if not sessions.window(data, past)[0]:
                     return self._send(404, b"no such session", "text/plain")
-                if past != data.get("current"):
-                    ask["session"] = past
+                ask["session"] = past                  # the current one too: answered in its History view
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")
