@@ -2179,6 +2179,17 @@ if (!POP) PerconaGoat.init({
   size: 88,
   graveLine: "#goat-ground"
 });
+/* The goat keeps to its card on window resizes only. PIKA's layout also changes without
+   one (compact input cards, the wide advice panel), which left him standing in mid-air
+   over the advice panel. Tell him whenever his cards change size or the layout switches. */
+if (!POP) (function () {
+  let queued = false;
+  const nudge = () => { if (queued) return; queued = true;
+    requestAnimationFrame(() => { queued = false; window.dispatchEvent(new Event("resize")); }); };
+  const ro = new ResizeObserver(nudge);
+  document.querySelectorAll(".layout, .inputs, .inputs .card, .live, .lines-card").forEach((e) => ro.observe(e));
+  new MutationObserver(nudge).observe(document.body, {attributes: true, attributeFilter: ["class"]});
+})();
 </script>
 </body>
 </html>
