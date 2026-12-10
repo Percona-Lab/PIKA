@@ -4,14 +4,28 @@
 //   pika-calendar status        {"access":"granted|denied|undetermined"}
 //   pika-calendar request       asks macOS for access (shows the system prompt once)
 //   pika-calendar next HOURS    {"access":"granted","events":[...]} timed events starting within HOURS
+import AppKit
 import EventKit
 import Foundation
 
 let store = EKEventStore()
 
+// Run as "PIKA Calendar.app" (its own small app, so macOS can ask for Calendars), PIKA passes
+// --out FILE and reads the answer from there.
+let outFile: String? = {
+    let a = CommandLine.arguments
+    if let i = a.firstIndex(of: "--out"), i + 1 < a.count { return a[i + 1] }
+    return nil
+}()
+
 func say(_ obj: [String: Any]) {
-    if let d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
-       let s = String(data: d, encoding: .utf8) { print(s) }
+    guard let d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
+          let s = String(data: d, encoding: .utf8) else { return }
+    if let f = outFile {
+        FileManager.default.createFile(atPath: f, contents: (s + "\n").data(using: .utf8), attributes: [.posixPermissions: 0o600])
+    } else {
+        print(s)
+    }
 }
 
 func access() -> String {
@@ -72,15 +86,20 @@ switch args.count > 1 ? args[1] : "" {
 case "status":
     say(["access": access(), "google": hasGoogle()])
 case "request":
+    if access() == "undetermined" {               // macOS only asks an app that can come to the front
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
+    }
     let done = DispatchSemaphore(value: 0)
-    var ok = false
+    var ok = false, why = ""
     if #available(macOS 14.0, *) {
-        store.requestFullAccessToEvents { g, _ in ok = g; done.signal() }
+        store.requestFullAccessToEvents { g, e in ok = g; why = e.map { "\($0)" } ?? ""; done.signal() }
     } else {
-        store.requestAccess(to: .event) { g, _ in ok = g; done.signal() }
+        store.requestAccess(to: .event) { g, e in ok = g; why = e.map { "\($0)" } ?? ""; done.signal() }
     }
     _ = done.wait(timeout: .now() + 120)
-    say(["access": ok ? "granted" : access()])
+    say(["access": ok ? "granted" : access(), "error": String(why.prefix(300))])
 case "next":
     guard access() == "granted" else { say(["access": access(), "events": []]); exit(0) }
     let hours = Double(args.count > 2 ? args[2] : "24") ?? 24

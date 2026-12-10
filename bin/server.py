@@ -922,6 +922,29 @@ def chat_after_call(sup, since):
 
 # ---- briefs before meetings: the Mac's Calendar (free, no Claude), then a brief only if the user asks ----
 CAL_HELPER = ROOT / "bin" / "pika-calendar"
+CAL_APP = ROOT / "PIKA Calendar.app"
+
+
+def cal_run(args, timeout=20):
+    """Run the calendar reader as PIKA Calendar.app (so macOS knows it, and can ask), or the plain
+    helper on a Mac without the app. Returns its JSON answer."""
+    if CAL_APP.exists():
+        out = ROOT / "advisor-work" / f"cal-{secrets.token_hex(4)}.json"
+        out.parent.mkdir(mode=0o700, exist_ok=True)
+        try:
+            subprocess.run(["open", "-n", "-g", "-W", "-a", str(CAL_APP), "--args", *args, "--out", str(out)],
+                           capture_output=True, timeout=timeout)
+            return json.loads(out.read_text() or "{}")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return {}
+        finally:
+            out.unlink(missing_ok=True)
+    if not CAL_HELPER.exists():
+        return {"access": "missing"}
+    try:
+        return json.loads(subprocess.run([str(CAL_HELPER), *args], capture_output=True, text=True, timeout=timeout).stdout or "{}")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
 BRIEF_OFF = ROOT / "brief-offers.off"            # present: don't offer briefs before meetings
 BRIEFS_SEEN = ROOT / "briefs-offered.json"       # event ids already offered (or briefed), so each is offered once
 CAL = {"access": None, "events": [], "google": None, "t": 0.0}
@@ -932,15 +955,13 @@ OFFER_LATE = 3 * 60                              # ... until this long after it
 
 def calendar(refresh=False):
     """Next meetings from the Mac's Calendar: {"access", "events"}; read at most every 2 minutes."""
-    if not CAL_HELPER.exists():
+    if not CAL_HELPER.exists() and not CAL_APP.exists():
         return {"access": "missing", "events": []}
     if refresh or time.monotonic() - CAL["t"] > 120:
-        try:
-            v = json.loads(subprocess.run([str(CAL_HELPER), "next", "30"], capture_output=True, text=True,
-                                          timeout=20).stdout or "{}")
-            CAL.update(access=v.get("access"), events=v.get("events") or [], google=v.get("google"), t=time.monotonic())
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            CAL["t"] = time.monotonic()
+        v = cal_run(["next", "30"])
+        if v:
+            CAL.update(access=v.get("access"), events=v.get("events") or [], google=v.get("google"))
+        CAL["t"] = time.monotonic()
     return {"access": CAL["access"], "events": CAL["events"]}
 
 
@@ -1292,7 +1313,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"terms": vocabulary.load()}).encode(), "application/json")
         if u.path == "/setup":
             v = dict(access())
-            if CAL_HELPER.exists():                   # Google Calendar through the Mac's Calendar, for briefs
+            if CAL_HELPER.exists() or CAL_APP.exists():   # Google Calendar through the Mac's Calendar, for briefs
                 c = calendar()
                 v["calendar"], v["google"] = c["access"], bool(CAL["google"])
             return self._send(200, json.dumps(v).encode(), "application/json")
@@ -1451,13 +1472,11 @@ class Handler(BaseHTTPRequestHandler):
             SUP.broadcast({"type": "brief", **brief_state()})
             return self._send(200, json.dumps(brief_state()).encode(), "application/json")
         if u.path == "/calendar/request":          # shows macOS's Calendars prompt for PIKA, once
-            if not CAL_HELPER.exists():
+            if not CAL_HELPER.exists() and not CAL_APP.exists():
                 return self._send(404, b'{"error":"no helper"}', "application/json")
             def ask_mac():
-                try:
-                    subprocess.run([str(CAL_HELPER), "request"], capture_output=True, text=True, timeout=180)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
+                v = cal_run(["request"], timeout=180)
+                print(f"[pika] Calendar access request: {json.dumps(v)[:120]}", file=sys.stderr, flush=True)
                 calendar(refresh=True)
                 SUP.broadcast({"type": "brief", **brief_state()})
             threading.Thread(target=ask_mac, daemon=True).start()

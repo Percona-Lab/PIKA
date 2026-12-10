@@ -72,7 +72,7 @@ sign_app() {   # $1 = bundle
 
 # Only rebuild when the app or this script changed, or the app isn't signed with
 # this Mac's certificate yet (one last change of signature, then never again).
-SUM="$(cat "$P/bin/pika-app.swift" "$0" | shasum -a 256 | cut -c1-64)"
+SUM="$(cat "$P/bin/pika-app.swift" "$P/bin/pika-calendar.swift" "$0" 2>/dev/null | shasum -a 256 | cut -c1-64)"
 if [ -x "$HELPER/Contents/MacOS/PIKA Background" ] && [ "$(cat "$APP/Contents/Resources/build.sha" 2>/dev/null)" = "$SUM" ] &&
    { [ ! -s "$SIGN/id" ] || codesign -d -r- "$HELPER" 2>/dev/null | grep -qi "certificate leaf = H\"$(cat "$SIGN/id")\""; }; then
   :
@@ -83,7 +83,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$HOME/Library/LaunchAg
 mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
 swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$APP/Contents/MacOS/PIKA" "$P/bin/pika-app.swift"
 cp "$APP/Contents/MacOS/PIKA" "$HELPER/Contents/MacOS/PIKA Background"
-
 # icon
 mkdir "$TMP/PIKA.iconset"
 for s in 16 32 128 256 512; do
@@ -135,6 +134,42 @@ PL
 echo "$SUM" > "$APP/Contents/Resources/build.sha"
 sign_app "$HELPER"            # the inner app first: the outer signature seals it
 sign_app "$APP"
+fi
+
+# PIKA Calendar: reads the Mac's Calendar for briefs. A small app of its own, kept outside
+# PIKA.app so rebuilding PIKA never touches it, and signed the standard (ad hoc) way: macOS
+# won't show the Calendars prompt for one signed with PIKA's own certificate. Rebuilt only
+# when its code changes, so the Calendars permission carries over. Optional.
+CALAPP="$P/PIKA Calendar.app"
+CALSUM="cal1-$(shasum -a 256 < "$P/bin/pika-calendar.swift" 2>/dev/null | cut -c1-64)"   # bump cal1 if the plist below changes
+if [ -f "$P/bin/pika-calendar.swift" ] && { [ ! -d "$CALAPP" ] || [ "$(cat "$P/calendar-app.sha" 2>/dev/null)" != "$CALSUM" ]; }; then
+  rm -rf "$CALAPP"
+  mkdir -p "$CALAPP/Contents/MacOS" "$CALAPP/Contents/Resources"
+  if swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$CALAPP/Contents/MacOS/PIKA Calendar" "$P/bin/pika-calendar.swift" 2>/dev/null; then
+    cp "$APP/Contents/Resources/PIKA.icns" "$CALAPP/Contents/Resources/PIKA.icns" 2>/dev/null || true
+cat > "$CALAPP/Contents/Info.plist" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>$LABEL.calendar</string>
+  <key>CFBundleName</key><string>PIKA</string>
+  <key>CFBundleDisplayName</key><string>PIKA</string>
+  <key>CFBundleExecutable</key><string>PIKA Calendar</string>
+  <key>CFBundleIconFile</key><string>PIKA</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>PIKA reads your calendar on this Mac to offer a brief a few minutes before each meeting. It never changes your calendar.</string>
+  <key>NSCalendarsUsageDescription</key><string>PIKA reads your calendar on this Mac to offer a brief a few minutes before each meeting. It never changes your calendar.</string>
+</dict></plist>
+PL
+    codesign --force --sign - "$CALAPP" >/dev/null 2>&1 || true
+    echo "$CALSUM" > "$P/calendar-app.sha"
+  else
+    rm -rf "$CALAPP"
+  fi
 fi
 
 cat > "$PLIST" <<PL
