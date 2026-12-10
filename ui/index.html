@@ -282,6 +282,8 @@
   .u-mini span { display: block; height: 100%; width: 0; }
   .u-mini span:first-child { background: #4f8ff7; }
   #u-chip.full { border-color: var(--p-badt, #e5484d); }
+  #u-chip.full .u-mini span { background: var(--p-badt, #e5484d) !important; }
+  .usage .u-row.full .u-bar span { background: var(--p-badt, #e5484d) !important; }
   #u-chip.near { border-color: var(--p-warnt, #f5a524); }
   #u-chip { font-size: var(--text-caption); white-space: nowrap; }
   .usage { max-height: calc(100vh - 16px); overflow: auto; }
@@ -1150,6 +1152,7 @@ function placePop(pop, trigger) {
   const top = below + h <= innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, innerHeight - 8 - h);
   pop.style.top = top + "px";
 }
+document.body.append($("usage"));
 let usageAt = null;          // what the usage box opened from: the chip, or the advice menu
 function toggleUsage(open, from) {
   const pop = $("usage"), chip = $("u-chip");
@@ -1196,8 +1199,10 @@ function setUsage(u) {
   { // the chip: the 5-hour limit at a glance, this session in yellow
     const w = L.five_hour, [o, ss] = $("u-chip").querySelectorAll(".u-mini span");
     if (w) {
-      const used = Math.min(1, w.used || 0), sp = Math.min(used, w.session_pct || 0);
-      o.style.width = 100 * (used - sp) + "%"; ss.style.width = 100 * sp + "%";
+      const used = Math.min(1, w.used || 0);
+      const worst = Math.max(used, L.seven_day ? Math.min(1, L.seven_day.used || 0) : 0);
+      const ww = worst > used ? L.seven_day : w, sp = Math.min(worst, ww.session_pct || 0);
+      o.style.width = 100 * (worst - sp) + "%"; ss.style.width = 100 * sp + "%";
       const wk = L.seven_day ? Math.round(100 * Math.min(1, L.seven_day.used || 0)) : null;
       $("u-chip-txt").textContent = "5-hr " + Math.round(100 * used) + "%" + (wk === null ? "" : " · Week " + wk + "%");
       $("u-chip").title = "";
