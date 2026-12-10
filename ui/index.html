@@ -400,6 +400,7 @@
   .kind.risk { color: var(--p-badt); box-shadow: inset 0 0 0 1.5px var(--p-badt); }
   .advisor .ask { flex: none; border-top: 1px solid var(--p-hair); padding-top: var(--spacing-4); margin-top: var(--spacing-2); }
   .ask { display: flex; gap: var(--spacing-3); flex-wrap: wrap; }
+  .ask-msg { flex-basis: 100%; margin: 0; font-size: var(--text-caption); color: var(--p-warnt, #e0a100); }
   .ask-scope { display: inline-flex; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 999px; padding: 2px; flex: none; }
   .ask-scope button { border: 0; background: transparent; color: var(--p-mu); font: inherit; font-size: var(--text-caption);
     padding: 4px 12px; border-radius: 999px; cursor: pointer; }
@@ -841,6 +842,9 @@
     </div>
     <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Send to Claude</button>
     <button class="btn btn-ghost btn-sm" type="button" id="ask-sum">Summarize so far</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="ask-shot" title="Takes one picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers.">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ask about the screen</button>
+    <p class="ask-msg" id="ask-msg" role="status" hidden></p>
   </form>
 </aside>
 </div>
@@ -1270,6 +1274,19 @@ async function ask(text, scope) {
 }
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text").value); });
 $("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners.", "full"));
+$("ask-shot").addEventListener("click", async () => {
+  const b = $("ask-shot"), msg = $("ask-msg");
+  b.disabled = true; b.classList.add("busy"); msg.hidden = true;
+  try {
+    const r = await post("/ask", {text: $("ask-text").value.trim(), scope: askScope, screen: true});
+    if (r.ok) $("ask-text").value = "";
+    else {
+      let t = "Couldn't take the picture of Zoom's window.";
+      try { t = (await r.json()).error || t; } catch (e) {}
+      msg.textContent = t; msg.hidden = false; setTimeout(() => { msg.hidden = true; }, 8000);
+    }
+  } finally { b.disabled = false; b.classList.remove("busy"); }
+});
 
 /* ---- transcript ---- */
 async function copyText(textPromise, b, label) {

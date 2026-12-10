@@ -178,7 +178,8 @@ while True:
         text = one_line(q.get("text", ""))
         if text:
             sess = f" session={one_line(q['session'])}" if q.get("session") else (" scope=full" if q.get("scope") == "full" else "")
-            emit(f"ASK id={one_line(q.get('id', '?'))} model={model}{sess} :: {text}")
+            shot = " shot=1" if q.get("shot") else ""
+            emit(f"ASK id={one_line(q.get('id', '?'))} model={model}{sess}{shot} :: {text}")
 
     for lk in lookups.read():
         if lk.get("state") == "cancelled":

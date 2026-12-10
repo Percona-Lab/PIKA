@@ -566,6 +566,33 @@ def open_lookups():
 MEETING = {"on": False, "app": "", "how": "", "since": None, "names_access": None}
 SPEAKERS_HELPER = ROOT / "bin" / "zoom-speakers"
 ACCESS_HELPER = ROOT / "bin" / "pika-access"
+SHOT_HELPER = ROOT / "bin" / "zoom-shot"
+SHOTS = ROOT / "advisor-work" / "shots"      # one picture per screen question, deleted once answered
+
+
+def zoom_shot(aid):
+    """Take one picture of Zoom's meeting window for ask `aid`. (ok, error message)"""
+    if not SHOT_HELPER.exists():
+        return False, "This Mac doesn't have the screen helper yet. Update PIKA."
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    os.chmod(SHOTS, 0o700)
+    now = time.time()
+    for old in SHOTS.glob("*.png"):              # never keep a picture longer than an hour
+        try:
+            if now - old.stat().st_mtime > 3600:
+                old.unlink()
+        except OSError:
+            pass
+    try:
+        r = subprocess.run([str(SHOT_HELPER), str(SHOTS / f"{aid}.png")], capture_output=True, text=True, timeout=12)
+        res = json.loads(r.stdout or "{}")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        res = {}
+    if res.get("ok"):
+        return True, ""
+    return False, {"no-zoom-window": "No Zoom meeting window is open on screen.",
+                   "denied": "PIKA needs Screen Recording permission to see the share. Open Set up PIKA."
+                   }.get(res.get("error"), "Couldn't take the picture of Zoom's window.")
 BG_APP = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"
 PANES = {"screen": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility", "microphone": "Privacy_Microphone"}
 _access = {"t": 0.0, "v": None}
@@ -1076,12 +1103,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(out).encode(), "application/json")
         if u.path == "/ask":
             text = " ".join(str(body.get("text", "")).split())[:1000]
+            if not text and body.get("screen"):
+                text = "What's on the shared screen? Give the key point, and one thing worth asking about it."
             if not text:
                 return self._send(400, b"empty", "text/plain")
             ask = {"id": secrets.token_hex(3), "text": text,
                    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
             if body.get("scope") == "full":
                 ask["scope"] = "full"                  # read the whole meeting, not only recent lines
+            if body.get("screen"):                     # one still picture of Zoom's window, for this question only
+                ok, err = zoom_shot(ask["id"])
+                if not ok:
+                    return self._send(409, json.dumps({"error": err}).encode(), "application/json")
+                ask["shot"] = 1
             past = str(body.get("session") or "")[:40]
             if past:                                   # asked from History, about that session
                 data = sessions.load()
