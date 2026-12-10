@@ -10,6 +10,9 @@
    "Shorter advice cards, made for reading mid-call: a few-word title, at most about 25 words, lists as 3 short lines. Questions asked after the call from History can still get a fuller answer",
    "Lists in advice cards show as real bullets, one item per line, including on older cards",
    "Short lines like \"Again,\" (too short for a voice print) now take the voice speaking just before and after them, so they show that person's name; when the voices around them differ they show the plain label instead of a wrong guessed name"
+  ],
+  "fixes": [
+   "Mac notifications: the menu now says what they're for, and if your browser blocks them it says why and how to allow them, instead of doing nothing. Turning them on sends a test alert"
   ]
  },
  {

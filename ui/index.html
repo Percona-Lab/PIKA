@@ -422,6 +422,8 @@
   .advisor .ib:hover, .actions .ib:hover { background: var(--p-alt); border-color: var(--p-mu); }
   .menu-pop[hidden] { display: none; }
   .card-list { margin: 4px 0 0; padding-left: 1.2em; }
+  .mi-cap { display: block; font-size: 11px; color: var(--p-mu); font-weight: 400; line-height: 1.35; margin-top: 2px; white-space: normal; }
+  .mi.warn .mi-cap { color: var(--p-warnt, #f5a524); }
   .card-list li { margin: 2px 0; }
   .card-list li::marker { color: var(--p-purt, var(--p-pur)); }
   div.body > p, li > div > p { margin: 0 0 4px; }
@@ -903,7 +905,7 @@
             <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
-          <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications</span></button>
+          <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications<small class="mi-cap" id="notify-msg">Alerts you to new advice when PIKA isn't in front</small></span></button>
           <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
           <button type="button" class="mi" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Wide panel</span></button>
           <button type="button" class="mi" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hide panel</span></button>
@@ -1027,16 +1029,28 @@ function renderNotify() {
   const b = $("notify");
   b.setAttribute("aria-pressed", String(notifyOn));
   b.title = "Mac notifications for new advice: " + (notifyOn ? "on. Click to turn off." : "off. Click to turn on.");
+  b.classList.remove("warn");
+  $("notify-msg").textContent = "Alerts you to new advice when PIKA isn't in front";
+}
+function notifyProblem(text) {
+  $("notify").classList.add("warn");
+  $("notify-msg").textContent = text;
 }
 $("notify").addEventListener("click", async () => {
-  if (!("Notification" in window)) { $("notify").title = "This browser can't show notifications."; return; }
+  if (!("Notification" in window)) return notifyProblem("This browser can't show notifications. Open PIKA in Chrome or Safari.");
   if (!notifyOn && Notification.permission !== "granted") {
     const r = await Notification.requestPermission();
-    if (r !== "granted") { $("notify").title = "Notifications are blocked for PIKA. Allow them in the browser's site settings."; return; }
+    if (r !== "granted") return notifyProblem(Notification.permission === "denied"
+      ? "Your browser blocked them. Click the icon left of the address bar (or Chrome's ⋮ > App info in the PIKA app), allow Notifications, then try again."
+      : "Your browser didn't ask. Allow notifications for pika.localhost in its site settings, then try again.");
   }
   notifyOn = !notifyOn;
   try { localStorage.setItem("pika-notify", notifyOn ? "1" : "0"); } catch (e) {}
   renderNotify();
+  if (notifyOn) {
+    try { new Notification("PIKA notifications are on", {body: "New advice will show here when PIKA isn't in front.", icon: "/ui/icons/icon-192.png"}); } catch (e) {}
+    $("notify-msg").textContent = "On. No test alert? Check System Settings > Notifications for your browser.";
+  }
 });
 renderNotify();
 function looking() { return document.visibilityState === "visible" && document.hasFocus(); }
