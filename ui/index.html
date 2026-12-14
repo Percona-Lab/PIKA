@@ -920,7 +920,7 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-iconbtn:hover { color: var(--p-badt); background: color-mix(in srgb, var(--p-badt) 12%, transparent); }
 .ta-x { position: relative; display: inline-flex; flex: none; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--p-mu); cursor: pointer; opacity: 0; }
 .ta-x svg { width: 14px; height: 14px; }
-.ta-row:hover .ta-x, .ta-x:focus-visible { opacity: 1; }
+.ta-row:hover .ta-x, .ta-x:focus-visible, .ta-x.always { opacity: 1; }
 .ta-x:hover { color: var(--p-badt); background: color-mix(in srgb, var(--p-badt) 12%, transparent); }
 .ta-row:not(.open) > .ta-line + .ta-x { margin-left: auto; }
 .ta-x[data-tip]:hover::after, .ta-x[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5;
@@ -2029,7 +2029,7 @@ function tkRow(t) {
     if (t.mine === false) row.append(el("span", "ta-who", "someone else's"));
     if (t.due && !t.done) row.append(el("span", "ta-due" + (t.overdue ? " late" : t.today ? " now" : ""), tkDueText(t.due)));
     if (t.done) row.append(el("span", "ta-due", "Done " + (tkDate(t.done) || new Date()).toLocaleDateString([], {month: "short", day: "numeric"})));
-    const x = el("button", "ta-x"); x.type = "button";
+    const x = el("button", "ta-x" + (t.mine === false ? " always" : "")); x.type = "button";   // someone else's: always offer to trash it
     x.innerHTML = TK_ICON('<path d="M6 6l12 12M18 6 6 18"/>');
     x.dataset.tip = t.own ? "Move to Trash" : "Not a real task, or someone else's you don't need to follow? Move it to Trash. Find tasks won't add it back, and you can restore it from Trash";
     x.setAttribute("aria-label", "Move to Trash");
