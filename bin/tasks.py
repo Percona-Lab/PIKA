@@ -79,15 +79,15 @@ def all_tasks(removed=False):
             "id": c["id"], "title": e.get("title") or c.get("title", ""),
             "notes": e["notes"] if "notes" in e else c.get("body", ""), "ts": c.get("ts"),
             "session": sid, "call": names.get(sid, ""), "due": e["due"] if "due" in e else c.get("due"),
-            "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")),
+            "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")), "removed": e.get("deleted"),
         }, now))
-    for o in [] if removed else st["own"]:
-        if o.get("deleted"):
+    for o in st["own"]:
+        if bool(o.get("deleted")) != removed:
             continue
         out.append(_finish({
             "id": o["id"], "title": o.get("title", ""), "notes": o.get("notes", ""), "ts": o.get("ts"),
             "session": o.get("session", ""), "call": names.get(o.get("session", ""), ""), "due": o.get("due"),
-            "done": o.get("done"), "mine": True, "own": True, "after": False,
+            "done": o.get("done"), "mine": True, "own": True, "after": False, "removed": o.get("deleted"),
         }, now))
     out.sort(key=lambda r: r.get("ts") or "", reverse=True)
     return out
@@ -125,7 +125,7 @@ def add(title, due=None, notes="", session=""):
 
 def removed_titles(session):
     """Titles of tasks from this call that the user removed as not real: a later scan must not add them back."""
-    return [t["title"] for t in all_tasks(removed=True) if t["session"] == session]
+    return [t["title"] for t in all_tasks(removed=True) if t["session"] == session and not t["own"]]
 
 
 def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
@@ -151,7 +151,7 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
         if notes is not None:
             e["notes"] = str(notes)[:2000]
         if deleted:
-            e["deleted"] = True
+            e["deleted"] = now_iso()
         elif deleted is False:
             e.pop("deleted", None)
         _save(st)

@@ -1417,7 +1417,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/tasks":                     # every action item, tagged with its call
             scans = tasks_scans()
             return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat(),
-                                               "mode": tasks_mode(), "scans": scans,
+                                               "mode": tasks_mode(), "scans": scans, "trash": tasks.all_tasks(removed=True),
                                                "scanning": sorted(k for k, v in scans.items() if not v["done"]),
                                                "candidates": scan_candidates()}).encode(), "application/json")
         if u.path == "/sessions":
