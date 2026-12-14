@@ -795,6 +795,13 @@
 .tk-due.late input { border-color: var(--p-badt); color: var(--p-badt); }
 .tk-empty, .tk-note { font-size: 13px; color: var(--p-mu); }
 .tk-note { margin-top: 18px; }
+.opus-warn { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px;
+             border: 1px solid color-mix(in srgb, var(--p-warnt, #e6a23c) 55%, transparent);
+             background: color-mix(in srgb, var(--p-warnt, #e6a23c) 10%, transparent); font-size: var(--text-caption); }
+.opus-warn[hidden] { display: none; }
+.opus-warn svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--p-warnt, #e6a23c); }
+.opus-warn .ow-txt { flex: 1 1 220px; min-width: 0; }
+.opus-warn .ow-acts { display: flex; align-items: center; gap: 12px; }
 </style>
 </head>
 <body>
@@ -969,7 +976,7 @@
       <select class="select" id="model" aria-label="Advice model" title="Which Claude model writes advice. Haiku is fastest and uses the least; your choice is remembered.">
         <option value="haiku" selected>Haiku: fastest</option>
         <option value="sonnet">Sonnet: balanced</option>
-        <option value="opus">Opus: deepest</option>
+        <option value="opus">Opus: deepest (uses limits fast)</option>
       </select>
       <details class="menu" id="adv-menu">
         <summary class="ib ib-sm" aria-label="Advice options" title="Advice options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
@@ -1012,6 +1019,11 @@
       </div>
       <p class="u-txt" id="u-txt"></p>
     </div>
+  </div>
+  <div class="opus-warn" id="opus-warn" hidden role="status">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>
+    <span class="ow-txt"><b>Opus uses your Claude limits very quickly</b> when it follows the whole call. We recommend turning live advice off and asking Opus when you need it, or using Sonnet for live advice.</span>
+    <span class="ow-acts"><button class="btn btn-primary btn-sm" type="button" id="ow-off">Ask on demand</button><button class="linkbtn" type="button" id="ow-sonnet">Use Sonnet</button></span>
   </div>
   <div class="brief-offer" id="brief-offer" hidden role="status">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span id="bo-txt"></span>
@@ -1071,6 +1083,7 @@ function setAdvisor(st) {
   if (!st) return;
   if ("enabled" in st) $("adv-on").checked = !!st.enabled;
   if (st.model) $("model").value = st.model;
+  opusWarn();
   setConns(st);
   if (st.usage) setUsage(st.usage);
   if ("linked" in st) {
@@ -1105,8 +1118,12 @@ function setAdvisor(st) {
     }
   }
 }
-$("adv-on").addEventListener("change", () => post("/advisor", {enabled: $("adv-on").checked}));
-$("model").addEventListener("change", () => post("/advisor", {model: $("model").value}));
+$("adv-on").addEventListener("change", () => { opusWarn(); post("/advisor", {enabled: $("adv-on").checked}); });
+$("model").addEventListener("change", () => { opusWarn(); post("/advisor", {model: $("model").value}); });
+/* Opus on every batch of a call burns through usage limits; on demand it's affordable. */
+function opusWarn() { $("opus-warn").hidden = !($("model").value === "opus" && $("adv-on").checked) || POP === "words" || POP === "brief"; }
+$("ow-off").addEventListener("click", () => { $("adv-on").checked = false; opusWarn(); post("/advisor", {enabled: false}); $("ask-text").focus(); });
+$("ow-sonnet").addEventListener("click", () => { $("model").value = "sonnet"; opusWarn(); post("/advisor", {model: "sonnet"}); });
 
 /* ---- new advice: Mac notifications while you look elsewhere, and a title that says so ---- */
 let notifyOn = false, unseen = 0;

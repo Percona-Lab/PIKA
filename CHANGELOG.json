@@ -5,7 +5,8 @@
   "features": [
    "Tasks: every action item Claude notes in a call lands in a task list, tagged with the call it came from. Tick them off, set due dates, see what's overdue, and look back by week; the Tasks button shows how many are open or overdue. Claude now adds a due date when one is said, and notes whether it's yours. In the Claude app, ask \"what are my overdue PIKA tasks?\" or \"mark that one done\"",
    "Reply to Claude: every answer to your question has a Reply link, so you can ask a follow-up and keep the conversation in one card. Claude sees the earlier questions and answers in that thread",
-   "Pick the model for briefs: next to Get brief, or in Settings under Meetings. Opus by default, since a brief is one careful run per meeting; your choice is remembered and also used by Brief me on my next meeting"
+   "Pick the model for briefs: next to Get brief, or in Settings under Meetings. Opus by default, since a brief is one careful run per meeting; your choice is remembered and also used by Brief me on my next meeting",
+   "A warning when live advice runs on Opus: it uses your Claude limits very quickly when it follows the whole call. One click turns live advice off so you can ask Opus on demand, or switches live advice to Sonnet"
   ],
   "fixes": [
    "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)",
@@ -16,7 +17,8 @@
    "Reply to Claude's answers, in a thread",
    "Choose the model for briefs (Opus by default)",
    "Fix: briefs can search past PIKA calls",
-   "Fold pop-outs to their title bar"
+   "Fold pop-outs to their title bar",
+   "A warning when live advice runs on Opus"
   ]
  },
  {
