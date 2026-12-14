@@ -818,6 +818,30 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-sec { margin: 18px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
 .ta-dot { width: 8px; height: 8px; margin: 0 5px; border-radius: 50%; border: 1.5px solid var(--p-purt); flex: none; }
 .ta-callnav { font-size: 13px; }
+.ta-ctime { width: 54px; white-space: nowrap; flex: none; font-size: 11px; color: var(--p-mu); font-variant-numeric: tabular-nums; }
+.ta-n.ta-nopen { color: var(--p-carbon, #282727); background: var(--p-yellow, #f6fe54); border-radius: 9px; padding: 0 6px; font-weight: 600; }
+.ta-cg { margin: 10px 0 14px; border: 1px solid var(--p-hair); border-radius: 8px; padding: 4px 10px 6px; background: var(--p-card, transparent); }
+.ta-cgh { display: flex; align-items: center; gap: 8px; }
+.ta-cgtog { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 2px; border: 0; background: none; color: var(--p-tx); font: inherit; text-align: left; cursor: pointer; }
+.ta-cgtog .ta-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ta-cgname { flex: none; max-width: 60%; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-chev { color: var(--p-mu); display: inline-block; transition: transform .15s; }
+.ta-cg.open .ta-chev { transform: rotate(90deg); }
+.ta-cgacts { display: flex; gap: 4px; flex: none; }
+.ta-cgsum { display: none; margin: 0 4px 8px; padding: 10px 12px; border-left: 3px solid var(--p-yellow, #f6fe54); background: var(--p-well); border-radius: 4px; font-size: 14px; }
+.ta-cg.open .ta-cgsum { display: block; }
+.ta-cg .ta-list { border-top: 1px solid var(--p-hair); }
+.ta-sumh { margin: 0 0 4px; font-weight: 600; font-size: 14px; }
+.ta-sumh + .ta-sumh, ul + .ta-sumh, div + .ta-sumh { margin-top: 10px; }
+.ta-dec { margin: 0; padding-left: 18px; }
+.ta-panel { margin-top: 26px; border: 1px solid var(--p-hair); border-radius: 8px; }
+.ta-seg { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--p-hair); }
+.ta-seg button { border: 0; background: none; color: var(--p-mu); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+.ta-seg button.on { background: var(--p-tint); color: var(--p-tx); }
+.ta-pbody { padding: 14px 16px; font-size: 14px; }
+.ta-pbody .past-ask { margin: 0; padding: 0; border: 0; }
+.ta-pbody .det-actions { margin-bottom: 10px; }
+.ta-empty-call { margin-top: 8px; }
 .ta-opts { margin-top: auto; padding: 16px 6px 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--p-hair); }
 .ta-sw { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
 .ta-sw small { display: block; font-size: 11px; color: var(--p-mu); margin-top: 2px; line-height: 1.35; }
@@ -1683,7 +1707,8 @@ function addCard(c, pending, fresh) {
 
 /* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
 const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", mode: null,
-            scans: {}, scanning: [], candidates: [], trash: [], tidy: {}, editing: "", loaded: false};
+            scans: {}, scanning: [], candidates: [], trash: [], tidy: {}, editing: "", loaded: false,
+            sessions: [], tab: "summary", open: new Set(JSON.parse(localStorage.getItem("pika-tk-open") || "[]")), detail: {}};
 const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
 const tkLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const tkDue = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -1697,6 +1722,8 @@ async function loadTasks() {
   const r = await fetch("/tasks", {cache: "no-store"}).catch(() => null);
   if (!r || !r.ok) return false;
   const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date());
+  const sr = await fetch("/sessions", {cache: "no-store"}).catch(() => null);
+  if (sr && sr.ok) TK.sessions = ((await sr.json()).sessions || []).filter((x) => x.lines || x.zoom);
   TK.trash = d.trash || []; TK.tidy = d.tidy || {}; TK.mode = d.mode || null; TK.scans = d.scans || {}; TK.scanning = d.scanning || []; TK.candidates = d.candidates || []; TK.loaded = true;
   tkBadge(); tkPoll(); return true;
 }
@@ -1737,15 +1764,19 @@ function tkNav() {
     b.addEventListener("click", () => { TK.view = k; TK.call = ""; tkDraw(); });
     side.append(b);
   }
-  const calls = new Map();
-  for (const t of vis) if (t.session) { const c = calls.get(t.session) || {name: t.call || "Untitled call", open: 0, last: t.ts};
-    if (!t.done) c.open++; if ((t.ts || "") > (c.last || "")) c.last = t.ts; calls.set(t.session, c); }
-  const list = [...calls.entries()].sort((a, b) => (b[1].last || "").localeCompare(a[1].last || "")).slice(0, 40);
-  if (list.length) side.append(el("p", "ta-sec", "Calls"));
+  const calls = tkCalls(vis), week = Date.now() - 7 * 86400000;
+  const list = [...calls.entries()].filter(([, c]) => c.open || (tkDate(c.started) || 0) > week)
+    .sort((a, b) => (b[1].started || b[1].last || "").localeCompare(a[1].started || a[1].last || "")).slice(0, 40);
+  let sec = "";
   for (const [sid, c] of list) {
+    const d = tkDate(c.started), today = d && tkLocal(d) === tkLocal(new Date());
+    const s2 = !d ? "Calls" : today ? "Calls · today" : "Earlier";
+    if (s2 !== sec) { side.append(el("p", "ta-sec", s2)); sec = s2; }
     const b = el("button", "ta-nav ta-callnav" + (TK.call === sid ? " on" : "")); b.type = "button"; b.title = c.name;
-    b.append(el("span", "ta-dot"), el("span", "ta-lab", c.name)); if (c.open) b.append(el("span", "ta-n", String(c.open)));
-    b.addEventListener("click", () => { TK.call = sid; tkDraw(); });
+    b.append(el("span", "ta-ctime", d ? (today ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : d.toLocaleDateString([], {weekday: "short"})) : ""),
+             el("span", "ta-lab", c.name));
+    b.append(c.open ? el("span", "ta-n ta-nopen", String(c.open)) : el("span", "ta-n", c.total ? "\u2713" : ""));
+    b.addEventListener("click", () => { TK.call = sid; TK.tab = "summary"; tkDraw(); });
     side.append(b);
   }
   const opts = el("div", "ta-opts");
@@ -1856,10 +1887,10 @@ function tkDraw() {
   tkNav();
   const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
   const head = el("div", "ta-head");
-  const callName = TK.call && ((vis.find((t) => t.session === TK.call) || {}).call || "Untitled call");
+  const callName = TK.call && ((tkCalls(vis).get(TK.call) || {}).name || "Untitled call");
   head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review"}[TK.view]));
-  if (TK.call) { const o = el("button", "linkish ta-open", "Open the call"); o.type = "button";
-    o.addEventListener("click", () => openSession(TK.call)); head.append(o);
+  if (TK.call) { const cc = tkCalls(vis).get(TK.call) || {};
+    if (cc.started) head.append(el("span", "ta-when", tkCallMeta(cc)));
     if (TK.mode !== "off") {
       const sc = TK.scans[TK.call], busy = TK.scanning.includes(TK.call);
       const f = el("button", "btn btn-sm ta-callscan", busy ? "Reading this call\u2026" : sc ? "Find tasks again" : "Find tasks in this call");
@@ -1902,13 +1933,21 @@ function tkDraw() {
   let shown = 0;
   if (TK.call) {
     const mine = vis.filter((t) => t.session === TK.call);
-    group("", mine.filter((t) => !t.done).sort(byDue)); group("Done", mine.filter((t) => t.done)); shown = mine.length;
+    group("", mine.filter((t) => !t.done).sort(byDue)); group("Done", mine.filter((t) => t.done));
+    if (!mine.length) main.append(el("p", "ta-empty ta-empty-call", "No tasks from this call."));
+    main.append(tkCallPanel(TK.call)); return;
   } else if (TK.view === "today") {
     const late = open.filter((t) => t.overdue).sort(byDue), now = open.filter((t) => t.today && !t.overdue);
     group(late.length ? "Overdue" : "", late, "late"); group(late.length && now.length ? "Today" : "", now);
     shown = late.length + now.length;
     const fresh = open.filter((t) => !t.due && Date.now() - (tkDate(t.ts) || 0) < 86400000 * 2);
-    if (fresh.length) { group("New from your calls", fresh); shown += fresh.length; }
+    const own = fresh.filter((t) => !t.session), by = new Map(), info = tkCalls(vis);
+    for (const t of fresh.filter((t) => t.session)) { if (!by.has(t.session)) by.set(t.session, []); by.get(t.session).push(t); }
+    if (own.length) group("New tasks", own);
+    if (by.size) main.append(el("h2", "ta-g", "From your calls"));
+    for (const [sid, rows] of [...by.entries()].sort((a, b) => ((info.get(b[0]) || {}).started || "").localeCompare((info.get(a[0]) || {}).started || "")))
+      main.append(tkCallGroup(sid, info.get(sid) || {name: rows[0].call || "Untitled call"}, rows.sort(byDue)));
+    shown += fresh.length;
   } else if (TK.view === "upcoming") {
     const up = open.filter((t) => t.due && !t.today).sort(byDue), days = new Map();
     for (const t of up) { if (!days.has(t.due)) days.set(t.due, []); days.get(t.due).push(t); }
@@ -1931,6 +1970,117 @@ function tkDraw() {
     anytime: "All done.", logbook: "Completed tasks show here."}[TK.view] || "No tasks."
     : TK.mode === "off" ? "No tasks yet. Add your own above." : TK.mode === "auto" ? "No tasks yet. Claude adds them when each call ends, or click Find tasks to read your recent calls."
     : "No tasks yet. Click Find tasks to have Claude read your recent calls, or add your own above."));
+}
+/* Calls in the Tasks window: each call's tasks, with its summary, transcript and a chat about it. */
+function tkCalls(vis) {                               // session id -> {name, started, people, open, total}
+  const m = new Map();
+  for (const s of TK.sessions) m.set(s.id, {name: s.name || untitled(s), started: s.started, people: s.people, open: 0, total: 0});
+  for (const t of vis) if (t.session) { const c = m.get(t.session) || {name: t.call || "Untitled call", open: 0, total: 0, last: t.ts};
+    c.total++; if (!t.done) c.open++; m.set(t.session, c); }
+  return m;
+}
+function tkCallMeta(c) {
+  const d = tkDate(c.started), o = (c.people || {}).others || [], who = o.slice(0, 3).join(", ") + (o.length > 3 ? " +" + (o.length - 3) : "");
+  return [d && (tkLocal(d) === tkLocal(new Date()) ? "" : d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"}) + " ")
+            + d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}), who].filter(Boolean).join(" · ");
+}
+async function tkDetail(sid, fresh) {
+  if (!fresh && TK.detail[sid]) return TK.detail[sid];
+  const r = await fetch("/sessions/" + encodeURIComponent(sid), {cache: "no-store"}).catch(() => null);
+  if (!r || !r.ok) return null;
+  const d = await r.json(), last = new Map();
+  (d.cards || []).forEach((c, i) => { if (c.ask) last.set(c.ask, i); });
+  d.kept = (d.cards || []).filter((c, i) => !c.ask || last.get(c.ask) === i);
+  return (TK.detail[sid] = d);
+}
+const TK_SUM_Q = "Summarize this call in a few bullets.";
+function tkSummary(sid, host) {                       // Claude's summary of the call, its decisions, or a button to ask
+  host.replaceChildren(el("p", "ta-fine", "Loading…"));
+  tkDetail(sid).then((d) => {
+    if (!d) { host.replaceChildren(el("p", "ta-fine", "Couldn't load this call.")); return; }
+    const sums = d.kept.filter((c) => c.session === sid && c.kind === "reply" && /^summari[sz]e/i.test(c.q || ""));
+    const waiting = (d.asks || []).some((a) => a.session === sid && /^summari[sz]e/i.test(a.text || "") && !d.kept.some((c) => c.ask === a.id));
+    const dec = d.kept.filter((c) => !c.session && c.kind === "decision");
+    const out = [];
+    if (sums.length) { const c = sums[sums.length - 1]; out.push(el("p", "ta-sumh", c.title || "Summary")); if (c.body) out.push(bodyEl(c.body)); }
+    else if (waiting) { const p = el("p", "ta-fine"); const sp = el("span", "spin"); sp.setAttribute("aria-hidden", "true");
+      p.append(sp, " Claude is reading the call. Usually under a minute."); out.push(p); }
+    else { const p = el("p", "ta-fine", (d.lines || []).length + " lines, no summary yet. ");
+      const b = el("button", "btn btn-sm btn-primary", "Summarize"); b.type = "button"; b.title = "Claude reads this call and writes a short summary. Uses your Claude limits.";
+      b.addEventListener("click", async () => { b.disabled = true; const r = await post("/ask", {text: TK_SUM_Q, session: sid});
+        if (r && r.ok) { delete TK.detail[sid]; tkSummary(sid, host); } else b.disabled = false; });
+      p.append(b); out.push(p); }
+    if (dec.length) { out.push(el("p", "ta-sumh", "Decided"));
+      const ul = el("ul", "ta-dec"); for (const c of dec) ul.append(el("li", null, c.title || "")); out.push(ul); }
+    host.replaceChildren(...out);
+  });
+}
+function tkCallGroup(sid, c, rows) {                  // Today: one call's open tasks, its summary a click away
+  const box = el("section", "ta-cg" + (TK.open.has(sid) ? " open" : ""));
+  const h = el("div", "ta-cgh");
+  const tog = el("button", "ta-cgtog"); tog.type = "button"; tog.setAttribute("aria-expanded", String(TK.open.has(sid)));
+  tog.title = "Show or hide this call's summary";
+  tog.append(el("span", "ta-chev", "▸"), el("span", "ta-cgname", c.name), el("span", "ta-when", tkCallMeta(c)));
+  const sum = el("div", "ta-cgsum");
+  tog.addEventListener("click", () => { const on = !TK.open.has(sid); on ? TK.open.add(sid) : TK.open.delete(sid);
+    localStorage.setItem("pika-tk-open", JSON.stringify([...TK.open].slice(-40)));
+    box.classList.toggle("open", on); tog.setAttribute("aria-expanded", String(on)); if (on) tkSummary(sid, sum); });
+  const acts = el("span", "ta-cgacts");
+  for (const [tab, lab] of [["transcript", "Transcript"], ["chat", "Chat"]]) {
+    const b = el("button", "btn btn-ghost btn-sm", lab); b.type = "button";
+    b.addEventListener("click", () => { TK.call = sid; TK.tab = tab; tkDraw(); $("ta-main").querySelector(".ta-panel")?.scrollIntoView({block: "start"}); });
+    acts.append(b);
+  }
+  h.append(tog, acts); box.append(h, sum);
+  if (TK.open.has(sid)) tkSummary(sid, sum);
+  const ul = el("div", "ta-list"); for (const t of rows) ul.append(tkRow(t)); box.append(ul);
+  return box;
+}
+function tkCallPanel(sid) {                           // a call's page: Summary · Transcript · Chat
+  const box = el("section", "ta-panel"), seg = el("div", "ta-seg"), body = el("div", "ta-pbody");
+  seg.setAttribute("role", "tablist");
+  for (const [k, lab] of [["summary", "Summary"], ["transcript", "Transcript"], ["chat", "Chat with this call"]]) {
+    const b = el("button", TK.tab === k ? "on" : "", lab); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(TK.tab === k));
+    b.addEventListener("click", () => { TK.tab = k; for (const x of seg.children) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); } fill(); });
+    seg.append(b);
+  }
+  box.append(seg, body);
+  function fill() {
+    if (TK.tab === "summary") { tkSummary(sid, body); return; }
+    body.replaceChildren(el("p", "ta-fine", "Loading…"));
+    tkDetail(sid).then((d) => {
+      if (!d) { body.replaceChildren(el("p", "ta-fine", "Couldn't load this call.")); return; }
+      if (TK.tab === "chat") { body.replaceChildren(askPastBox(d.session, d.kept, d.asks || [])); body.querySelector(".past-in")?.focus(); return; }
+      const acts = el("div", "det-actions");
+      const copy = el("button", "btn btn-ghost btn-sm", "Copy transcript"); copy.type = "button";
+      copy.addEventListener("click", () => copyText(fetch("/transcript?session=" + encodeURIComponent(sid))
+        .then((x) => { if (!x.ok) throw new Error("empty"); return x.text(); }), copy, "Copy transcript"));
+      const dl = el("a", "btn btn-ghost btn-sm", "Download"); dl.href = "/transcript?download=1&session=" + encodeURIComponent(sid); dl.style.textDecoration = "none";
+      const all = el("button", "btn btn-ghost btn-sm", "Open in History"); all.type = "button"; all.addEventListener("click", () => openSession(sid));
+      acts.append(copy, dl, all);
+      const out = [acts];
+      if (d.zoom && d.zoom.lines && d.zoom.lines.length) {
+        out.push(el("p", "det-h", "Zoom transcript, with names"));
+        const zl = el("ul", "lines det-lines zoom-lines"); zl.style.maxHeight = "none";
+        for (const z of d.zoom.lines) { const li = el("li"); li.append(el("span", "chip named", z.name || "?"), el("span", "t", zoomClock(z.start)), el("span", null, z.text)); zl.append(li); }
+        out.push(zl);
+      } else if ((d.lines || []).length) {
+        let map = d.names || {};
+        const ul = el("ul", "lines det-lines"); ul.style.maxHeight = "none";
+        const ctx = {sid, names: () => map, root: () => ul, people: () => d.people || [], set: (m) => { map = m || {}; d.names = map; }};
+        d.lines.forEach((ln) => ul.append(lineRow(ln, ctx))); out.push(ul);
+      } else out.push(el("p", "ta-fine", "Nothing was said in this call."));
+      body.replaceChildren(...out);
+    });
+  }
+  fill();
+  return box;
+}
+function tkCallEvent(sid) {                           // a question about a call, or its answer, arrived
+  delete TK.detail[sid];
+  if (TK.editing) return;
+  if (TK.call === sid && TK.tab === "chat") { PAST.refresh && PAST.sid === sid && PAST.refresh(); return; }
+  const main = $("ta-main"), y = main.scrollTop; tkDraw(); main.scrollTop = y;
 }
 function tkAdd() {
   const f = el("form", "ta-add"); f.autocomplete = "off";
@@ -2838,7 +2988,7 @@ function askPastBox(sess, cards, asks) {
   function draw(cs, as) {
     const answered = new Set(cs.filter((c) => c.ask).map((c) => c.ask));
     const items = [];
-    for (const a of as.filter((a) => a.session === sess.id && !answered.has(a.id)))
+    for (const a of as.filter((a) => a.session === sess.id && a.text && !answered.has(a.id)))     // not task scans
       items.push({t: a.ts, pending: true, q: a.text});
     for (const c of cs.filter((c) => c.session === sess.id)) items.push({t: c.ts, c});
     items.sort((x, y) => String(y.t).localeCompare(String(x.t)));     // newest first
@@ -2871,6 +3021,7 @@ function askPastBox(sess, cards, asks) {
 }
 const PAST = {sid: null, refresh: null, busy: false};
 function pastEvent(ev) {          // a History question or its answer: update that session's view only
+  if (POP === "tasks" && ev.session) tkCallEvent(ev.session);
   if (!$("drawer").hidden && drawerView === ev.session && PAST.sid === ev.session && PAST.refresh) PAST.refresh();
 }
 
