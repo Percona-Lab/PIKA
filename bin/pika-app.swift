@@ -232,6 +232,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
     let panel: NSPanel
     let web: WKWebView
     var onClose: (() -> Void)?
+    var unfolded: NSRect?            // set while folded up to its title bar
 
     init(view: String, handler: WKScriptMessageHandler) {
         self.view = view
@@ -260,7 +261,38 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         panel.delegate = self
         panel.center()
         panel.setFrameAutosaveName("PIKA-pop-\(view)")
+        // The yellow button folds the window up to its title bar instead of sending it to the Dock:
+        // a floating window on every desktop doesn't minimize reliably, and folded it stays where you put it.
+        if let b = panel.standardWindowButton(.miniaturizeButton) {
+            b.target = self
+            b.action = #selector(fold(_:))
+        }
         load()
+        panel.orderFrontRegardless()
+    }
+
+    @objc func fold(_ sender: Any?) {
+        if let r = unfolded {                                  // open it again
+            unfolded = nil
+            panel.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            panel.minSize = NSSize(width: 260, height: 180)
+            web.isHidden = false
+            panel.setFrame(NSRect(x: panel.frame.minX, y: panel.frame.maxY - r.height, width: panel.frame.width, height: r.height),
+                           display: true, animate: true)
+        } else {
+            let f = panel.frame
+            let bar = max(22, f.height - panel.contentLayoutRect.height)
+            unfolded = f
+            web.isHidden = true
+            panel.minSize = NSSize(width: 200, height: bar)
+            panel.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: bar)
+            panel.setFrame(NSRect(x: f.minX, y: f.maxY - bar, width: f.width, height: bar), display: true, animate: true)
+        }
+    }
+
+    func show() {
+        if unfolded != nil { fold(nil) }
+        if panel.isMiniaturized { panel.deminiaturize(nil) }
         panel.orderFrontRegardless()
     }
 
@@ -285,7 +317,10 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.load() }
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { load() }
-    func windowWillClose(_ n: Notification) { onClose?() }
+    func windowWillClose(_ n: Notification) {
+        if unfolded != nil { fold(nil) }                       // remember the open size, not the folded one
+        onClose?()
+    }
 }
 
 final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
@@ -299,7 +334,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var pops: [String: PopOut] = [:]
 
     func popOut(_ view: String) {
-        if let p = pops[view] { if p.panel.isMiniaturized { p.panel.deminiaturize(nil) }; p.panel.orderFrontRegardless(); return }
+        if let p = pops[view] { p.show(); return }
         let p = PopOut(view: view, handler: self)
         p.onClose = { [weak self] in self?.pops[view] = nil }
         pops[view] = p

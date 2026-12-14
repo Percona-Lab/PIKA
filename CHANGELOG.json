@@ -8,13 +8,13 @@
   ],
   "fixes": [
    "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)",
-   "Pop-out windows have a minimize button; clicking pop-out again brings a minimized one back"
+   "The yellow button on a pop-out window folds it up to its title bar, so it stays where you put it; click it again (or the pop-out button) to open it"
   ],
   "short": [
    "Reply to Claude's answers, in a thread",
    "Choose the model for briefs (Opus by default)",
    "Fix: briefs can search past PIKA calls",
-   "Fix: pop-outs can be minimized"
+   "Fold pop-outs to their title bar"
   ]
  },
  {
