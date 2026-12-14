@@ -1,5 +1,27 @@
 [
  {
+  "version": "2.20.0",
+  "date": "2026-12-15",
+  "features": [
+   "Tasks & calls: Tasks and History are now one window, opened with Tasks & calls on the main page. Today groups the tasks from your calls under the call they came from; click a call to see Claude's summary and its decisions, or click Summarize to get one",
+   "Each call has its own page: its tasks first, then Summary, Transcript (copy or download it) and Chat with this call, where you ask Claude about it",
+   "All calls: every call you recorded, by day, with a search across all your transcripts. The sidebar lists the last week's calls, even ones without tasks",
+   "Star a task to mark it urgent: it's highlighted and listed first on Today, with the name of its call",
+   "Drag tasks to put them in order: press a task and move it, and the others make room",
+   "Find tasks and Tidy up are at the top of the window"
+  ],
+  "fixes": [
+   "An unscheduled call just before a meeting no longer takes that meeting's name and attendees",
+   "A call's questions no longer show a stuck \"You asked undefined\" after Find tasks"
+  ],
+  "short": [
+   "Tasks & calls: one window for tasks, call summaries, transcripts and chat",
+   "Star urgent tasks; drag tasks into order",
+   "All calls, with search across every transcript",
+   "Fix: an ad hoc call no longer takes the next meeting's name"
+  ]
+ },
+ {
   "version": "2.19.15",
   "date": "2026-12-14",
   "features": [
