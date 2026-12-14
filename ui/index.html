@@ -2031,7 +2031,7 @@ function tkRow(t) {
     if (t.done) row.append(el("span", "ta-due", "Done " + (tkDate(t.done) || new Date()).toLocaleDateString([], {month: "short", day: "numeric"})));
     const x = el("button", "ta-x"); x.type = "button";
     x.innerHTML = TK_ICON('<path d="M6 6l12 12M18 6 6 18"/>');
-    x.dataset.tip = t.own ? "Move to Trash" : "Not a real task: move it to Trash. Find tasks won't add it back";
+    x.dataset.tip = t.own ? "Move to Trash" : "Not a real task, or someone else's you don't need to follow? Move it to Trash. Find tasks won't add it back, and you can restore it from Trash";
     x.setAttribute("aria-label", "Move to Trash");
     x.addEventListener("click", (e) => { e.stopPropagation(); tkRemove(t); });
     row.append(x);
