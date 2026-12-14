@@ -856,6 +856,10 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-star.on { color: var(--p-act); }
 .ta-star.on svg { fill: currentColor; }
 .ta-row.star { background: color-mix(in srgb, var(--p-act) 9%, transparent); box-shadow: inset 3px 0 0 var(--p-act); }
+.ta-rowcall { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-left: auto; padding: 1px 8px; border: 1px solid var(--p-hair); border-radius: 4px;
+               background: none; color: var(--p-mu); font: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; align-self: center; }
+.ta-rowcall:hover { color: var(--p-purt); border-color: var(--p-purt); }
+.ta-row.lifted .ta-rowcall { color: rgba(255,255,255,.85); border-color: rgba(255,255,255,.4); }
 .ta-g.starred { color: var(--p-act); }
 .ta-callrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; border: 0; border-bottom: 1px solid var(--p-hair);
               background: none; color: var(--p-tx); font: inherit; font-size: 14px; text-align: left; cursor: pointer; border-radius: 4px; }
@@ -1952,9 +1956,9 @@ function tkDraw() {
     if (!rows.length) main.append(el("p", "ta-empty", "Trash is empty."));
     return;
   }
-  const group = (title, rows, cls, key) => { if (!rows.length) return;
+  const group = (title, rows, cls, key, opt) => { if (!rows.length) return;
     if (title) main.append(el("h2", "ta-g" + (cls ? " " + cls : ""), title)); const ul = el("div", "ta-list");
-    for (const t of rows) ul.append(tkRow(t)); main.append(key ? tkSortable(ul, key) : ul); };
+    for (const t of rows) ul.append(tkRow(t, opt)); main.append(key ? tkSortable(ul, key) : ul); };
   const byDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (b.ts || "").localeCompare(a.ts || "");
   let shown = 0;
   if (TK.call) {
@@ -1964,7 +1968,7 @@ function tkDraw() {
     main.append(tkCallPanel(TK.call)); return;
   } else if (TK.view === "today") {
     const star = open.filter((t) => t.star).sort(tkByRank("srank"));
-    group("Starred", star, "starred", "srank"); shown += star.length;
+    group("Starred", star, "starred", "srank", {call: true}); shown += star.length;
     const rest = open.filter((t) => !t.star);
     const late = rest.filter((t) => t.overdue).sort(byDue), now = rest.filter((t) => t.today && !t.overdue);
     group(late.length ? "Overdue" : "", late, "late"); group(late.length && now.length ? "Today" : "", now);
@@ -2312,7 +2316,7 @@ function tkSortable(ul, key) {                        // press a task and drag i
   });
   return ul;
 }
-function tkRow(t) {
+function tkRow(t, opt) {
   const open = TK.editing === t.id;
   const row = el("div", "ta-row" + (open ? " open" : "") + (t.done ? " done" : "") + (t.overdue ? " late" : "")); row.dataset.id = t.id;
   if (!open) {                                        // one line: tick box, title, a note icon, the date
@@ -2325,6 +2329,12 @@ function tkRow(t) {
     if (t.mine === false) row.append(el("span", "ta-who", "someone else's"));
     if (t.due && !t.done) row.append(el("span", "ta-due" + (t.overdue ? " late" : t.today ? " now" : ""), tkDueText(t.due)));
     if (t.done) row.append(el("span", "ta-due", "Done " + (tkDate(t.done) || new Date()).toLocaleDateString([], {month: "short", day: "numeric"})));
+    if (opt && opt.call && t.session) {               // which call it's from, when the list mixes calls
+      const c = el("button", "ta-rowcall", t.call || "Untitled call"); c.type = "button"; c.title = t.call || "Untitled call";
+      c.setAttribute("aria-label", "Open the call: " + (t.call || "Untitled call"));
+      c.addEventListener("click", (e) => { e.stopPropagation(); TK.call = t.session; TK.tab = "summary"; tkDraw(); });
+      row.append(c);
+    }
     if (!t.done) row.append(tkStar(t));
     const x = el("button", "ta-x" + (t.mine === false ? " always" : "")); x.type = "button";   // someone else's: always offer to trash it
     x.innerHTML = TK_ICON('<path d="M6 6l12 12M18 6 6 18"/>');
