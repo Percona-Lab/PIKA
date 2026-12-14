@@ -843,7 +843,11 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-pbody .det-actions { margin-bottom: 10px; }
 .ta-empty-call { margin-top: 8px; }
 .ta-search { width: 100%; margin: 4px 0 6px; }
-.ta-row.lifted { position: relative; z-index: 2; background: var(--p-tint2); color: var(--p-tx); box-shadow: 0 6px 18px rgba(0,0,0,.35); border-radius: 6px; }
+.ta-row.lifted { z-index: 50; background: var(--p-pur); color: #fff; box-shadow: 0 8px 22px rgba(0,0,0,.4); border-radius: 6px; pointer-events: none; }
+.ta-row.lifted .ta-cb { border-color: rgba(255,255,255,.7); }
+.ta-row.lifted .ta-due, .ta-row.lifted .ta-who { color: rgba(255,255,255,.8); }
+.ta-row.picked { background: var(--p-tint2); border-radius: 6px; transition: background .6s; }
+.ta-gap { border-radius: 6px; background: color-mix(in srgb, var(--p-tx) 8%, transparent); }
 .ta-row.lifted .ta-star, .ta-row.lifted .ta-x { opacity: 0; }
 body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select: none !important; }
 .ta-star { flex: none; width: 22px; height: 22px; padding: 2px; border: 0; background: none; color: var(--p-mu); cursor: pointer; opacity: 0; transition: opacity .15s; }
@@ -2255,49 +2259,52 @@ function tkStar(t) {                                  // urgent: highlighted, an
   return b;
 }
 const tkByRank = (key) => (a, b) => (a[key] ?? 1e9) - (b[key] ?? 1e9) || (a.due || "9999").localeCompare(b.due || "9999") || (b.ts || "").localeCompare(a.ts || "");
-function tkSortable(ul, key) {                        // press a task and drag it: it lifts, the others slide aside
+function tkSortable(ul, key) {                        // press a task and drag it: it floats with the pointer, a gap opens where it lands
   ul.addEventListener("pointerdown", (e) => {
     const drag = e.target.closest(".ta-row");
     if (!drag || drag.parentNode !== ul || e.button !== 0 || drag.classList.contains("open") || drag.classList.contains("done")
         || e.target.closest("button, input, a, textarea")) return;
-    const x0 = e.clientX, y0 = e.clientY, before = [...ul.children].map((x) => x.dataset.id);
-    let on = false, dy = 0;
-    const rows = () => [...ul.querySelectorAll(":scope > .ta-row")];
-    const flip = (fn) => {                            // move rows, then animate them from where they were
-      const was = new Map(rows().map((r) => [r, r.getBoundingClientRect().top]));
+    const x0 = e.clientX, y0 = e.clientY, before = [...ul.querySelectorAll(":scope > .ta-row")].map((x) => x.dataset.id);
+    let on = false, gap = null, offX = 0, offY = 0;
+    const kids = () => [...ul.children].filter((r) => r !== drag);
+    const flip = (fn) => {                            // move the gap, then slide the rows from where they were
+      const was = new Map(kids().map((r) => [r, r.getBoundingClientRect().top]));
       fn();
-      for (const r of rows()) { if (r === drag) continue; const d = was.get(r) - r.getBoundingClientRect().top;
+      for (const r of kids()) { const d = was.get(r) - r.getBoundingClientRect().top;
         if (d) { r.style.transition = "none"; r.style.transform = `translateY(${d}px)`;
-          requestAnimationFrame(() => { r.style.transition = "transform .16s ease"; r.style.transform = ""; }); } }
+          requestAnimationFrame(() => { r.style.transition = "transform .18s cubic-bezier(.2,.8,.2,1)"; r.style.transform = ""; }); } }
     };
-    const place = () => { drag.style.transform = `translateY(${dy}px)`; };
+    const start = () => {
+      on = true;
+      const b = drag.getBoundingClientRect(); offX = x0 - b.left; offY = y0 - b.top;
+      gap = el("div", "ta-gap"); gap.style.height = b.height + "px";
+      ul.insertBefore(gap, drag);
+      Object.assign(drag.style, {position: "fixed", left: b.left + "px", top: b.top + "px", width: b.width + "px", margin: "0"});
+      drag.classList.add("lifted"); document.body.classList.add("ta-dragging");
+      document.querySelectorAll(".ta-row.picked").forEach((r) => r.classList.remove("picked"));
+    };
     const move = (ev) => {
-      if (!on) { if (Math.abs(ev.clientY - y0) < 5 && Math.abs(ev.clientX - x0) < 5) return;
-        on = true; drag.classList.add("lifted"); document.body.classList.add("ta-dragging"); }
+      if (!on) { if (Math.abs(ev.clientY - y0) < 4 && Math.abs(ev.clientX - x0) < 4) return; start(); }
       ev.preventDefault();
-      const top0 = drag.getBoundingClientRect().top - dy;   // where the row sits in the list
-      dy = ev.clientY - y0 - (top0 - drag._top0);
-      place();
-      const mid = ev.clientY;
-      const others = rows().filter((r) => r !== drag);
-      const after = others.find((r) => { const b = r.getBoundingClientRect(); return mid < b.top + b.height / 2; });
-      if ((after || null) !== drag.nextElementSibling) {
-        const t1 = drag.getBoundingClientRect().top - dy;
-        flip(() => ul.insertBefore(drag, after || null));
-        const t2 = drag.getBoundingClientRect().top - dy;
-        dy -= t2 - t1; place();
-      }
+      drag.style.left = ev.clientX - offX + "px"; drag.style.top = ev.clientY - offY + "px";
+      const mid = ev.clientY - offY + drag.offsetHeight / 2;
+      const rows = kids().filter((r) => r !== gap);
+      const after = rows.find((r) => { const b = r.getBoundingClientRect(); return mid < b.top + b.height / 2; }) || null;
+      if (after !== gap.nextElementSibling || (!after && gap.nextElementSibling)) flip(() => ul.insertBefore(gap, after));
     };
-    drag._top0 = drag.getBoundingClientRect().top;
     const up = async () => {
       document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
       if (!on) return;
       document.body.classList.remove("ta-dragging");
-      drag.style.transition = "transform .16s ease"; drag.style.transform = "";
-      setTimeout(() => { drag.classList.remove("lifted"); drag.style.transition = ""; }, 170);
       drag.addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, {capture: true, once: true});   // a drag isn't a click
-      const ids = rows().map((x) => x.dataset.id);
-      if (ids.join() === before.filter(Boolean).join()) return;
+      const g = gap.getBoundingClientRect();           // settle into the gap
+      drag.style.transition = "left .16s ease, top .16s ease"; drag.style.left = g.left + "px"; drag.style.top = g.top + "px";
+      await new Promise((r) => setTimeout(r, 170));
+      ul.insertBefore(drag, gap); gap.remove();
+      drag.removeAttribute("style"); drag.classList.remove("lifted"); drag.classList.add("picked");
+      setTimeout(() => drag.classList.remove("picked"), 1600);
+      const ids = [...ul.querySelectorAll(":scope > .ta-row")].map((x) => x.dataset.id);
+      if (ids.join() === before.join()) return;
       ids.forEach((id, i) => { const t = TK.rows.find((x) => x.id === id); if (t) t[key] = i; });
       await post("/tasks/order", {ids, list: key === "srank" ? "star" : ""});
     };
