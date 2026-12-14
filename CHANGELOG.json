@@ -5,9 +5,12 @@
   "features": [
    "Reply to Claude: every answer to your question has a Reply link, so you can ask a follow-up and keep the conversation in one card. Claude sees the earlier questions and answers in that thread"
   ],
-  "fixes": [],
+  "fixes": [
+   "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)"
+  ],
   "short": [
-   "Reply to Claude's answers, in a thread"
+   "Reply to Claude's answers, in a thread",
+   "Fix: briefs can search past PIKA calls"
   ]
  },
  {
