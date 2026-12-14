@@ -1569,11 +1569,20 @@ class Handler(BaseHTTPRequestHandler):
                     kw[k] = str(body[k])
             if "deleted" in body:
                 kw["deleted"] = bool(body["deleted"])
+            if "star" in body:
+                kw["star"] = bool(body["star"])
             t = tasks.update(str(body.get("id", ""))[:20], **kw)
             if not t:
                 return self._send(404, b"no such task", "text/plain")
             SUP.broadcast({"type": "tasks"})
             return self._send(200, json.dumps(t).encode(), "application/json")
+        if u.path == "/tasks/order":               # {"ids": [...]} the order the user dragged them into
+            ids = body.get("ids")
+            if not isinstance(ids, list):
+                return self._send(400, b"ids must be a list", "text/plain")
+            n = tasks.reorder(ids, "srank" if body.get("list") == "star" else "rank")
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps({"ok": True, "moved": n}).encode(), "application/json")
         if u.path == "/tasks/add":                 # {"title", "due"?, "notes"?}
             t = tasks.add(body.get("title", ""), body.get("due") or None, body.get("notes", ""))
             if not t:

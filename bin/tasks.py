@@ -85,6 +85,7 @@ def all_tasks(removed=False):
             "notes": e["notes"] if "notes" in e else c.get("body", ""), "ts": c.get("ts"),
             "session": sid, "call": names.get(sid, ""), "due": e["due"] if "due" in e else c.get("due"),
             "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")), "removed": e.get("deleted"),
+            "star": bool(e.get("star")), "rank": e.get("rank"), "srank": e.get("srank"),
         }, now))
     for o in st["own"]:
         if bool(o.get("deleted")) != removed:
@@ -93,6 +94,7 @@ def all_tasks(removed=False):
             "id": o["id"], "title": o.get("title", ""), "notes": o.get("notes", ""), "ts": o.get("ts"),
             "session": o.get("session", ""), "call": names.get(o.get("session", ""), ""), "due": o.get("due"),
             "done": o.get("done"), "mine": True, "own": True, "after": False, "removed": o.get("deleted"),
+            "star": bool(o.get("star")), "rank": o.get("rank"), "srank": o.get("srank"),
         }, now))
     for t in out:                                   # Claude's tidy-up suggestion, while the task is still open
         sg = None if t["done"] or removed else _suggest_of(st, t["id"])
@@ -137,7 +139,7 @@ def removed_titles(session):
     return [t["title"] for t in all_tasks(removed=True) if t["session"] == session and not t["own"]]
 
 
-def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
+def update(tid, done=None, due=..., title=None, notes=None, deleted=None, star=None):
     """Change a task: done or not, due date (None clears), title, notes, or remove it (deleted=False brings it back).
     Returns it, or None."""
     tid = str(tid)
@@ -159,6 +161,11 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
             e["title"] = " ".join(str(title).split())[:200]
         if notes is not None:
             e["notes"] = str(notes)[:2000]
+        if star is not None:                         # urgent: highlighted, and first on Today
+            if star:
+                e["star"] = True
+            else:
+                e.pop("star", None)
         if done or deleted:
             st.get("suggest", {}).pop(tid, None)     # acted on: the suggestion is answered
         if deleted:
@@ -169,6 +176,24 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
     if deleted:
         return {"id": tid, "deleted": True}
     return next((r for r in all_tasks() if r["id"] == tid), None)
+
+
+def reorder(ids, key="rank"):
+    """The user dragged tasks into this order: a call's tasks ("rank") or Starred ("srank"). Returns how many moved."""
+    ids = [str(i)[:20] for i in ids][:300]
+    with LOCK:
+        st = _state()
+        known = {r["id"] for r in all_tasks()}
+        n = 0
+        for i, tid in enumerate(ids):
+            if tid not in known:
+                continue
+            own = next((o for o in st["own"] if o["id"] == tid), None)
+            e = own if own is not None else st.setdefault(tid, {})
+            e["srank" if key == "srank" else "rank"] = i
+            n += 1
+        _save(st)
+    return n
 
 
 def suggest(tid, verdict, why):
