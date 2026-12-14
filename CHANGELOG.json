@@ -7,7 +7,9 @@
    "Action items after each call (switch it on in Tasks): when a call ends, Claude reads it and adds its action items, with who it's for and any date that was said. Off by default, because it uses your Claude limits",
    "In the Claude app, ask PIKA for today's or upcoming tasks, tick them off, or add one"
   ],
-  "fixes": [],
+  "fixes": [
+   "The Tasks and Brief windows opened the main PIKA page instead"
+  ],
   "short": [
    "Tasks in its own window: Today, Upcoming, Anytime, Logbook",
    "Add, edit and complete your own tasks too",
