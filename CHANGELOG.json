@@ -7,12 +7,14 @@
    "Pick the model for briefs: next to Get brief, or in Settings under Meetings. Opus by default, since a brief is one careful run per meeting; your choice is remembered and also used by Brief me on my next meeting"
   ],
   "fixes": [
-   "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)"
+   "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)",
+   "Pop-out windows have a minimize button; clicking pop-out again brings a minimized one back"
   ],
   "short": [
    "Reply to Claude's answers, in a thread",
    "Choose the model for briefs (Opus by default)",
-   "Fix: briefs can search past PIKA calls"
+   "Fix: briefs can search past PIKA calls",
+   "Fix: pop-outs can be minimized"
   ]
  },
  {
