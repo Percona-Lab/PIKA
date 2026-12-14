@@ -5,7 +5,9 @@
   "features": [
    "Tidy up in Tasks: Claude checks your open tasks against your later PIKA calls and your connected tools (sent mail, Slack, Jira, docs, calendar; read-only) and your Claude instructions, and suggests the ones that look done or aren't needed, with the evidence. Review them in one list: Mark done, Move to Trash, or Keep. Nothing changes until you choose, and a task you keep isn't suggested again"
   ],
-  "fixes": [],
+  "fixes": [
+   "The Tasks window's yellow button folds it to its title bar, like the other PIKA windows"
+  ],
   "short": [
    "Tidy up: Claude suggests tasks that look done or aren't needed; you decide"
   ]

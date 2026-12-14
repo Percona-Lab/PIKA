@@ -267,7 +267,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
             source: "window.PIKA_APP = {popout: true, brief: true, tasks: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
-        let tasks = view == "tasks"           // Tasks is an ordinary app window: not floating, minimizes to the Dock
+        let tasks = view == "tasks"           // Tasks is an ordinary app window (not floating); it folds like the others
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: tasks ? 860 : 440,
                                             height: tasks ? 680 : view == "advice" ? 620 : view == "brief" ? 560 : 520),
                         styleMask: tasks ? [.titled, .closable, .miniaturizable, .resizable]
@@ -293,7 +293,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         panel.setFrameAutosaveName("PIKA-pop-\(view)")
         // The yellow button folds the window up to its title bar instead of sending it to the Dock:
         // a floating window on every desktop doesn't minimize reliably, and folded it stays where you put it.
-        if !tasks, let b = panel.standardWindowButton(.miniaturizeButton) {
+        if let b = panel.standardWindowButton(.miniaturizeButton) {
             b.target = self
             b.action = #selector(fold(_:))
         }
