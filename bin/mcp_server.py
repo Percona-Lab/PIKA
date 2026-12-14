@@ -3,7 +3,7 @@
 
 Runs on this Mac; nothing is sent anywhere except back to the Claude that started it.
 Tools: search_transcripts, list_sessions, get_transcript, list_tasks (all read-only), and
-update_task, which only marks one of the user's own PIKA tasks done or sets its due date.
+update_task and add_task, which only change the user's own PIKA task list.
 Register with Claude Code:
   claude mcp add -s user pika-transcripts -- ~/.pika/venv/bin/python -I ~/.pika/bin/mcp_server.py
 """
@@ -45,7 +45,8 @@ TOOLS = [
      "description": "The user's PIKA tasks: action items Claude noted during their calls, each with the call it came from, "
                     "when it was noted, its due date, and whether it is done or overdue. Newest first.",
      "inputSchema": {"type": "object", "properties": {
-         "status": {"type": "string", "enum": ["open", "overdue", "done", "all"], "description": "Default open"},
+         "status": {"type": "string", "enum": ["open", "today", "upcoming", "overdue", "done", "all"],
+                    "description": "Default open. today = due today or overdue; upcoming = due later"},
          "since": {"type": "string", "description": "Only tasks noted on or after this date, YYYY-MM-DD"},
          "until": {"type": "string", "description": "Only tasks noted on or before this date, YYYY-MM-DD"},
          "mine_only": {"type": "boolean", "description": "Leave out items noted as someone else's"}}},
@@ -55,9 +56,16 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "task_id": {"type": "string", "description": "From list_tasks"},
          "done": {"type": "boolean"},
-         "due": {"type": "string", "description": "YYYY-MM-DD, or empty to clear"}},
+         "due": {"type": "string", "description": "YYYY-MM-DD, or empty to clear"},
+         "title": {"type": "string"}},
          "required": ["task_id"]},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True}},
+    {"name": "add_task",
+     "description": "Add a task to the user's PIKA task list. Only when the user asks.",
+     "inputSchema": {"type": "object", "properties": {
+         "title": {"type": "string"}, "due": {"type": "string", "description": "YYYY-MM-DD"},
+         "notes": {"type": "string"}}, "required": ["title"]},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False}},
 ]
 
 
@@ -97,12 +105,19 @@ def call(name, a):
             kw["done"] = bool(a["done"])
         if "due" in a:
             kw["due"] = a["due"] or None
+        if a.get("title"):
+            kw["title"] = a["title"]
         if not kw:
-            raise ValueError("give done or due")
+            raise ValueError("give done, due or title")
         t = tasks.update(str(a.get("task_id") or ""), **kw)
         if not t:
             raise ValueError("no such task")
         return "Updated:\n" + tasks.as_text([t])
+    if name == "add_task":
+        t = tasks.add(a.get("title", ""), a.get("due") or None, a.get("notes", ""))
+        if not t:
+            raise ValueError("empty title")
+        return "Added:\n" + tasks.as_text([t])
     raise ValueError(f"unknown tool {name}")
 
 

@@ -1,5 +1,21 @@
 [
  {
+  "version": "2.19.12",
+  "date": "2026-12-14",
+  "features": [
+   "Tasks is now its own window, a to-do list for all your calls: Today (with overdue), Upcoming by date, Anytime grouped by call, a Logbook of what you finished, and a list per call. Add your own tasks, edit titles and notes, set due dates, tick them off. Open it with Tasks next to History, or Window > Tasks (Shift-Command-T)",
+   "Action items after each call (switch it on in Tasks): when a call ends, Claude reads it and adds its action items, with who it's for and any date that was said. Off by default, because it uses your Claude limits",
+   "In the Claude app, ask PIKA for today's or upcoming tasks, tick them off, or add one"
+  ],
+  "fixes": [],
+  "short": [
+   "Tasks in its own window: Today, Upcoming, Anytime, Logbook",
+   "Add, edit and complete your own tasks too",
+   "Optional: Claude adds each call's action items when it ends",
+   "Ask the Claude app for your tasks, or add one"
+  ]
+ },
+ {
   "version": "2.19.11",
   "date": "2026-12-14",
   "features": [

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Tasks: the action items Claude noted during calls, each tagged with the call it came from.
+"""Tasks: a to-do list fed by your calls.
 
-The tasks themselves are the action cards in cards.jsonl (nothing is copied). What the user
-changes, done and due date, lives in tasks.json (0600), keyed by card id.
+Two kinds of task:
+  - from a call: the action cards Claude wrote in cards.jsonl (live, or after the call),
+    each tagged with the call (session) it came from. Nothing is copied: tasks.json only
+    keeps what the user changed (done, due, title, notes, deleted), keyed by card id.
+  - your own: added by the user, kept whole in tasks.json under "own".
+tasks.json is 0600.
 
-    tasks.py [open|overdue|done|all] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
+    tasks.py [open|today|upcoming|overdue|done|all] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
 """
-import datetime, json, os, sys, threading
+import datetime, json, os, secrets, sys, threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,9 +23,11 @@ LOCK = threading.Lock()
 
 def _state():
     try:
-        return json.loads(STATE.read_text())
+        st = json.loads(STATE.read_text())
     except (OSError, ValueError):
-        return {}
+        st = {}
+    st.setdefault("own", [])
+    return st
 
 
 def _save(st):
@@ -30,6 +36,10 @@ def _save(st):
     with os.fdopen(fd, "w") as f:
         json.dump(st, f)
     os.replace(tmp, STATE)
+
+
+def now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
 def today():
@@ -43,8 +53,16 @@ def _date(s):
         return None
 
 
+def _finish(t, now):
+    dd = _date(t["due"]) if t.get("due") else None
+    t["due"] = dd.isoformat() if dd else None
+    t["overdue"] = bool(dd and dd < now and not t.get("done"))
+    t["today"] = bool(dd and dd <= now and not t.get("done"))
+    return t
+
+
 def all_tasks():
-    """Every task, newest first: dicts with id, title, body, ts, session, call, due, done, mine, overdue."""
+    """Every task, newest first: id, title, notes, ts, session, call, due, done, mine, own, overdue, today."""
     data = sessions.load()
     wins = [(s, *sessions.window(data, s["id"])[1:]) for s in data["sessions"]]
     names = {s["id"]: s.get("name") or "" for s in data["sessions"]}
@@ -52,50 +70,86 @@ def all_tasks():
     for c in sessions.read_jsonl(sessions.CARDS):
         if c.get("kind") != "action" or not c.get("id"):
             continue
+        e = st.get(c["id"], {})
+        if e.get("deleted"):
+            continue
         t = sessions.parse(c.get("ts"))
-        sid = c.get("session") or next((s["id"] for s, a, b in wins if sessions._inside(t, a, b)), "")
-        mine = st.get(c["id"], {})
-        due = mine["due"] if "due" in mine else c.get("due")
-        dd = _date(due) if due else None
-        out.append({
-            "id": c["id"], "title": c.get("title", ""), "body": c.get("body", ""), "ts": c.get("ts"),
-            "session": sid, "call": names.get(sid, ""), "due": dd.isoformat() if dd else None,
-            "done": mine.get("done"), "mine": c.get("mine"),
-            "overdue": bool(dd and dd < now and not mine.get("done")),
-        })
-    return out[::-1]
+        sid = c.get("call") or c.get("session") or next((s["id"] for s, a, b in wins if sessions._inside(t, a, b)), "")
+        out.append(_finish({
+            "id": c["id"], "title": e.get("title") or c.get("title", ""),
+            "notes": e["notes"] if "notes" in e else c.get("body", ""), "ts": c.get("ts"),
+            "session": sid, "call": names.get(sid, ""), "due": e["due"] if "due" in e else c.get("due"),
+            "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")),
+        }, now))
+    for o in st["own"]:
+        if o.get("deleted"):
+            continue
+        out.append(_finish({
+            "id": o["id"], "title": o.get("title", ""), "notes": o.get("notes", ""), "ts": o.get("ts"),
+            "session": o.get("session", ""), "call": names.get(o.get("session", ""), ""), "due": o.get("due"),
+            "done": o.get("done"), "mine": True, "own": True, "after": False,
+        }, now))
+    out.sort(key=lambda r: r.get("ts") or "", reverse=True)
+    return out
 
 
 def pick(rows, status="open", since=None, until=None):
     since, until = _date(since) if since else None, _date(until) if until else None
-    keep = []
+    now, keep = today(), []
     for r in rows:
         day = (sessions.parse(r["ts"]) or datetime.datetime.now()).astimezone().date()
         if since and day < since or until and day > until:
             continue
+        due = _date(r["due"]) if r["due"] else None
         if status == "open" and r["done"] or status == "done" and not r["done"] or status == "overdue" and not r["overdue"]:
+            continue
+        if status == "today" and not r["today"] or status == "upcoming" and (r["done"] or not due or due <= now):
             continue
         keep.append(r)
     return keep
 
 
-def update(tid, done=None, due=...):
-    """Mark a task done or not, and/or set (or clear, with None) its due date. Returns the task or None."""
-    if not any(r["id"] == tid for r in all_tasks()):
+def add(title, due=None, notes="", session=""):
+    title = " ".join(str(title).split())[:200]
+    if not title:
         return None
+    d = _date(due) if due else None
+    t = {"id": "t" + secrets.token_hex(4), "title": title, "notes": str(notes)[:2000], "ts": now_iso(),
+         "due": d.isoformat() if d else None, "session": str(session)[:40]}
     with LOCK:
         st = _state()
-        e = st.setdefault(tid, {})
+        st["own"].append(t)
+        _save(st)
+    return next(r for r in all_tasks() if r["id"] == t["id"])
+
+
+def update(tid, done=None, due=..., title=None, notes=None, deleted=False):
+    """Change a task: done or not, due date (None clears), title, notes, or delete it. Returns it, or None."""
+    tid = str(tid)
+    with LOCK:
+        st = _state()
+        own = next((o for o in st["own"] if o["id"] == tid), None)
+        if own is None and not any(r["id"] == tid and not r["own"] for r in all_tasks()):
+            return None
+        e = own if own is not None else st.setdefault(tid, {})
         if done is not None:
             if done:
-                e["done"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+                e["done"] = now_iso()
             else:
                 e.pop("done", None)
         if due is not ...:
             d = _date(due) if due else None
             e["due"] = d.isoformat() if d else None
+        if title is not None and " ".join(str(title).split()):
+            e["title"] = " ".join(str(title).split())[:200]
+        if notes is not None:
+            e["notes"] = str(notes)[:2000]
+        if deleted:
+            e["deleted"] = True
         _save(st)
-    return next(r for r in all_tasks() if r["id"] == tid)
+    if deleted:
+        return {"id": tid, "deleted": True}
+    return next((r for r in all_tasks() if r["id"] == tid), None)
 
 
 def as_text(rows):
@@ -106,15 +160,17 @@ def as_text(rows):
         made = (sessions.parse(r["ts"]) or datetime.datetime.now()).astimezone().strftime("%a %b %-d")
         flags = (" · DONE" if r["done"] else "") + (" · OVERDUE" if r["overdue"] else "")
         due = f" · due {r['due']}" if r["due"] else ""
-        out.append(f"- [{'x' if r['done'] else ' '}] {r['title']}{due}{flags} · from {r['call'] or 'an untitled call'}, "
-                   f"{made} (task_id {r['id']}, session_id {r['session']})" + (f"\n  {r['body']}" if r["body"] else ""))
+        src = f"from {r['call'] or 'an untitled call'}" if r["session"] else "added by the user"
+        out.append(f"- [{'x' if r['done'] else ' '}] {r['title']}{due}{flags} · {src}, {made} (task_id {r['id']}"
+                   + (f", session_id {r['session']}" if r["session"] else "") + ")"
+                   + (f"\n  {r['notes']}" if r["notes"] else ""))
     return "\n".join(out)
 
 
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("status", nargs="?", default="open", choices=["open", "overdue", "done", "all"])
+    ap.add_argument("status", nargs="?", default="open", choices=["open", "today", "upcoming", "overdue", "done", "all"])
     ap.add_argument("--since"); ap.add_argument("--until"); ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     rows = pick(all_tasks(), a.status, a.since, a.until)

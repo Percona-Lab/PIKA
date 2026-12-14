@@ -239,19 +239,24 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(handler, name: "pika")
         cfg.userContentController.addUserScript(WKUserScript(
-            source: "window.PIKA_APP = {popout: true, brief: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: view == "advice" ? 620 : view == "brief" ? 560 : 520),
-                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],   // utility panels can't minimize
+        let tasks = view == "tasks"           // Tasks is an ordinary app window: not floating, minimizes to the Dock
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: tasks ? 860 : 440,
+                                            height: tasks ? 680 : view == "advice" ? 620 : view == "brief" ? 560 : 520),
+                        styleMask: tasks ? [.titled, .closable, .miniaturizable, .resizable]
+                                         : [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         super.init()
         web.navigationDelegate = self
-        panel.title = view == "advice" ? "PIKA · Advice" : view == "brief" ? "PIKA · Brief" : "PIKA · Words"
-        panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.title = tasks ? "PIKA · Tasks" : view == "advice" ? "PIKA · Advice" : view == "brief" ? "PIKA · Brief" : "PIKA · Words"
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        if !tasks {
+            panel.isFloatingPanel = true
+            panel.level = .floating
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        }
         panel.titlebarAppearsTransparent = true
         panel.backgroundColor = carbon
         panel.appearance = NSAppearance(named: .darkAqua)
@@ -263,12 +268,12 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         panel.setFrameAutosaveName("PIKA-pop-\(view)")
         // The yellow button folds the window up to its title bar instead of sending it to the Dock:
         // a floating window on every desktop doesn't minimize reliably, and folded it stays where you put it.
-        if let b = panel.standardWindowButton(.miniaturizeButton) {
+        if !tasks, let b = panel.standardWindowButton(.miniaturizeButton) {
             b.target = self
             b.action = #selector(fold(_:))
         }
         load()
-        panel.orderFrontRegardless()
+        if tasks { NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
 
     @objc func fold(_ sender: Any?) {
@@ -293,7 +298,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
     func show() {
         if unfolded != nil { fold(nil) }
         if panel.isMiniaturized { panel.deminiaturize(nil) }
-        panel.orderFrontRegardless()
+        if view == "tasks" { NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
 
     func load() {
@@ -345,7 +350,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "pika")
         cfg.userContentController.addUserScript(WKUserScript(   // the page offers what this app can do
-            source: "window.PIKA_APP = {popout: true, brief: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -461,7 +466,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if let force = body["checkUpdates"] { updates.check(force: (force as? Bool) ?? false) }
         if body["signin"] != nil { updates.signin() }
         if body["getUpdate"] != nil { updates.download() }
-        if let v = body["popout"] as? String, v == "words" || v == "advice" || v == "brief" { popOut(v) }
+        if let v = body["popout"] as? String, ["words", "advice", "brief", "tasks"].contains(v) { popOut(v) }
         if let cur = body["chooseArchive"] { chooseArchive(current: cur as? String ?? "") }
         if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
         if body["showDownload"] != nil, let file = body["showDownload"] as? String {
@@ -525,6 +530,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     @objc func zoomIn() { web.pageZoom = min(web.pageZoom + 0.1, 2.0) }
     @objc func zoomOut() { web.pageZoom = max(web.pageZoom - 0.1, 0.6) }
     @objc func zoomReset() { web.pageZoom = 1.0 }
+    @objc func openTasks() { popOut("tasks") }
 
     func buildMenu() {
         let main = NSMenu()
@@ -556,7 +562,9 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
                      item("Actual Size", #selector(zoomReset), "0", target: self),
                      item("Zoom In", #selector(zoomIn), "+", target: self),
                      item("Zoom Out", #selector(zoomOut), "-", target: self)])
-        sub("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        sub("Window", [item("Tasks", #selector(openTasks), "t", [.command, .shift], target: self),
+                       .separator(),
+                       item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                        item("Zoom", #selector(NSWindow.performZoom(_:)), ""),
                        item("Close", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main

@@ -172,6 +172,9 @@ while True:
             emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
                  f"end={one_line(q.get('end', ''))}")
             continue
+        if q.get("kind") == "tasks":
+            emit(f"TASKS id={one_line(q.get('id', '?'))} session={one_line(q.get('session', '?'))}")
+            continue
         if q.get("kind") == "brief":
             bm = q.get("model") if q.get("model") in ("haiku", "sonnet", "opus") else model
             emit(f"BRIEF id={one_line(q.get('id', '?'))} model={bm} :: {json.dumps(q.get('event') or {}, ensure_ascii=False)}")

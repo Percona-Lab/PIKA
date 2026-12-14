@@ -802,6 +802,64 @@
 .opus-warn svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--p-warnt, #e6a23c); }
 .opus-warn .ow-txt { flex: 1 1 220px; min-width: 0; }
 .opus-warn .ow-acts { display: flex; align-items: center; gap: 12px; }
+.tasks-app[hidden] { display: none; }
+body.pop-tasks main.wrap, body.pop-tasks .advisor, body.pop-tasks .layout { display: none !important; }
+body.pop-tasks .drawer:not([hidden]) { display: block !important; }
+.tasks-app { display: grid; grid-template-columns: 240px 1fr; height: 100vh; }
+.ta-side { border-right: 1px solid var(--p-hair); padding: 18px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ta-nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none;
+          color: var(--p-tx); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ta-nav:hover { background: var(--p-alt, rgba(255,255,255,.04)); }
+.ta-nav.on { background: var(--p-tint); }
+.ta-nav svg { width: 18px; height: 18px; flex: none; color: var(--p-purt); }
+.ta-lab { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-n { font-size: 12px; color: var(--p-mu); }
+.ta-n.late { color: var(--p-badt); font-weight: 600; }
+.ta-sec { margin: 18px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
+.ta-dot { width: 8px; height: 8px; margin: 0 5px; border-radius: 50%; border: 1.5px solid var(--p-purt); flex: none; }
+.ta-callnav { font-size: 13px; }
+.ta-opts { margin-top: auto; padding: 16px 6px 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--p-hair); }
+.ta-sw { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.ta-sw small { display: block; font-size: 11px; color: var(--p-mu); margin-top: 2px; line-height: 1.35; }
+.ta-main { overflow-y: auto; padding: 28px 36px 60px; }
+.ta-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.ta-h { margin: 0; font-family: var(--font-ardela, inherit); font-size: 28px; text-transform: uppercase; letter-spacing: -.01em; }
+.ta-open { font-size: 13px; background: none; border: 0; padding: 0; color: var(--p-purt); cursor: pointer; text-decoration: underline; }
+.ta-add { display: flex; align-items: center; gap: 10px; padding: 8px 0 14px; border-bottom: 1px solid var(--p-hair); margin-bottom: 6px; }
+.ta-plus { width: 20px; text-align: center; color: var(--p-purt); font-size: 20px; line-height: 1; }
+.ta-in { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--p-tx); font: inherit; font-size: 15px; outline: none; padding: 6px 0; }
+.ta-date, .ta-duechip input { color-scheme: dark light; }
+.ta-date { height: 30px; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 4px; background: transparent; color: var(--p-mu); font: inherit; font-size: 12px; padding: 0 6px; }
+.ta-g { margin: 22px 0 4px; font-size: 13px; font-weight: 600; color: var(--p-tx); padding-bottom: 6px; border-bottom: 1px solid var(--p-hair); }
+.ta-g.late { color: var(--p-badt); }
+.ta-row { display: flex; gap: 12px; padding: 9px 4px; border-radius: 6px; }
+.ta-row:hover { background: var(--p-alt, rgba(255,255,255,.03)); }
+.ta-cb { width: 18px; height: 18px; margin-top: 2px; flex: none; border-radius: 50%; border: 1.5px solid var(--p-mu); background: none; cursor: pointer; padding: 0; position: relative; }
+.ta-cb:hover { border-color: var(--p-purt); }
+.ta-row.done .ta-cb { background: var(--p-pur); border-color: var(--p-pur); }
+.ta-row.done .ta-cb::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ta-row.late .ta-cb { border-color: var(--p-badt); }
+.ta-body { flex: 1; min-width: 0; }
+.ta-title { margin: 0; font-size: 15px; cursor: text; transition: color .3s; }
+.ta-row.done .ta-title { color: var(--p-mu); text-decoration: line-through; }
+.ta-notes { margin: 2px 0 0; font-size: 13px; color: var(--p-mu); white-space: pre-line; }
+.ta-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+.ta-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--p-hair);
+           background: none; color: var(--p-mu); font: inherit; font-size: 12px; }
+.ta-callchip { cursor: pointer; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.ta-callchip:hover { color: var(--p-purt); border-color: var(--p-purt); }
+.ta-duechip { cursor: pointer; }
+.ta-duechip.empty { opacity: 0; }
+.ta-row:hover .ta-duechip.empty, .ta-duechip.empty:focus-within { opacity: 1; }
+.ta-duechip.now { color: var(--p-yellow, #f6fe54); border-color: color-mix(in srgb, var(--p-yellow, #f6fe54) 50%, transparent); }
+.ta-duechip.late { color: var(--p-badt); border-color: color-mix(in srgb, var(--p-badt) 55%, transparent); font-weight: 600; }
+.ta-duechip input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.ta-when { font-size: 12px; color: var(--p-mu); }
+.ta-tin { width: 100%; font: inherit; font-size: 15px; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--p-purt); background: transparent; color: var(--p-tx); }
+.ta-nin { width: 100%; margin-top: 6px; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--p-hair2, var(--p-hair)); background: transparent; color: var(--p-tx); resize: vertical; }
+.ta-ebar { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.ta-del { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--p-badt); cursor: pointer; text-decoration: underline; }
+.ta-empty { color: var(--p-mu); font-size: 14px; margin-top: 24px; }
 </style>
 </head>
 <body>
@@ -879,6 +937,10 @@
     </div>
   </div>
 </header>
+<div class="tasks-app" id="tasks-app" hidden>
+  <nav class="ta-side" id="ta-side" aria-label="Task lists"></nav>
+  <section class="ta-main" id="ta-main" aria-live="polite"></section>
+</div>
 <div class="drawer" id="drawer" hidden>
   <div class="scrim" id="drawer-scrim"></div>
   <section class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
@@ -1052,7 +1114,7 @@
 
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
-const POP = (({words: 1, advice: 1, brief: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
+const POP = (({words: 1, advice: 1, brief: 1, tasks: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
 if (POP) document.body.classList.add("pop", "pop-" + POP);
 if (POP === "brief") document.body.classList.add("pop-advice");      // the advice panel, showing only the brief
 const $ = (id) => document.getElementById(id);
@@ -1526,128 +1588,182 @@ function addCard(c, pending, fresh) {
 }
 
 
-/* ---- Tasks: the action items Claude noted in your calls, each tagged with its call ---- */
-const TK = {status: "open", range: "all", mineOnly: false, rows: [], today: ""};
-function tkDay(iso) { const d = new Date(iso); return isNaN(d) ? null : d; }
-function tkLocal(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-function tkWeekStart(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+/* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
+const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", after: false, editing: ""};
+const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
+const tkLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const tkDue = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+function tkDueText(s) {
+  const d = tkDue(s), t = tkDue(TK.today || tkLocal(new Date())), n = Math.round((d - t) / 86400000);
+  if (n === 0) return "Today"; if (n === 1) return "Tomorrow"; if (n === -1) return "Yesterday";
+  if (n > 1 && n < 7) return d.toLocaleDateString([], {weekday: "long"});
+  return d.toLocaleDateString([], {month: "short", day: "numeric", year: d.getFullYear() === t.getFullYear() ? undefined : "numeric"});
+}
 async function loadTasks() {
   const r = await fetch("/tasks", {cache: "no-store"}).catch(() => null);
   if (!r || !r.ok) return false;
-  const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date());
+  const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date()); TK.after = !!d.after;
   tkBadge(); return true;
 }
+function tkVisible() { return TK.rows.filter((t) => !(TK.mineOnly && t.mine === false)); }
 function tkBadge() {
-  const open = TK.rows.filter((t) => !t.done && t.mine !== false), late = open.filter((t) => t.overdue);
-  const b = $("tk-badge");
-  b.hidden = !open.length; b.textContent = late.length ? late.length + " overdue" : String(open.length);
+  const open = tkVisible().filter((t) => !t.done), now = open.filter((t) => t.today), late = open.filter((t) => t.overdue);
+  const b = $("tk-badge"); if (!b) return;
+  b.hidden = !open.length;
+  b.textContent = late.length ? late.length + " overdue" : now.length ? now.length + " today" : String(open.length);
   b.classList.toggle("late", !!late.length);
 }
-async function openTasks() {
-  drawer.hidden = false; drawerView = "tasks"; backTo = "tasks";
-  $("drawer-title").textContent = "Tasks";
-  $("drawer-back").hidden = true;
-  $("drawer-back").setAttribute("aria-label", "Back to tasks");
-  const body = $("drawer-body");
-  if (!(await loadTasks())) { body.textContent = "Couldn't load tasks."; return; }
-  drawTasks();
-}
-function drawTasks() {
-  const body = $("drawer-body");
-  const top = el("div", "tk-top");
-  const seg = el("div", "tk-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show");
-  const counts = {open: 0, overdue: 0, done: 0, all: 0};
-  for (const t of TK.rows) { if (TK.mineOnly && t.mine === false) continue;
-    counts.all++; if (t.done) counts.done++; else counts.open++; if (t.overdue) counts.overdue++; }
-  for (const [k, lab] of [["open", "Open"], ["overdue", "Overdue"], ["done", "Done"], ["all", "All"]]) {
-    const b = el("button", "tk-chip" + (k === "overdue" && counts.overdue ? " late" : ""), lab + " " + counts[k]);
-    b.type = "button"; b.setAttribute("aria-pressed", String(TK.status === k));
-    b.addEventListener("click", () => { TK.status = k; drawTasks(); });
-    seg.append(b);
-  }
-  const range = el("select", "select select-sm"); range.setAttribute("aria-label", "When");
-  for (const [k, lab] of [["all", "All time"], ["week", "This week"], ["last", "Last week"], ["30", "Last 30 days"]]) {
-    const o = el("option", null, lab); o.value = k; o.selected = TK.range === k; range.append(o);
-  }
-  range.addEventListener("change", () => { TK.range = range.value; drawTasks(); });
-  const mine = el("label", "tk-mine");
-  const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "toggle toggle-sm"; cb.checked = TK.mineOnly;
-  cb.addEventListener("change", () => { TK.mineOnly = cb.checked; drawTasks(); });
-  mine.append(cb, document.createTextNode("Only mine"));
-  mine.title = "Hide items Claude noted as someone else's. Older items, from before PIKA tracked this, always show.";
-  top.append(seg, el("div", "tk-filters"));
-  top.lastChild.append(range, mine);
+function openTasksWindow() { popOut("tasks"); }
+$("sess-tasks").addEventListener("click", openTasksWindow);
 
-  const now = new Date(), wk = tkWeekStart(now), lastWk = new Date(wk); lastWk.setDate(lastWk.getDate() - 7);
-  const d30 = new Date(now); d30.setDate(d30.getDate() - 30); d30.setHours(0, 0, 0, 0);
-  const rows = TK.rows.filter((t) => {
-    if (TK.mineOnly && t.mine === false) return false;
-    if (TK.status === "open" && t.done || TK.status === "done" && !t.done || TK.status === "overdue" && !t.overdue) return false;
-    const d = tkDay(t.ts); if (!d) return TK.range === "all";
-    if (TK.range === "week") return d >= wk;
-    if (TK.range === "last") return d >= lastWk && d < wk;
-    if (TK.range === "30") return d >= d30;
-    return true;
-  });
-  const list = el("div", "tk-list");
-  if (!rows.length) {
-    list.append(el("p", "tk-empty", TK.rows.length ? "Nothing here. Try another filter."
-      : "No tasks yet. When live advice is on, Claude notes action items from your calls, and they show up here."));
-  }
-  let lastWeek = "", lastDay = "";
-  const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
-  for (const t of rows) {
-    const d = tkDay(t.ts) || new Date();
-    const w = tkLocal(tkWeekStart(d));
-    if (w !== lastWeek) {
-      lastWeek = w; const ws = tkWeekStart(d);
-      list.append(el("h3", "tk-week", ws.getTime() === wk.getTime() ? "This week" : ws.getTime() === lastWk.getTime() ? "Last week"
-        : "Week of " + ws.toLocaleDateString([], {month: "short", day: "numeric"})));
-    }
-    const day = tkLocal(d);
-    if (day !== lastDay) {
-      lastDay = day; const dd = new Date(d); dd.setHours(0, 0, 0, 0);
-      const diff = Math.round((todayD - dd) / 86400000);
-      list.append(el("h4", "tk-day", diff === 0 ? "Today" : diff === 1 ? "Yesterday"
-        : d.toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"})));
-    }
-    list.append(taskRow(t));
-  }
-  body.replaceChildren(top, list, el("p", "tk-note",
-    "Ask about these in the Claude app: \u201cwhat are my overdue PIKA tasks?\u201d (it uses PIKA's transcript search, on this Mac)."));
+async function taskSet(t, change) {
+  const r = await post("/tasks/set", Object.assign({id: t.id}, change));
+  if (!r || !r.ok) return false;
+  const v = await r.json();
+  if (v.deleted) TK.rows = TK.rows.filter((x) => x.id !== t.id); else Object.assign(t, v);
+  tkBadge(); return true;
 }
-function taskRow(t) {
-  const row = el("div", "tk-row" + (t.done ? " done" : "") + (t.overdue ? " late" : ""));
-  const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "tk-cb"; cb.checked = !!t.done;
-  cb.setAttribute("aria-label", (t.done ? "Mark not done: " : "Mark done: ") + t.title);
-  cb.addEventListener("change", async () => {
-    const r = await post("/tasks/set", {id: t.id, done: cb.checked});
-    if (!r || !r.ok) { cb.checked = !cb.checked; return; }
-    Object.assign(t, await r.json()); tkBadge();
-    setTimeout(drawTasks, TK.status === "all" ? 0 : 450);    // let the tick show before it leaves the list
-  });
-  const main = el("div", "tk-main");
-  main.append(el("p", "tk-title", t.title));
-  if (t.body) main.append(el("p", "tk-body", t.body));
-  const meta = el("div", "tk-meta");
-  const call = el("button", "tk-call", t.call || "Untitled call"); call.type = "button";
-  call.title = "Open this call"; call.addEventListener("click", () => { openSession(t.session); backTo = "tasks"; });
-  meta.append(call, el("span", "tk-when", (tkDay(t.ts) || new Date()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})));
-  if (t.mine === false) meta.append(el("span", "tk-theirs", "someone else's"));
-  const due = el("label", "tk-due" + (t.overdue ? " late" : ""));
-  const di = document.createElement("input"); di.type = "date"; di.value = t.due || "";
-  di.setAttribute("aria-label", "Due date");
-  di.addEventListener("change", async () => {
-    const r = await post("/tasks/set", {id: t.id, due: di.value || null});
-    if (r && r.ok) { Object.assign(t, await r.json()); tkBadge(); drawTasks(); }
-  });
-  due.append(el("span", null, t.overdue ? "Overdue" : "Due"), di);
-  meta.append(due);
-  main.append(meta);
+function tkNav() {
+  const side = $("ta-side"); side.replaceChildren();
+  const vis = tkVisible(), open = vis.filter((t) => !t.done);
+  const items = [["today", "Today", open.filter((t) => t.today).length, open.some((t) => t.overdue)],
+                 ["upcoming", "Upcoming", open.filter((t) => t.due && !t.today).length],
+                 ["anytime", "Anytime", open.length],
+                 ["logbook", "Logbook", 0]];
+  const icons = {today: '<path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/>',
+    upcoming: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    anytime: '<path d="M4 6h16M4 12h16M4 18h16"/>', logbook: '<path d="M20 6 9 17l-5-5"/>'};
+  for (const [k, lab, n, late] of items) {
+    const b = el("button", "ta-nav" + (TK.view === k && !TK.call ? " on" : "")); b.type = "button";
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[k] + "</svg>";
+    b.append(el("span", "ta-lab", lab)); if (n) b.append(el("span", "ta-n" + (late ? " late" : ""), String(n)));
+    b.addEventListener("click", () => { TK.view = k; TK.call = ""; tkDraw(); });
+    side.append(b);
+  }
+  const calls = new Map();
+  for (const t of vis) if (t.session) { const c = calls.get(t.session) || {name: t.call || "Untitled call", open: 0, last: t.ts};
+    if (!t.done) c.open++; if ((t.ts || "") > (c.last || "")) c.last = t.ts; calls.set(t.session, c); }
+  const list = [...calls.entries()].sort((a, b) => (b[1].last || "").localeCompare(a[1].last || "")).slice(0, 40);
+  if (list.length) side.append(el("p", "ta-sec", "Calls"));
+  for (const [sid, c] of list) {
+    const b = el("button", "ta-nav ta-callnav" + (TK.call === sid ? " on" : "")); b.type = "button"; b.title = c.name;
+    b.append(el("span", "ta-dot"), el("span", "ta-lab", c.name)); if (c.open) b.append(el("span", "ta-n", String(c.open)));
+    b.addEventListener("click", () => { TK.call = sid; tkDraw(); });
+    side.append(b);
+  }
+  const opts = el("div", "ta-opts");
+  const sw = (label, cap, on, fn) => { const l = el("label", "ta-sw"); const c = document.createElement("input");
+    c.type = "checkbox"; c.className = "toggle toggle-sm"; c.checked = on; c.addEventListener("change", () => fn(c.checked));
+    const t = el("span", null, label); if (cap) t.append(el("small", null, cap)); l.append(c, t); return l; };
+  opts.append(sw("Action items after each call", "Claude reads each call when it ends and adds its action items. Uses your Claude limits.",
+    TK.after, async (on) => { const r = await post("/tasks/after", {on}); if (r && r.ok) TK.after = on; }));
+  opts.append(sw("Only mine", "Hide items noted as someone else's", TK.mineOnly,
+    (on) => { TK.mineOnly = on; localStorage.setItem("pika-tk-mine", on ? "1" : "0"); tkBadge(); tkDraw(); }));
+  side.append(opts);
+}
+function tkDraw() {
+  if (POP !== "tasks") return;
+  tkNav();
+  const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
+  const head = el("div", "ta-head");
+  const callName = TK.call && ((vis.find((t) => t.session === TK.call) || {}).call || "Untitled call");
+  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook"}[TK.view]));
+  if (TK.call) { const o = el("button", "linkish ta-open", "Open the call"); o.type = "button";
+    o.addEventListener("click", () => openSession(TK.call)); head.append(o); }
+  main.replaceChildren(head);
+  if (TK.view !== "logbook" || TK.call) main.append(tkAdd());
+  const group = (title, rows, cls) => { if (!rows.length) return;
+    if (title) main.append(el("h2", "ta-g" + (cls ? " " + cls : ""), title)); const ul = el("div", "ta-list");
+    for (const t of rows) ul.append(tkRow(t)); main.append(ul); };
+  const byDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (b.ts || "").localeCompare(a.ts || "");
+  let shown = 0;
+  if (TK.call) {
+    const mine = vis.filter((t) => t.session === TK.call);
+    group("", mine.filter((t) => !t.done).sort(byDue)); group("Done", mine.filter((t) => t.done)); shown = mine.length;
+  } else if (TK.view === "today") {
+    const late = open.filter((t) => t.overdue).sort(byDue), now = open.filter((t) => t.today && !t.overdue);
+    group(late.length ? "Overdue" : "", late, "late"); group(late.length && now.length ? "Today" : "", now);
+    shown = late.length + now.length;
+    const fresh = open.filter((t) => !t.due && Date.now() - (tkDate(t.ts) || 0) < 86400000 * 2);
+    if (fresh.length) { group("New from your calls", fresh); shown += fresh.length; }
+  } else if (TK.view === "upcoming") {
+    const up = open.filter((t) => t.due && !t.today).sort(byDue), days = new Map();
+    for (const t of up) { if (!days.has(t.due)) days.set(t.due, []); days.get(t.due).push(t); }
+    for (const [d, rows] of days) group(tkDueText(d) + (tkDueText(d).includes(" ") ? "" : " · " + tkDue(d).toLocaleDateString([], {month: "short", day: "numeric"})), rows);
+    shown = up.length;
+  } else if (TK.view === "anytime") {
+    const own = open.filter((t) => !t.session), calls = new Map();
+    for (const t of open.filter((t) => t.session)) { if (!calls.has(t.session)) calls.set(t.session, []); calls.get(t.session).push(t); }
+    group(own.length && calls.size ? "Your tasks" : "", own.sort(byDue));
+    for (const rows of calls.values()) group(rows[0].call || "Untitled call", rows.sort(byDue));
+    shown = open.length;
+  } else {
+    const done = vis.filter((t) => t.done).sort((a, b) => (b.done || "").localeCompare(a.done || "")), days = new Map();
+    for (const t of done) { const k = tkLocal(tkDate(t.done) || new Date()); if (!days.has(k)) days.set(k, []); days.get(k).push(t); }
+    for (const [k, rows] of days) group(tkDueText(k) === "Today" || tkDueText(k) === "Yesterday" ? tkDueText(k)
+      : tkDue(k).toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"}), rows);
+    shown = done.length;
+  }
+  if (!shown) main.append(el("p", "ta-empty", TK.rows.length ? {today: "Nothing due today. Enjoy it.", upcoming: "Nothing scheduled. Give a task a date and it shows here.",
+    anytime: "All done.", logbook: "Completed tasks show here."}[TK.view] || "No tasks."
+    : "No tasks yet. Switch on “Action items after each call” and Claude adds them when each call ends, or add your own above."));
+  if (TK.editing) { const i = main.querySelector('[data-id="' + TK.editing + '"] .ta-tin'); if (i) { i.focus(); i.select(); } }
+}
+function tkAdd() {
+  const f = el("form", "ta-add"); f.autocomplete = "off";
+  const plus = el("span", "ta-plus", "+");
+  const i = el("input", "ta-in"); i.type = "text"; i.maxLength = 200; i.placeholder = "New task"; i.setAttribute("aria-label", "New task");
+  const d = el("input", "ta-date"); d.type = "date"; d.setAttribute("aria-label", "Due date");
+  if (TK.view === "today" && !TK.call) d.value = TK.today;
+  const go = el("button", "btn btn-primary btn-sm", "Add"); go.type = "submit";
+  f.append(plus, i, d, go);
+  f.addEventListener("submit", async (e) => { e.preventDefault(); const title = i.value.trim(); if (!title) return;
+    go.disabled = true; const r = await post("/tasks/add", {title, due: d.value || null}); go.disabled = false;
+    if (r && r.ok) { TK.rows.unshift(await r.json()); i.value = ""; tkBadge(); tkDraw(); $("ta-main").querySelector(".ta-in").focus(); } });
+  return f;
+}
+function tkRow(t) {
+  const row = el("div", "ta-row" + (t.done ? " done" : "") + (t.overdue ? " late" : "")); row.dataset.id = t.id;
+  const cb = el("button", "ta-cb"); cb.type = "button"; cb.setAttribute("role", "checkbox"); cb.setAttribute("aria-checked", String(!!t.done));
+  cb.setAttribute("aria-label", (t.done ? "Mark not done: " : "Complete: ") + t.title);
+  cb.addEventListener("click", async () => { row.classList.toggle("done"); cb.setAttribute("aria-checked", String(row.classList.contains("done")));
+    if (await taskSet(t, {done: !t.done})) setTimeout(tkDraw, 500); else tkDraw(); });
+  const main = el("div", "ta-body");
+  if (TK.editing === t.id) {
+    const ti = el("input", "ta-tin"); ti.value = t.title; ti.maxLength = 200; ti.setAttribute("aria-label", "Task title");
+    const no = el("textarea", "ta-nin"); no.value = t.notes || ""; no.rows = 2; no.placeholder = "Notes"; no.setAttribute("aria-label", "Notes");
+    const save = async () => { TK.editing = ""; await taskSet(t, {title: ti.value, notes: no.value}); tkDraw(); };
+    ti.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") { TK.editing = ""; tkDraw(); } });
+    no.addEventListener("keydown", (e) => { if (e.key === "Escape") { TK.editing = ""; tkDraw(); } });
+    const bar = el("div", "ta-ebar"); const sv = el("button", "btn btn-primary btn-sm", "Save"); sv.type = "button"; sv.addEventListener("click", save);
+    const del = el("button", "linkish ta-del", "Delete task"); del.type = "button";
+    del.addEventListener("click", async () => { TK.editing = ""; await taskSet(t, {deleted: true}); tkDraw(); });
+    bar.append(sv, del); main.append(ti, no, bar);
+  } else {
+    const ti = el("p", "ta-title", t.title); ti.title = "Click to edit";
+    ti.addEventListener("click", () => { TK.editing = t.id; tkDraw(); });
+    main.append(ti);
+    if (t.notes) main.append(el("p", "ta-notes", t.notes));
+    const meta = el("div", "ta-meta");
+    if (t.session && !TK.call) { const c = el("button", "ta-chip ta-callchip", t.call || "Untitled call"); c.type = "button";
+      c.title = "Show this call's tasks"; c.addEventListener("click", () => { TK.call = t.session; tkDraw(); }); meta.append(c); }
+    if (t.mine === false) meta.append(el("span", "ta-chip", "someone else's"));
+    const due = el("label", "ta-chip ta-duechip" + (t.overdue ? " late" : t.today ? " now" : "") + (t.due ? "" : " empty"));
+    due.append(el("span", null, t.due ? tkDueText(t.due) : "Add date"));
+    const di = el("input"); di.type = "date"; di.value = t.due || ""; di.setAttribute("aria-label", "Due date");
+    di.addEventListener("change", async () => { await taskSet(t, {due: di.value || null}); tkDraw(); });
+    due.append(di); if (!t.done) meta.append(due);
+    if (t.done) meta.append(el("span", "ta-when", "Done " + (tkDate(t.done) || new Date()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})));
+    main.append(meta);
+  }
   row.append(cb, main);
   return row;
 }
-$("sess-tasks").addEventListener("click", () => openTasks());
+if (POP === "tasks") {
+  document.title = "PIKA · Tasks";
+  $("tasks-app").hidden = false;
+  loadTasks().then(tkDraw);
+}
 
 /* Threads: reply to Claude's answer and keep going. Each follow-up is sent with its parent's id; Claude is
    given the earlier questions and answers from disk, so it doesn't depend on any one Claude remembering. */
@@ -2187,7 +2303,7 @@ function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-histor
 $("drawer-close").addEventListener("click", closeDrawer);
 $("drawer-scrim").addEventListener("click", closeDrawer);
 let backTo = "list";                      // where the back arrow goes from a session: History or Tasks
-$("drawer-back").addEventListener("click", () => backTo === "tasks" ? openTasks() : openHistory());
+$("drawer-back").addEventListener("click", () => POP === "tasks" ? closeDrawer() : openHistory());
 $("sess-history").addEventListener("click", () => openHistory());
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !drawer.hidden) closeDrawer();
@@ -2453,7 +2569,7 @@ function apply(ev) {
     if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());
     return;
   }
-  if (ev.type === "card") { if (ev.kind === "action") loadTasks().then(() => { if (!$("drawer").hidden && drawerView === "tasks") drawTasks(); });
+  if (ev.type === "card") { if (ev.kind === "action" && !TK.editing) loadTasks().then(tkDraw);
     if (ev.session) { pastEvent(ev); return; } addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
   if (ev.type === "meeting") { setMeeting(ev); return; }
@@ -2478,7 +2594,7 @@ function apply(ev) {
     return;
   }
   if (ev.type === "brief") { setBrief(ev); return; }
-  if (ev.type === "tasks") { loadTasks().then(() => { if (!$("drawer").hidden && drawerView === "tasks") drawTasks(); }); return; }
+  if (ev.type === "tasks") { if (!TK.editing) loadTasks().then(tkDraw); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text, thread: ev.thread,
              body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :
@@ -2812,14 +2928,15 @@ if (POP === "brief") (async () => {            // this window: the newest brief,
 const popWins = {};
 async function popOut(view) {
   const url = "/?view=" + view;
-  const size = view === "advice" ? {width: 440, height: 620} : view === "brief" ? {width: 460, height: 560} : {width: 440, height: 520};
+  const size = view === "advice" ? {width: 440, height: 620} : view === "brief" ? {width: 460, height: 560} : view === "tasks" ? {width: 860, height: 680} : {width: 440, height: 520};
   const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pika;
   if (bridge && view === "brief" && !(window.PIKA_APP && window.PIKA_APP.brief)) {   // an older PIKA app: show it here
     $("cards").scrollTop = 0; return;
   }
+  if (bridge && view === "tasks" && !(window.PIKA_APP && window.PIKA_APP.tasks)) { alert("The Tasks window needs the newest PIKA app. Update PIKA, then try again."); return; }
   if (bridge && window.PIKA_APP && window.PIKA_APP.popout) { bridge.postMessage({popout: view}); return; }
   if (bridge) { alert("Pop-out windows need the newest PIKA app. Update PIKA, then try again."); return; }
-  if ("documentPictureInPicture" in window) {        // Chrome: stays on top of other apps
+  if ("documentPictureInPicture" in window && view !== "tasks") {        // Chrome: stays on top of other apps
     try {
       const w = await documentPictureInPicture.requestWindow(size);
       w.document.title = view === "words" ? "PIKA · Words" : view === "brief" ? "PIKA · Brief" : "PIKA · Advice";

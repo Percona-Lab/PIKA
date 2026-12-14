@@ -89,6 +89,7 @@ ap.add_argument("--ask", default="", help="id of the page question this answers"
 ap.add_argument("--lookup", default="", help="id of the lookup this answers")
 ap.add_argument("--due", default="", help="action: due date, YYYY-MM-DD, if one was said")
 ap.add_argument("--mine", choices=["yes", "no"], default="", help="action: is it the user's own to do")
+ap.add_argument("--call", default="", help="action written after a call: that call's session id")
 ap.add_argument("--offer", default="",
                 help="an action Claude could take, in exact words; the page shows a Do it button")
 a = ap.parse_args()
@@ -225,6 +226,9 @@ if a.kind == "action":
         card["due"] = None
     if a.mine:
         card["mine"] = a.mine == "yes"
+    if a.call:
+        card["call"] = clip(a.call, 40)
+        card["after"] = True
     if not card["due"]:
         card.pop("due")
 if a.ref and not a.ask:

@@ -259,6 +259,26 @@ def zoom_request(sid):
     return req
 
 
+TASKS_AFTER = ROOT / "tasks-after-call.on"       # present: Claude adds each call's action items to Tasks when it ends
+
+
+def tasks_after_call(sid):
+    """A session just ended: if the user switched it on, ask Claude for its action items (once per session)."""
+    try:
+        if not sid or not TASKS_AFTER.exists():
+            return
+        if any(q.get("kind") == "tasks" and q.get("session") == sid for q in sessions.read_jsonl(ASKS)):
+            return
+        _, lines, _, _ = sessions.contents(sid)
+        if len(lines) < 12:                          # too little said to hold any action items
+            return
+        append_private(ASKS, {"id": secrets.token_hex(3), "kind": "tasks", "session": sid,
+                              "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+        print("[pika] asked Claude for this call's action items", file=sys.stderr, flush=True)
+    except Exception as e:                           # never let this break ending a session
+        print(f"[pika] action items after call: {e}", file=sys.stderr, flush=True)
+
+
 def zoom_asked(sid):
     try:
         return any(json.loads(x).get("kind") == "zoom" and json.loads(x).get("session") == sid
@@ -487,7 +507,9 @@ class Supervisor:
             self.sources = wanted
             self.paused = False
             if not wanted:
+                ended = sessions.load().get("current")
                 sessions.close()
+                threading.Thread(target=tasks_after_call, args=(ended,), daemon=True).start()
                 threading.Thread(target=reindex, daemon=True).start()   # the ended session becomes searchable
                 self.broadcast({"type": "status", "event": "stopped"})
                 self.broadcast({"type": "status", "event": "ended"})
@@ -1343,8 +1365,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"access": c["access"], "event": e and {k: e.get(k) for k in ("id", "title", "start")}}).encode(),
                               "application/json")
         if u.path == "/tasks":                     # every action item, tagged with its call
-            return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat()}).encode(),
-                              "application/json")
+            return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat(),
+                                               "after": TASKS_AFTER.exists()}).encode(), "application/json")
         if u.path == "/sessions":
             # History lists only sessions with something in them. The live one stays,
             # even before its first line, so it can be opened and renamed.
@@ -1475,11 +1497,29 @@ class Handler(BaseHTTPRequestHandler):
                 kw["done"] = bool(body["done"])
             if "due" in body:
                 kw["due"] = body["due"] or None
+            for k in ("title", "notes"):
+                if k in body:
+                    kw[k] = str(body[k])
+            if body.get("deleted"):
+                kw["deleted"] = True
             t = tasks.update(str(body.get("id", ""))[:20], **kw)
             if not t:
                 return self._send(404, b"no such task", "text/plain")
             SUP.broadcast({"type": "tasks"})
             return self._send(200, json.dumps(t).encode(), "application/json")
+        if u.path == "/tasks/add":                 # {"title", "due"?, "notes"?}
+            t = tasks.add(body.get("title", ""), body.get("due") or None, body.get("notes", ""))
+            if not t:
+                return self._send(400, b"empty", "text/plain")
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps(t).encode(), "application/json")
+        if u.path == "/tasks/after":               # {"on": bool}: action items after each call
+            if body.get("on"):
+                TASKS_AFTER.touch()
+            else:
+                TASKS_AFTER.unlink(missing_ok=True)
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps({"after": TASKS_AFTER.exists()}).encode(), "application/json")
         if u.path == "/brief/model":               # {"model": "haiku|sonnet|opus"}
             m = brief_model(str(body.get("model") or ""))
             SUP.broadcast({"type": "brief", **brief_state()})
