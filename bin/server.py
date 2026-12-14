@@ -30,6 +30,7 @@ from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # our own bin/ (not on the path under -I)
 import sessions  # noqa: E402
+import tasks  # noqa: E402
 import connectors  # noqa: E402
 import names  # noqa: E402
 import updater  # noqa: E402
@@ -1341,6 +1342,9 @@ class Handler(BaseHTTPRequestHandler):
             e = next_meeting() if c["access"] == "granted" else None
             return self._send(200, json.dumps({"access": c["access"], "event": e and {k: e.get(k) for k in ("id", "title", "start")}}).encode(),
                               "application/json")
+        if u.path == "/tasks":                     # every action item, tagged with its call
+            return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat()}).encode(),
+                              "application/json")
         if u.path == "/sessions":
             # History lists only sessions with something in them. The live one stays,
             # even before its first line, so it can be opened and renamed.
@@ -1465,6 +1469,17 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=meeting_started, args=(SUP,), daemon=True).start()
             meeting_event(SUP)
             return self._send(200, json.dumps(st).encode(), "application/json")
+        if u.path == "/tasks/set":                 # {"id", "done"?: bool, "due"?: "YYYY-MM-DD" | null}
+            kw = {}
+            if "done" in body:
+                kw["done"] = bool(body["done"])
+            if "due" in body:
+                kw["due"] = body["due"] or None
+            t = tasks.update(str(body.get("id", ""))[:20], **kw)
+            if not t:
+                return self._send(404, b"no such task", "text/plain")
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps(t).encode(), "application/json")
         if u.path == "/brief/model":               # {"model": "haiku|sonnet|opus"}
             m = brief_model(str(body.get("model") or ""))
             SUP.broadcast({"type": "brief", **brief_state()})

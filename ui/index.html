@@ -763,6 +763,38 @@
 .cards .t-msg { font-size: 12px; color: var(--p-badt); }
 .select.select-sm { height: 30px; padding-top: 0; padding-bottom: 0; font-size: 12px; }
 .brief-model-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.sess-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.tk-badge { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px;
+            background: var(--p-tint); color: var(--p-purd); }
+.tk-badge.late { background: color-mix(in srgb, var(--p-badt) 18%, transparent); color: var(--p-badt); }
+.tk-badge[hidden] { display: none; }
+.tk-top { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--p-hair); }
+.tk-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.tk-chip { border: 1px solid var(--p-hair2, var(--p-hair)); background: transparent; color: var(--p-tx); border-radius: 999px;
+           padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tk-chip[aria-pressed="true"] { background: var(--p-tx); color: var(--p-bg, #282727); border-color: var(--p-tx); }
+.tk-chip.late:not([aria-pressed="true"]) { color: var(--p-badt); border-color: color-mix(in srgb, var(--p-badt) 50%, transparent); }
+.tk-filters { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tk-mine { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.tk-week { margin: 18px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
+.tk-day { margin: 10px 0 4px; font-size: 13px; font-weight: 600; }
+.tk-row { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--p-hair); }
+.tk-cb { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--p-pur); cursor: pointer; }
+.tk-main { flex: 1; min-width: 0; }
+.tk-title { margin: 0; font-weight: 600; font-size: 14px; }
+.tk-body { margin: 2px 0 0; font-size: 13px; color: var(--p-mu); white-space: pre-line; }
+.tk-row.done .tk-title { text-decoration: line-through; color: var(--p-mu); }
+.tk-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--p-mu); }
+.tk-call { background: none; border: 0; padding: 0; font: inherit; color: var(--p-purt); cursor: pointer; text-decoration: underline;
+           max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-theirs { padding: 0 6px; border: 1px solid var(--p-hair); border-radius: 4px; }
+.tk-due { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.tk-due input { height: 26px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--p-hair2, var(--p-hair)); background: transparent;
+                color: var(--p-tx); font: inherit; font-size: 12px; color-scheme: dark light; }
+.tk-due.late { color: var(--p-badt); font-weight: 600; }
+.tk-due.late input { border-color: var(--p-badt); color: var(--p-badt); }
+.tk-empty, .tk-note { font-size: 13px; color: var(--p-mu); }
+.tk-note { margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -874,7 +906,8 @@
         <span class="auto-st" id="auto-st"></span>
       </span>
     </div>
-    <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
+    <span class="sess-btns"><button class="btn btn-ghost btn-sm" id="sess-tasks" type="button" title="Action items from your calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>Tasks<span class="tk-badge" id="tk-badge" hidden></span></button>
+    <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button></span>
   </section>
 
 
@@ -1476,6 +1509,129 @@ function addCard(c, pending, fresh) {
 }
 
 
+/* ---- Tasks: the action items Claude noted in your calls, each tagged with its call ---- */
+const TK = {status: "open", range: "all", mineOnly: false, rows: [], today: ""};
+function tkDay(iso) { const d = new Date(iso); return isNaN(d) ? null : d; }
+function tkLocal(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function tkWeekStart(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+async function loadTasks() {
+  const r = await fetch("/tasks", {cache: "no-store"}).catch(() => null);
+  if (!r || !r.ok) return false;
+  const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date());
+  tkBadge(); return true;
+}
+function tkBadge() {
+  const open = TK.rows.filter((t) => !t.done && t.mine !== false), late = open.filter((t) => t.overdue);
+  const b = $("tk-badge");
+  b.hidden = !open.length; b.textContent = late.length ? late.length + " overdue" : String(open.length);
+  b.classList.toggle("late", !!late.length);
+}
+async function openTasks() {
+  drawer.hidden = false; drawerView = "tasks"; backTo = "tasks";
+  $("drawer-title").textContent = "Tasks";
+  $("drawer-back").hidden = true;
+  $("drawer-back").setAttribute("aria-label", "Back to tasks");
+  const body = $("drawer-body");
+  if (!(await loadTasks())) { body.textContent = "Couldn't load tasks."; return; }
+  drawTasks();
+}
+function drawTasks() {
+  const body = $("drawer-body");
+  const top = el("div", "tk-top");
+  const seg = el("div", "tk-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show");
+  const counts = {open: 0, overdue: 0, done: 0, all: 0};
+  for (const t of TK.rows) { if (TK.mineOnly && t.mine === false) continue;
+    counts.all++; if (t.done) counts.done++; else counts.open++; if (t.overdue) counts.overdue++; }
+  for (const [k, lab] of [["open", "Open"], ["overdue", "Overdue"], ["done", "Done"], ["all", "All"]]) {
+    const b = el("button", "tk-chip" + (k === "overdue" && counts.overdue ? " late" : ""), lab + " " + counts[k]);
+    b.type = "button"; b.setAttribute("aria-pressed", String(TK.status === k));
+    b.addEventListener("click", () => { TK.status = k; drawTasks(); });
+    seg.append(b);
+  }
+  const range = el("select", "select select-sm"); range.setAttribute("aria-label", "When");
+  for (const [k, lab] of [["all", "All time"], ["week", "This week"], ["last", "Last week"], ["30", "Last 30 days"]]) {
+    const o = el("option", null, lab); o.value = k; o.selected = TK.range === k; range.append(o);
+  }
+  range.addEventListener("change", () => { TK.range = range.value; drawTasks(); });
+  const mine = el("label", "tk-mine");
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "toggle toggle-sm"; cb.checked = TK.mineOnly;
+  cb.addEventListener("change", () => { TK.mineOnly = cb.checked; drawTasks(); });
+  mine.append(cb, document.createTextNode("Only mine"));
+  mine.title = "Hide items Claude noted as someone else's. Older items, from before PIKA tracked this, always show.";
+  top.append(seg, el("div", "tk-filters"));
+  top.lastChild.append(range, mine);
+
+  const now = new Date(), wk = tkWeekStart(now), lastWk = new Date(wk); lastWk.setDate(lastWk.getDate() - 7);
+  const d30 = new Date(now); d30.setDate(d30.getDate() - 30); d30.setHours(0, 0, 0, 0);
+  const rows = TK.rows.filter((t) => {
+    if (TK.mineOnly && t.mine === false) return false;
+    if (TK.status === "open" && t.done || TK.status === "done" && !t.done || TK.status === "overdue" && !t.overdue) return false;
+    const d = tkDay(t.ts); if (!d) return TK.range === "all";
+    if (TK.range === "week") return d >= wk;
+    if (TK.range === "last") return d >= lastWk && d < wk;
+    if (TK.range === "30") return d >= d30;
+    return true;
+  });
+  const list = el("div", "tk-list");
+  if (!rows.length) {
+    list.append(el("p", "tk-empty", TK.rows.length ? "Nothing here. Try another filter."
+      : "No tasks yet. When live advice is on, Claude notes action items from your calls, and they show up here."));
+  }
+  let lastWeek = "", lastDay = "";
+  const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
+  for (const t of rows) {
+    const d = tkDay(t.ts) || new Date();
+    const w = tkLocal(tkWeekStart(d));
+    if (w !== lastWeek) {
+      lastWeek = w; const ws = tkWeekStart(d);
+      list.append(el("h3", "tk-week", ws.getTime() === wk.getTime() ? "This week" : ws.getTime() === lastWk.getTime() ? "Last week"
+        : "Week of " + ws.toLocaleDateString([], {month: "short", day: "numeric"})));
+    }
+    const day = tkLocal(d);
+    if (day !== lastDay) {
+      lastDay = day; const dd = new Date(d); dd.setHours(0, 0, 0, 0);
+      const diff = Math.round((todayD - dd) / 86400000);
+      list.append(el("h4", "tk-day", diff === 0 ? "Today" : diff === 1 ? "Yesterday"
+        : d.toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"})));
+    }
+    list.append(taskRow(t));
+  }
+  body.replaceChildren(top, list, el("p", "tk-note",
+    "Ask about these in the Claude app: \u201cwhat are my overdue PIKA tasks?\u201d (it uses PIKA's transcript search, on this Mac)."));
+}
+function taskRow(t) {
+  const row = el("div", "tk-row" + (t.done ? " done" : "") + (t.overdue ? " late" : ""));
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "tk-cb"; cb.checked = !!t.done;
+  cb.setAttribute("aria-label", (t.done ? "Mark not done: " : "Mark done: ") + t.title);
+  cb.addEventListener("change", async () => {
+    const r = await post("/tasks/set", {id: t.id, done: cb.checked});
+    if (!r || !r.ok) { cb.checked = !cb.checked; return; }
+    Object.assign(t, await r.json()); tkBadge();
+    setTimeout(drawTasks, TK.status === "all" ? 0 : 450);    // let the tick show before it leaves the list
+  });
+  const main = el("div", "tk-main");
+  main.append(el("p", "tk-title", t.title));
+  if (t.body) main.append(el("p", "tk-body", t.body));
+  const meta = el("div", "tk-meta");
+  const call = el("button", "tk-call", t.call || "Untitled call"); call.type = "button";
+  call.title = "Open this call"; call.addEventListener("click", () => { openSession(t.session); backTo = "tasks"; });
+  meta.append(call, el("span", "tk-when", (tkDay(t.ts) || new Date()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})));
+  if (t.mine === false) meta.append(el("span", "tk-theirs", "someone else's"));
+  const due = el("label", "tk-due" + (t.overdue ? " late" : ""));
+  const di = document.createElement("input"); di.type = "date"; di.value = t.due || "";
+  di.setAttribute("aria-label", "Due date");
+  di.addEventListener("change", async () => {
+    const r = await post("/tasks/set", {id: t.id, due: di.value || null});
+    if (r && r.ok) { Object.assign(t, await r.json()); tkBadge(); drawTasks(); }
+  });
+  due.append(el("span", null, t.overdue ? "Overdue" : "Due"), di);
+  meta.append(due);
+  main.append(meta);
+  row.append(cb, main);
+  return row;
+}
+$("sess-tasks").addEventListener("click", () => openTasks());
+
 /* Threads: reply to Claude's answer and keep going. Each follow-up is sent with its parent's id; Claude is
    given the earlier questions and answers from disk, so it doesn't depend on any one Claude remembering. */
 function threadStart(li, d, c) {
@@ -2013,7 +2169,8 @@ const drawer = $("drawer");
 function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-history").focus(); }
 $("drawer-close").addEventListener("click", closeDrawer);
 $("drawer-scrim").addEventListener("click", closeDrawer);
-$("drawer-back").addEventListener("click", () => openHistory());
+let backTo = "list";                      // where the back arrow goes from a session: History or Tasks
+$("drawer-back").addEventListener("click", () => backTo === "tasks" ? openTasks() : openHistory());
 $("sess-history").addEventListener("click", () => openHistory());
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !drawer.hidden) closeDrawer();
@@ -2022,7 +2179,8 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
   if (text != null) n.textContent = text; return n; };
 
 async function openHistory() {
-  drawer.hidden = false; drawerView = "list";
+  drawer.hidden = false; drawerView = "list"; backTo = "list";
+  $("drawer-back").setAttribute("aria-label", "Back to all sessions");
   $("drawer-title").textContent = "History";
   $("drawer-back").hidden = true;
   const body = $("drawer-body");
@@ -2264,6 +2422,7 @@ function apply(ev) {
     $("cards").innerHTML = "";
     $("cards-empty").style.display = "";
     (ev.cards || []).forEach((c) => addCard(c));
+    loadTasks();
     (ev.lookups || []).forEach(addLookup);
     nextName = ev.next_name || "";
     setCurrent(ev.current);
@@ -2277,7 +2436,8 @@ function apply(ev) {
     if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());
     return;
   }
-  if (ev.type === "card") { if (ev.session) { pastEvent(ev); return; } addCard(ev, null, true); return; }
+  if (ev.type === "card") { if (ev.kind === "action") loadTasks().then(() => { if (!$("drawer").hidden && drawerView === "tasks") drawTasks(); });
+    if (ev.session) { pastEvent(ev); return; } addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
   if (ev.type === "meeting") { setMeeting(ev); return; }
   if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
@@ -2301,6 +2461,7 @@ function apply(ev) {
     return;
   }
   if (ev.type === "brief") { setBrief(ev); return; }
+  if (ev.type === "tasks") { loadTasks().then(() => { if (!$("drawer").hidden && drawerView === "tasks") drawTasks(); }); return; }
   if (ev.type === "ask") {
     addCard({kind: "reply", title: ev.text, q: ev.text, thread: ev.thread,
              body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :

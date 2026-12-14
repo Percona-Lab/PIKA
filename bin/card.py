@@ -87,6 +87,8 @@ ap.add_argument("--ref", default="")
 ap.add_argument("--model", default="")
 ap.add_argument("--ask", default="", help="id of the page question this answers")
 ap.add_argument("--lookup", default="", help="id of the lookup this answers")
+ap.add_argument("--due", default="", help="action: due date, YYYY-MM-DD, if one was said")
+ap.add_argument("--mine", choices=["yes", "no"], default="", help="action: is it the user's own to do")
 ap.add_argument("--offer", default="",
                 help="an action Claude could take, in exact words; the page shows a Do it button")
 a = ap.parse_args()
@@ -216,6 +218,15 @@ if _sess:
     card["session"] = _sess
 if a.lookup:
     card["lookup"] = clip(a.lookup, 20)
+if a.kind == "action":
+    try:
+        card["due"] = datetime.date.fromisoformat(a.due.strip()[:10]).isoformat() if a.due.strip() else None
+    except ValueError:
+        card["due"] = None
+    if a.mine:
+        card["mine"] = a.mine == "yes"
+    if not card["due"]:
+        card.pop("due")
 if a.ref and not a.ask:
     _k = ref_line(a.ref)
     if _k and not _k.endswith("|"):           # short voiceless lines share one key: no name for those
