@@ -918,6 +918,18 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-ofoot .ta-when { margin-left: auto; }
 .ta-iconbtn { display: inline-flex; padding: 5px; border: 0; border-radius: 4px; background: none; color: var(--p-mu); cursor: pointer; }
 .ta-iconbtn:hover { color: var(--p-badt); background: color-mix(in srgb, var(--p-badt) 12%, transparent); }
+.ta-x { position: relative; display: inline-flex; flex: none; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--p-mu); cursor: pointer; opacity: 0; }
+.ta-x svg { width: 14px; height: 14px; }
+.ta-row:hover .ta-x, .ta-x:focus-visible { opacity: 1; }
+.ta-x:hover { color: var(--p-badt); background: color-mix(in srgb, var(--p-badt) 12%, transparent); }
+.ta-row:not(.open) > .ta-line + .ta-x { margin-left: auto; }
+.ta-x[data-tip]:hover::after, .ta-x[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5;
+  width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 4px; background: var(--p-card, #2f2e2e); border: 1px solid var(--p-hair2, var(--p-hair));
+  color: var(--p-tx); font-size: 12px; line-height: 1.35; white-space: normal; text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,.3); pointer-events: none; }
+.ta-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 80; display: flex; gap: 14px; align-items: center;
+  padding: 10px 16px; border-radius: 999px; background: var(--p-card, #2f2e2e); border: 1px solid var(--p-hair2, var(--p-hair)); box-shadow: 0 8px 28px rgba(0,0,0,.35); font-size: 13px; }
+.ta-toast[hidden] { display: none; }
+.ta-toast .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--p-purt); cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1873,6 +1885,21 @@ function tkOpen(id) {
   if (was && was !== id) { const r = $("ta-main").querySelector('.ta-row.open'); if (r && r._save) r._save(); }
   TK.editing = id || ""; tkDraw();
 }
+async function tkRemove(t) {                          // remove, with a few seconds to undo
+  const r = await post("/tasks/set", {id: t.id, deleted: true});
+  if (!r || !r.ok) return;
+  TK.rows = TK.rows.filter((x) => x.id !== t.id); tkBadge(); tkDraw();
+  let toast = $("ta-toast");
+  if (!toast) { toast = el("div", "ta-toast"); toast.id = "ta-toast"; toast.setAttribute("role", "status"); document.body.append(toast); }
+  const undo = el("button", "linkish", "Undo"); undo.type = "button";
+  toast.replaceChildren(el("span", null, (t.own ? "Deleted " : "Removed ") + "\u201c" + (t.title.length > 40 ? t.title.slice(0, 38) + "\u2026" : t.title) + "\u201d"), undo);
+  toast.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { toast.hidden = true; }, 6000);
+  undo.addEventListener("click", async () => {
+    toast.hidden = true;
+    const b = await post("/tasks/set", {id: t.id, deleted: false});
+    if (b && b.ok) { TK.rows.push(Object.assign(t, await b.json())); TK.rows.sort((a, c) => (c.ts || "").localeCompare(a.ts || "")); tkBadge(); tkDraw(); }
+  });
+}
 function tkCheck(t, row) {
   const cb = el("button", "ta-cb"); cb.type = "button"; cb.setAttribute("role", "checkbox"); cb.setAttribute("aria-checked", String(!!t.done));
   cb.setAttribute("aria-label", (t.done ? "Mark not done: " : "Complete: ") + t.title);
@@ -1892,6 +1919,12 @@ function tkRow(t) {
     if (t.mine === false) row.append(el("span", "ta-who", "someone else's"));
     if (t.due && !t.done) row.append(el("span", "ta-due" + (t.overdue ? " late" : t.today ? " now" : ""), tkDueText(t.due)));
     if (t.done) row.append(el("span", "ta-due", "Done " + (tkDate(t.done) || new Date()).toLocaleDateString([], {month: "short", day: "numeric"})));
+    const x = el("button", "ta-x"); x.type = "button";
+    x.innerHTML = TK_ICON('<path d="M6 6l12 12M18 6 6 18"/>');
+    x.dataset.tip = t.own ? "Delete this task" : "Not a real task: remove it. Find tasks won't add it back";
+    x.setAttribute("aria-label", t.own ? "Delete task" : "Remove: not a real task");
+    x.addEventListener("click", (e) => { e.stopPropagation(); tkRemove(t); });
+    row.append(x);
     row.addEventListener("click", () => tkOpen(t.id));
     row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tkOpen(t.id); } });
     return row;
@@ -1945,7 +1978,7 @@ function tkRow(t) {
   if (made) foot.append(el("span", "ta-when", (t.own ? "Added " : "Noted ") + made.toLocaleDateString([], {month: "short", day: "numeric"})));
   const del = el("button", "ta-iconbtn"); del.type = "button"; del.title = "Delete task"; del.setAttribute("aria-label", "Delete task");
   del.innerHTML = TK_ICON('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>');
-  del.addEventListener("click", async () => { TK.editing = ""; await taskSet(t, {deleted: true}); tkDraw(); });
+  del.addEventListener("click", () => { TK.editing = ""; tkRemove(t); });
   foot.append(del);
   row.append(foot);
   return row;

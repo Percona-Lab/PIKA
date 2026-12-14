@@ -1553,8 +1553,8 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("title", "notes"):
                 if k in body:
                     kw[k] = str(body[k])
-            if body.get("deleted"):
-                kw["deleted"] = True
+            if "deleted" in body:
+                kw["deleted"] = bool(body["deleted"])
             t = tasks.update(str(body.get("id", ""))[:20], **kw)
             if not t:
                 return self._send(404, b"no such task", "text/plain")

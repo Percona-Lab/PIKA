@@ -61,7 +61,7 @@ def _finish(t, now):
     return t
 
 
-def all_tasks():
+def all_tasks(removed=False):
     """Every task, newest first: id, title, notes, ts, session, call, due, done, mine, own, overdue, today."""
     data = sessions.load()
     wins = [(s, *sessions.window(data, s["id"])[1:]) for s in data["sessions"]]
@@ -71,7 +71,7 @@ def all_tasks():
         if c.get("kind") != "action" or not c.get("id"):
             continue
         e = st.get(c["id"], {})
-        if e.get("deleted"):
+        if bool(e.get("deleted")) != removed:
             continue
         t = sessions.parse(c.get("ts"))
         sid = c.get("call") or c.get("session") or next((s["id"] for s, a, b in wins if sessions._inside(t, a, b)), "")
@@ -81,7 +81,7 @@ def all_tasks():
             "session": sid, "call": names.get(sid, ""), "due": e["due"] if "due" in e else c.get("due"),
             "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")),
         }, now))
-    for o in st["own"]:
+    for o in [] if removed else st["own"]:
         if o.get("deleted"):
             continue
         out.append(_finish({
@@ -123,13 +123,19 @@ def add(title, due=None, notes="", session=""):
     return next(r for r in all_tasks() if r["id"] == t["id"])
 
 
-def update(tid, done=None, due=..., title=None, notes=None, deleted=False):
-    """Change a task: done or not, due date (None clears), title, notes, or delete it. Returns it, or None."""
+def removed_titles(session):
+    """Titles of tasks from this call that the user removed as not real: a later scan must not add them back."""
+    return [t["title"] for t in all_tasks(removed=True) if t["session"] == session]
+
+
+def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
+    """Change a task: done or not, due date (None clears), title, notes, or remove it (deleted=False brings it back).
+    Returns it, or None."""
     tid = str(tid)
     with LOCK:
         st = _state()
         own = next((o for o in st["own"] if o["id"] == tid), None)
-        if own is None and not any(r["id"] == tid and not r["own"] for r in all_tasks()):
+        if own is None and not any(r["id"] == tid for r in all_tasks() + all_tasks(removed=True)):
             return None
         e = own if own is not None else st.setdefault(tid, {})
         if done is not None:
@@ -146,6 +152,8 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=False):
             e["notes"] = str(notes)[:2000]
         if deleted:
             e["deleted"] = True
+        elif deleted is False:
+            e.pop("deleted", None)
         _save(st)
     if deleted:
         return {"id": tid, "deleted": True}

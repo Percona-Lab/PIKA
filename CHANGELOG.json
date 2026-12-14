@@ -6,13 +6,15 @@
    "The first time you open Tasks, choose how it finds action items: after every call, only when you ask, or never (just your own to-do list). Change it any time at the bottom of the sidebar",
    "Find tasks: one click has Claude read your calls from the last 7 days that it hasn't read yet. Each call's list also has Find tasks in this call, or Find tasks again, which skips what's already on your list",
    "Each task is now one line with a tick box. Click it to open the whole task: edit the title and notes, set a date, open its call, follow any links, or delete it. Click away or press Esc to close it",
-   "Action items Claude writes end with the link to the doc, ticket or page they need, when one was said, pasted or found"
+   "Action items Claude writes end with the link to the doc, ticket or page they need, when one was said, pasted or found",
+   "An × on each task (on hover) removes one that isn't a real task, with Undo. Find tasks won't add it back"
   ],
   "fixes": [
    "The Tasks window's title said PIKA instead of PIKA · Tasks"
   ],
   "short": [
    "Tasks are one line each; click one to open its details and links",
+   "× removes a task that isn't real; Find tasks won't add it back",
    "Choose how Tasks finds action items: after every call, when you ask, or never",
    "Find tasks: read your recent calls, or one call, on demand"
   ]
