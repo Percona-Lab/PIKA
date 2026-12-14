@@ -173,7 +173,7 @@ final class Updates: NSObject, WKNavigationDelegate {
         w.navigationDelegate = self
         signinWeb = w
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
-                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         win.title = "Sign in to Percona"
         win.isReleasedWhenClosed = false
         win.contentView = w
@@ -242,7 +242,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: view == "advice" ? 620 : view == "brief" ? 560 : 520),
-                        styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
+                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],   // utility panels can't minimize
                         backing: .buffered, defer: false)
         super.init()
         web.navigationDelegate = self
@@ -299,7 +299,7 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var pops: [String: PopOut] = [:]
 
     func popOut(_ view: String) {
-        if let p = pops[view] { p.panel.orderFrontRegardless(); return }
+        if let p = pops[view] { if p.panel.isMiniaturized { p.panel.deminiaturize(nil) }; p.panel.orderFrontRegardless(); return }
         let p = PopOut(view: view, handler: self)
         p.onClose = { [weak self] in self?.pops[view] = nil }
         pops[view] = p
