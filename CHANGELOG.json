@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.19.14",
+  "date": "2026-12-14",
+  "features": [
+   "To count installs, PIKA opens a small CHAOS page once, the first time it checks for updates after being installed. Nothing else is sent"
+  ],
+  "fixes": [],
+  "short": [
+   "Counts installs: one page visit per install, nothing else sent"
+  ]
+ },
+ {
   "version": "2.19.13",
   "date": "2026-12-14",
   "features": [

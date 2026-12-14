@@ -22,6 +22,10 @@ let chaosHost = "chaos.percona.com"
 let chaosPage = URL(string: "https://\(chaosHost)/pages/pika/")!
 let updateNote = home + "/.pika/update.json"
 let checkNote = home + "/.pika/update-check.json"     // last check: lets Claude answer "is there an update?"
+// The install count: each install opens this page once, and its visit count is the number of installs.
+// Nothing is sent but that one page load. Written down in install-ping.json so it happens only once.
+let installPage = URL(string: "https://\(chaosHost)/pages/pika-installs/")!
+let installNote = home + "/.pika/install-ping.json"
 
 func startServer(_ args: [String]) -> Process? {
     let p = Process()
@@ -100,6 +104,16 @@ final class Updates: NSObject, WKNavigationDelegate {
     var lastCheck = Date.distantPast
     var checking = false
     var timeout: Timer?
+    var pinger: WKWebView?
+
+    func pingOnce() {
+        if pinger != nil || FileManager.default.fileExists(atPath: installNote) { return }
+        let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        w.navigationDelegate = self
+        pinger = w
+        w.load(URLRequest(url: installPage, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.pinger = nil }   // try again next check
+    }
 
     func check(force: Bool) {
         if !force, let r = lastResult, Date().timeIntervalSince(lastCheck) < 30 * 60 { report(r); return }
@@ -131,6 +145,15 @@ final class Updates: NSObject, WKNavigationDelegate {
     func onPage(_ url: URL?) -> Bool { url?.host == chaosHost && (url?.path ?? "").hasPrefix("/pages/pika") }
 
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        if w === pinger {
+            if w.url?.host == chaosHost && (w.url?.path ?? "").hasPrefix("/pages/pika-installs") {
+                let note = "{\"pinged\": \"\(ISO8601DateFormatter().string(from: Date()))\"}"
+                FileManager.default.createFile(atPath: installNote, contents: note.data(using: .utf8),
+                                               attributes: [.posixPermissions: 0o600])
+                pinger = nil
+            }
+            return
+        }
         if w === signinWeb {
             if onPage(w.url) { closeSignin(); check(force: true) }
             return
@@ -154,6 +177,7 @@ final class Updates: NSObject, WKNavigationDelegate {
                 self.finish(["state": "error", "message": "The PIKA page has no version list yet."]); return
             }
             self.manifest = m
+            self.pingOnce()
             self.finish(["state": "ok", "latest": m["latest"]!, "changelog": m["changelog"] ?? [],
                          "size": m["size"] ?? 0])
         }
@@ -162,6 +186,7 @@ final class Updates: NSObject, WKNavigationDelegate {
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { failed(w, e) }
     func failed(_ w: WKWebView, _ e: Error) {
         if (e as NSError).code == NSURLErrorCancelled || (e as NSError).code == 102 { return }
+        if w === pinger { pinger = nil; return }
         if w === probe && checking { finish(["state": "offline"]) }
     }
 
