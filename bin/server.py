@@ -946,6 +946,17 @@ def cal_run(args, timeout=20):
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return {}
 BRIEF_OFF = ROOT / "brief-offers.off"            # present: don't offer briefs before meetings
+BRIEF_MODEL = ROOT / "brief-model.txt"           # which Claude writes briefs (default Opus: one careful run per meeting)
+
+
+def brief_model(set_to=None):
+    if set_to in ("haiku", "sonnet", "opus"):
+        BRIEF_MODEL.write_text(set_to + "\n")
+    try:
+        m = BRIEF_MODEL.read_text().strip()
+    except OSError:
+        m = ""
+    return m if m in ("haiku", "sonnet", "opus") else "opus"
 BRIEFS_SEEN = ROOT / "briefs-offered.json"       # event ids already offered (or briefed), so each is offered once
 CAL = {"access": None, "events": [], "google": None, "t": 0.0}
 OFFER = {"event": None}                          # the brief currently offered on the page
@@ -993,7 +1004,8 @@ def _mark_seen(eid):
 
 def brief_state():
     return {"offers": not BRIEF_OFF.exists(), "access": CAL["access"] or (calendar()["access"]), "google": CAL["google"],
-            "offer": OFFER["event"] and {k: OFFER["event"].get(k) for k in ("id", "title", "start", "video")}}
+            "offer": OFFER["event"] and {k: OFFER["event"].get(k) for k in ("id", "title", "start", "video")},
+            "model": brief_model()}
 
 
 def watch_calendar(sup):
@@ -1028,7 +1040,7 @@ def request_brief(e):
           "attendees": [{"name": str(p.get("name", ""))[:80], "email": str(p.get("email", ""))[:120], "me": bool(p.get("me"))}
                         for p in (e.get("attendees") or [])[:60]]}
     ask = {"id": secrets.token_hex(3), "kind": "brief", "text": "Brief: " + (ev["title"] or "next meeting"),
-           "event": ev, "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+           "event": ev, "model": brief_model(), "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
     append_private(ASKS, ask)
     if OFFER["event"] and OFFER["event"].get("id") == ev["id"]:
         OFFER["event"] = None
@@ -1453,7 +1465,12 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=meeting_started, args=(SUP,), daemon=True).start()
             meeting_event(SUP)
             return self._send(200, json.dumps(st).encode(), "application/json")
-        if u.path == "/brief":                     # {"event": id} or {"next": true}
+        if u.path == "/brief/model":               # {"model": "haiku|sonnet|opus"}
+            m = brief_model(str(body.get("model") or ""))
+            SUP.broadcast({"type": "brief", **brief_state()})
+            return self._send(200, json.dumps({"model": m}).encode(), "application/json")
+        if u.path == "/brief":                     # {"event": id} or {"next": true}, optional "model"
+            brief_model(str(body.get("model") or ""))
             eid = str(body.get("event") or "")
             e = (OFFER["event"] if OFFER["event"] and OFFER["event"].get("id") == eid else
                  next((x for x in calendar(refresh=True)["events"] if x.get("id") == eid), None) if eid else next_meeting())

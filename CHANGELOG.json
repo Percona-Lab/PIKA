@@ -3,13 +3,15 @@
   "version": "2.19.11",
   "date": "2026-12-14",
   "features": [
-   "Reply to Claude: every answer to your question has a Reply link, so you can ask a follow-up and keep the conversation in one card. Claude sees the earlier questions and answers in that thread"
+   "Reply to Claude: every answer to your question has a Reply link, so you can ask a follow-up and keep the conversation in one card. Claude sees the earlier questions and answers in that thread",
+   "Pick the model for briefs: next to Get brief, or in Settings under Meetings. Opus by default, since a brief is one careful run per meeting; your choice is remembered and also used by Brief me on my next meeting"
   ],
   "fixes": [
    "Meeting briefs can search your past PIKA calls again (they said permission denied and used only mail and Slack)"
   ],
   "short": [
    "Reply to Claude's answers, in a thread",
+   "Choose the model for briefs (Opus by default)",
    "Fix: briefs can search past PIKA calls"
   ]
  },

@@ -173,7 +173,8 @@ while True:
                  f"end={one_line(q.get('end', ''))}")
             continue
         if q.get("kind") == "brief":
-            emit(f"BRIEF id={one_line(q.get('id', '?'))} model={model} :: {json.dumps(q.get('event') or {}, ensure_ascii=False)}")
+            bm = q.get("model") if q.get("model") in ("haiku", "sonnet", "opus") else model
+            emit(f"BRIEF id={one_line(q.get('id', '?'))} model={bm} :: {json.dumps(q.get('event') or {}, ensure_ascii=False)}")
             continue
         if q.get("kind") == "do":
             emit(f"DO id={one_line(q.get('id', '?'))} card={one_line(q.get('card', '?'))} :: {one_line(q.get('text', ''))}")
