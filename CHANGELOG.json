@@ -1,5 +1,20 @@
 [
  {
+  "version": "2.19.13",
+  "date": "2026-12-14",
+  "features": [
+   "The first time you open Tasks, choose how it finds action items: after every call, only when you ask, or never (just your own to-do list). Change it any time at the bottom of the sidebar",
+   "Find tasks: one click has Claude read your calls from the last 7 days that it hasn't read yet. Each call's list also has Find tasks in this call, or Find tasks again, which skips what's already on your list"
+  ],
+  "fixes": [
+   "The Tasks window's title said PIKA instead of PIKA · Tasks"
+  ],
+  "short": [
+   "Choose how Tasks finds action items: after every call, when you ask, or never",
+   "Find tasks: read your recent calls, or one call, on demand"
+  ]
+ },
+ {
   "version": "2.19.12",
   "date": "2026-12-14",
   "features": [

@@ -259,21 +259,71 @@ def zoom_request(sid):
     return req
 
 
-TASKS_AFTER = ROOT / "tasks-after-call.on"       # present: Claude adds each call's action items to Tasks when it ends
+TASKS_MODE = ROOT / "tasks-mode.txt"            # how Tasks finds action items: auto (after each call), manual, off
+TASKS_SCANNED = ROOT / "tasks-scanned.json"      # advisor.py: session -> when Claude finished reading it for tasks
+SCAN_DAYS, SCAN_MAX, SCAN_MIN_LINES = 7, 12, 12
+
+
+def tasks_mode(set_to=None):
+    if set_to in ("auto", "manual", "off"):
+        TASKS_MODE.write_text(set_to)
+    try:
+        m = TASKS_MODE.read_text().strip()
+    except OSError:
+        m = ""
+    return m if m in ("auto", "manual", "off") else None      # None: the user hasn't chosen yet
+
+
+def tasks_scans():
+    """{session: {"asked": ts, "done": ts|None}} for every call ever sent to Claude for tasks."""
+    try:
+        done = json.loads(TASKS_SCANNED.read_text())
+    except (OSError, ValueError):
+        done = {}
+    out = {}
+    for q in sessions.read_jsonl(ASKS):
+        if q.get("kind") == "tasks" and q.get("session"):
+            out[q["session"]] = {"asked": q.get("ts"), "done": None}
+    for sid, ts in done.items():
+        out.setdefault(sid, {"asked": ts})["done"] = ts
+    for v in out.values():                          # a run that never reported back counts as finished after 15 min
+        if not v["done"] and (time.time() - (sessions.parse(v["asked"]) or datetime.datetime.now(datetime.timezone.utc)).timestamp()) > 900:
+            v["done"] = v["asked"]
+    return out
+
+
+def queue_tasks_scan(sid):
+    append_private(ASKS, {"id": secrets.token_hex(3), "kind": "tasks", "session": sid,
+                          "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+
+
+def scan_candidates(days=SCAN_DAYS):
+    """Finished calls from the last few days, long enough to hold action items, not yet read for tasks."""
+    data, seen, out = sessions.load(), tasks_scans(), []
+    cutoff = time.time() - days * 86400
+    for s in reversed(data["sessions"]):
+        if s["id"] == data.get("current") or s["id"] in seen:
+            continue
+        _, start, end = sessions.window(data, s["id"])
+        if not start or start.timestamp() < cutoff:
+            continue
+        _, lines, _, _ = sessions.contents(s["id"], data)
+        if len(lines) >= SCAN_MIN_LINES:
+            out.append({"session": s["id"], "name": s.get("name") or "", "start": sessions.iso(start)})
+        if len(out) >= SCAN_MAX:
+            break
+    return out
 
 
 def tasks_after_call(sid):
-    """A session just ended: if the user switched it on, ask Claude for its action items (once per session)."""
+    """A session just ended: in automatic mode, ask Claude for its action items (once per session)."""
     try:
-        if not sid or not TASKS_AFTER.exists():
-            return
-        if any(q.get("kind") == "tasks" and q.get("session") == sid for q in sessions.read_jsonl(ASKS)):
+        if not sid or tasks_mode() != "auto" or sid in tasks_scans():
             return
         _, lines, _, _ = sessions.contents(sid)
-        if len(lines) < 12:                          # too little said to hold any action items
+        if len(lines) < SCAN_MIN_LINES:              # too little said to hold any action items
             return
-        append_private(ASKS, {"id": secrets.token_hex(3), "kind": "tasks", "session": sid,
-                              "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+        queue_tasks_scan(sid)
         print("[pika] asked Claude for this call's action items", file=sys.stderr, flush=True)
     except Exception as e:                           # never let this break ending a session
         print(f"[pika] action items after call: {e}", file=sys.stderr, flush=True)
@@ -1365,8 +1415,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"access": c["access"], "event": e and {k: e.get(k) for k in ("id", "title", "start")}}).encode(),
                               "application/json")
         if u.path == "/tasks":                     # every action item, tagged with its call
+            scans = tasks_scans()
             return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat(),
-                                               "after": TASKS_AFTER.exists()}).encode(), "application/json")
+                                               "mode": tasks_mode(), "scans": scans,
+                                               "scanning": sorted(k for k, v in scans.items() if not v["done"]),
+                                               "candidates": scan_candidates()}).encode(), "application/json")
         if u.path == "/sessions":
             # History lists only sessions with something in them. The live one stays,
             # even before its first line, so it can be opened and renamed.
@@ -1513,13 +1566,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, b"empty", "text/plain")
             SUP.broadcast({"type": "tasks"})
             return self._send(200, json.dumps(t).encode(), "application/json")
-        if u.path == "/tasks/after":               # {"on": bool}: action items after each call
-            if body.get("on"):
-                TASKS_AFTER.touch()
-            else:
-                TASKS_AFTER.unlink(missing_ok=True)
+        if u.path == "/tasks/mode":                # {"mode": "auto"|"manual"|"off"}
+            m = tasks_mode(body.get("mode"))
             SUP.broadcast({"type": "tasks"})
-            return self._send(200, json.dumps({"after": TASKS_AFTER.exists()}).encode(), "application/json")
+            return self._send(200, json.dumps({"mode": m}).encode(), "application/json")
+        if u.path == "/tasks/scan":                # {"session": id} one call (again), or {} the recent unscanned calls
+            sid = str(body.get("session") or "")[:40]
+            if sid:
+                if not any(s["id"] == sid for s in sessions.load()["sessions"]):
+                    return self._send(404, b"no such call", "text/plain")
+                todo = [sid]
+            else:
+                todo = [c["session"] for c in scan_candidates()]
+            busy = {k for k, v in tasks_scans().items() if not v["done"]}
+            todo = [t for t in todo if t not in busy]
+            for t in todo:
+                queue_tasks_scan(t)
+            if todo:
+                print(f"[pika] reading {len(todo)} call(s) for tasks", file=sys.stderr, flush=True)
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps({"queued": len(todo)}).encode(), "application/json")
         if u.path == "/brief/model":               # {"model": "haiku|sonnet|opus"}
             m = brief_model(str(body.get("model") or ""))
             SUP.broadcast({"type": "brief", **brief_state()})

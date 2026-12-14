@@ -219,7 +219,7 @@
   /* The newest line keeps a purple edge; a line that just arrived flashes once. */
   .lines li { padding-left: 10px; padding-right: 6px; border-radius: 4px; }
   #cards li.pending { border-color: var(--p-pur); }
-  .kind .spin, .btn .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
+  .kind .spin, .btn .spin, .ta-scan .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pk-spin .8s linear infinite; }
   #cards li.pending .detail .body { color: var(--p-mu); }
   .elapsed { font-variant-numeric: tabular-nums; }
@@ -860,6 +860,27 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-ebar { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .ta-del { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--p-badt); cursor: pointer; text-decoration: underline; }
 .ta-empty { color: var(--p-mu); font-size: 14px; margin-top: 24px; }
+.tasks-app.choosing { grid-template-columns: 1fr; }
+.tasks-app.choosing .ta-side { display: none; }
+.ta-choose { max-width: 760px; margin: 6vh auto 0; }
+.ta-lead { font-size: 16px; color: var(--p-mu); margin: 10px 0 24px; }
+.ta-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ta-card { display: flex; flex-direction: column; gap: 8px; text-align: left; padding: 18px; border-radius: 8px; border: 1px solid var(--p-hair);
+           background: var(--p-card, transparent); color: var(--p-tx); font: inherit; cursor: pointer; transition: border-color .15s, transform .15s; }
+.ta-card:hover, .ta-card:focus-visible { border-color: var(--p-purt); transform: translateY(-2px); }
+.ta-card b { font-size: 16px; }
+.ta-card span { font-size: 13px; color: var(--p-mu); line-height: 1.45; }
+.ta-card em { margin-top: auto; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--p-purt); }
+.ta-card.rec { border-color: color-mix(in srgb, var(--p-purt) 55%, transparent); background: var(--p-tint); }
+.ta-card:disabled { opacity: .6; cursor: default; transform: none; }
+.ta-backfill { margin-top: 18px; }
+.ta-fine { margin-top: 14px; font-size: 12px; color: var(--p-mu); }
+.ta-scan { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ta-scan:empty { display: none; }
+.ta-scantxt { font-size: 12px; color: var(--p-mu); }
+.ta-mode { display: flex; flex-direction: column; gap: 4px; }
+.ta-mlab { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu); }
+.ta-callscan { margin-left: auto; }
 </style>
 </head>
 <body>
@@ -1589,7 +1610,8 @@ function addCard(c, pending, fresh) {
 
 
 /* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
-const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", after: false, editing: ""};
+const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", mode: null,
+            scans: {}, scanning: [], candidates: [], editing: "", loaded: false};
 const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
 const tkLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const tkDue = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -1602,8 +1624,9 @@ function tkDueText(s) {
 async function loadTasks() {
   const r = await fetch("/tasks", {cache: "no-store"}).catch(() => null);
   if (!r || !r.ok) return false;
-  const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date()); TK.after = !!d.after;
-  tkBadge(); return true;
+  const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date());
+  TK.mode = d.mode || null; TK.scans = d.scans || {}; TK.scanning = d.scanning || []; TK.candidates = d.candidates || []; TK.loaded = true;
+  tkBadge(); tkPoll(); return true;
 }
 function tkVisible() { return TK.rows.filter((t) => !(TK.mineOnly && t.mine === false)); }
 function tkBadge() {
@@ -1652,24 +1675,99 @@ function tkNav() {
     side.append(b);
   }
   const opts = el("div", "ta-opts");
-  const sw = (label, cap, on, fn) => { const l = el("label", "ta-sw"); const c = document.createElement("input");
-    c.type = "checkbox"; c.className = "toggle toggle-sm"; c.checked = on; c.addEventListener("change", () => fn(c.checked));
-    const t = el("span", null, label); if (cap) t.append(el("small", null, cap)); l.append(c, t); return l; };
-  opts.append(sw("Action items after each call", "Claude reads each call when it ends and adds its action items. Uses your Claude limits.",
-    TK.after, async (on) => { const r = await post("/tasks/after", {on}); if (r && r.ok) TK.after = on; }));
-  opts.append(sw("Only mine", "Hide items noted as someone else's", TK.mineOnly,
-    (on) => { TK.mineOnly = on; localStorage.setItem("pika-tk-mine", on ? "1" : "0"); tkBadge(); tkDraw(); }));
+  opts.append(tkScanBox());
+  const mode = el("label", "ta-mode"); mode.append(el("span", "ta-mlab", "Find action items"));
+  const sel = el("select", "select select-sm"); sel.setAttribute("aria-label", "How PIKA finds action items");
+  for (const [v, t] of [["auto", "After every call"], ["manual", "Only when I ask"], ["off", "Never: my own tasks"]]) {
+    const o = el("option", null, t); o.value = v; sel.append(o); }
+  sel.value = TK.mode || "manual";
+  sel.addEventListener("change", () => tkSetMode(sel.value));
+  mode.append(sel); opts.append(mode);
+  const l = el("label", "ta-sw"); const c = document.createElement("input");
+  c.type = "checkbox"; c.className = "toggle toggle-sm"; c.checked = TK.mineOnly;
+  c.addEventListener("change", () => { TK.mineOnly = c.checked; localStorage.setItem("pika-tk-mine", c.checked ? "1" : "0"); tkBadge(); tkDraw(); });
+  const t = el("span", null, "Only mine"); t.append(el("small", null, "Hide items noted as someone else's")); l.append(c, t); opts.append(l);
   side.append(opts);
+}
+let tkTimer = 0;
+function tkPoll() {                                   // while Claude reads calls, check back until it's done
+  clearTimeout(tkTimer);
+  if (POP === "tasks" && TK.scanning.length) tkTimer = setTimeout(() => loadTasks().then(tkDraw), 5000);
+}
+async function tkSetMode(m) {
+  const r = await post("/tasks/mode", {mode: m});
+  if (r && r.ok) TK.mode = (await r.json()).mode;
+  tkDraw();
+}
+async function tkScan(session) {
+  const r = await post("/tasks/scan", session ? {session} : {});
+  if (!r || !r.ok) return;
+  await loadTasks(); tkDraw();
+}
+function tkScanBox() {
+  const box = el("div", "ta-scan");
+  if (TK.mode === "off") return box;
+  if (TK.scanning.length) {
+    box.append(el("span", "spin"), el("span", "ta-scantxt", "Reading " + TK.scanning.length + (TK.scanning.length === 1 ? " call" : " calls") + " for tasks\u2026"));
+    return box;
+  }
+  const n = TK.candidates.length;
+  const b = el("button", "btn btn-sm " + (n ? "btn-primary" : ""), n ? "Find tasks in " + n + (n === 1 ? " call" : " calls") : "Find tasks");
+  b.type = "button"; b.disabled = !n;
+  b.title = n ? "Claude reads your calls from the last 7 days that it hasn't read yet. Uses your Claude limits: one short run per call."
+              : "Every call from the last 7 days has been read. To read one again, open it under Calls.";
+  b.addEventListener("click", () => { b.disabled = true; tkScan(); });
+  box.append(b);
+  if (!n) box.append(el("small", "ta-scantxt", "All recent calls read"));
+  return box;
+}
+function tkChooser() {
+  const wrap = el("div", "ta-choose");
+  wrap.append(el("h1", "ta-h", "Your tasks"),
+    el("p", "ta-lead", "PIKA turns what was agreed in your calls into a to-do list. How should it find action items?"));
+  const n = TK.candidates.length;
+  const opts = [["auto", "After every call", "When a call ends, Claude reads it and adds its action items. Hands-off. Uses your Claude limits: one short run per call."],
+                ["manual", "Only when I ask", "Nothing runs on its own. Click Find tasks when you want Claude to read your recent calls, or one call."],
+                ["off", "Never", "Just a to-do list. Add tasks yourself; action items Claude notes during live advice still show up."]];
+  const grid = el("div", "ta-cards");
+  const back = el("label", "ta-sw ta-backfill"); const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.className = "toggle toggle-sm"; cb.checked = n > 0;
+  back.append(cb, el("span", null, "Also read my " + n + (n === 1 ? " call" : " calls") + " from the last 7 days now"));
+  for (const [m, title, body] of opts) {
+    const c = el("button", "ta-card" + (m === "manual" ? " rec" : "")); c.type = "button";
+    c.append(el("b", null, title), el("span", null, body));
+    if (m === "manual") c.append(el("em", null, "Recommended to start"));
+    c.addEventListener("click", async () => {
+      grid.querySelectorAll("button").forEach((x) => x.disabled = true);
+      await tkSetMode(m);
+      if (m !== "off" && cb.checked && n) await tkScan();
+    });
+    grid.append(c);
+  }
+  wrap.append(grid);
+  if (n) wrap.append(back);
+  wrap.append(el("p", "ta-fine", "You can change this any time at the bottom of the sidebar."));
+  return wrap;
 }
 function tkDraw() {
   if (POP !== "tasks") return;
+  if (TK.loaded && !TK.mode) { $("tasks-app").classList.add("choosing"); $("ta-main").replaceChildren(tkChooser()); return; }
+  $("tasks-app").classList.remove("choosing");
   tkNav();
   const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
   const head = el("div", "ta-head");
   const callName = TK.call && ((vis.find((t) => t.session === TK.call) || {}).call || "Untitled call");
   head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook"}[TK.view]));
   if (TK.call) { const o = el("button", "linkish ta-open", "Open the call"); o.type = "button";
-    o.addEventListener("click", () => openSession(TK.call)); head.append(o); }
+    o.addEventListener("click", () => openSession(TK.call)); head.append(o);
+    if (TK.mode !== "off") {
+      const sc = TK.scans[TK.call], busy = TK.scanning.includes(TK.call);
+      const f = el("button", "btn btn-sm ta-callscan", busy ? "Reading this call\u2026" : sc ? "Find tasks again" : "Find tasks in this call");
+      f.type = "button"; f.disabled = busy;
+      f.title = sc && sc.done ? "Read for tasks " + new Date(sc.done).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + ". Claude skips tasks already on your list." : "Claude reads this call and adds its action items. Uses your Claude limits.";
+      f.addEventListener("click", () => { f.disabled = true; tkScan(TK.call); });
+      head.append(f);
+    } }
   main.replaceChildren(head);
   if (TK.view !== "logbook" || TK.call) main.append(tkAdd());
   const group = (title, rows, cls) => { if (!rows.length) return;
@@ -1706,7 +1804,8 @@ function tkDraw() {
   }
   if (!shown) main.append(el("p", "ta-empty", TK.rows.length ? {today: "Nothing due today. Enjoy it.", upcoming: "Nothing scheduled. Give a task a date and it shows here.",
     anytime: "All done.", logbook: "Completed tasks show here."}[TK.view] || "No tasks."
-    : "No tasks yet. Switch on “Action items after each call” and Claude adds them when each call ends, or add your own above."));
+    : TK.mode === "off" ? "No tasks yet. Add your own above." : TK.mode === "auto" ? "No tasks yet. Claude adds them when each call ends, or click Find tasks to read your recent calls."
+    : "No tasks yet. Click Find tasks to have Claude read your recent calls, or add your own above."));
   if (TK.editing) { const i = main.querySelector('[data-id="' + TK.editing + '"] .ta-tin'); if (i) { i.focus(); i.select(); } }
 }
 function tkAdd() {
@@ -2268,12 +2367,12 @@ function renderHeader() {
     inp.placeholder = untitled(current) + " (click to name)";
     $("sess-when").textContent = "Started " + fmtDay(current.started);
     document.title = (current.name ? current.name + " · " : "") + "PIKA";
-    if (POP) document.title = POP === "words" ? "PIKA · Words" : POP === "brief" ? "PIKA · Brief" : "PIKA · Advice";
+    if (POP) document.title = POP === "words" ? "PIKA · Words" : POP === "brief" ? "PIKA · Brief" : POP === "tasks" ? "PIKA · Tasks" : "PIKA · Advice";
   } else {
     if (!typing) inp.value = nextName;
     inp.placeholder = "Name it now or while you talk";
     $("sess-when").textContent = "Starts when you press Start listening or join a call";
-    document.title = "PIKA";
+    document.title = POP === "tasks" ? "PIKA · Tasks" : "PIKA";
   }
 }
 async function renameSession(id, name) {
