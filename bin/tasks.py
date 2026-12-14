@@ -53,6 +53,11 @@ def _date(s):
         return None
 
 
+def _suggest_of(st, tid):
+    s = st.get("suggest", {}).get(tid)
+    return s if s and s.get("verdict") in ("done", "drop") else None
+
+
 def _finish(t, now):
     dd = _date(t["due"]) if t.get("due") else None
     t["due"] = dd.isoformat() if dd else None
@@ -89,6 +94,10 @@ def all_tasks(removed=False):
             "session": o.get("session", ""), "call": names.get(o.get("session", ""), ""), "due": o.get("due"),
             "done": o.get("done"), "mine": True, "own": True, "after": False, "removed": o.get("deleted"),
         }, now))
+    for t in out:                                   # Claude's tidy-up suggestion, while the task is still open
+        sg = None if t["done"] or removed else _suggest_of(st, t["id"])
+        if sg:
+            t["suggest"] = sg
     out.sort(key=lambda r: r.get("ts") or "", reverse=True)
     return out
 
@@ -150,6 +159,8 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
             e["title"] = " ".join(str(title).split())[:200]
         if notes is not None:
             e["notes"] = str(notes)[:2000]
+        if done or deleted:
+            st.get("suggest", {}).pop(tid, None)     # acted on: the suggestion is answered
         if deleted:
             e["deleted"] = now_iso()
         elif deleted is False:
@@ -158,6 +169,34 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None):
     if deleted:
         return {"id": tid, "deleted": True}
     return next((r for r in all_tasks() if r["id"] == tid), None)
+
+
+def suggest(tid, verdict, why):
+    """Claude's tidy-up: suggest an open task is done, or not needed. The user decides; nothing changes here."""
+    if verdict not in ("done", "drop"):
+        return "verdict must be done or drop"
+    with LOCK:
+        st = _state()
+        t = next((r for r in all_tasks() if r["id"] == str(tid)), None)
+        if not t or t["done"]:
+            return f"no open task {tid}"
+        if st.get("suggest", {}).get(t["id"], {}).get("verdict") == "keep":
+            return f"the user chose to keep {tid}"
+        st.setdefault("suggest", {})[t["id"]] = {"verdict": verdict, "why": " ".join(str(why).split())[:500], "ts": now_iso()}
+        _save(st)
+    return f"suggested {verdict} for {tid}"
+
+
+def keep(tid):
+    """The user disagreed with a suggestion: keep the task, and don't suggest it again."""
+    with LOCK:
+        st = _state()
+        st.setdefault("suggest", {})[str(tid)] = {"verdict": "keep", "ts": now_iso()}
+        _save(st)
+
+
+def kept_ids():
+    return {k for k, v in _state().get("suggest", {}).items() if v.get("verdict") == "keep"}
 
 
 def as_text(rows):
@@ -176,6 +215,11 @@ def as_text(rows):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["suggest"]:                # tasks.py suggest TASK_ID done|drop "why, with links"
+        if len(sys.argv) != 5:
+            sys.exit('usage: tasks.py suggest TASK_ID done|drop "why"')
+        print(suggest(sys.argv[2], sys.argv[3], sys.argv[4]))
+        sys.exit(0)
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("status", nargs="?", default="open", choices=["open", "today", "upcoming", "overdue", "done", "all"])

@@ -172,6 +172,10 @@ while True:
             emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
                  f"end={one_line(q.get('end', ''))}")
             continue
+        if q.get("kind") == "tidy":
+            tm = q.get("model") if q.get("model") in ("haiku", "sonnet", "opus") else "sonnet"
+            emit(f"TIDY id={one_line(q.get('id', '?'))} model={tm}")
+            continue
         if q.get("kind") == "tasks":
             emit(f"TASKS id={one_line(q.get('id', '?'))} session={one_line(q.get('session', '?'))}")
             continue

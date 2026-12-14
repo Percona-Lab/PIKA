@@ -890,7 +890,7 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-ic { display: inline-flex; color: var(--p-mu); flex: none; }
 .ta-ic svg, .ta-chip svg, .ta-link svg, .ta-iconbtn svg { width: 14px; height: 14px; flex: none; }
 .ta-who { font-size: 12px; color: var(--p-mu); flex: none; }
-.ta-row:not(.open) > .ta-ic + *, .ta-row:not(.open) > .ta-line + .ta-who, .ta-row:not(.open) > .ta-line + .ta-due { margin-left: auto; }
+.ta-row:not(.open) > .ta-ic + :not(.ta-ic), .ta-row:not(.open) > .ta-line + .ta-who, .ta-row:not(.open) > .ta-line + .ta-due { margin-left: auto; }
 .ta-row:not(.open) > .ta-ic:last-child { margin-right: auto; }
 .ta-due { font-size: 12px; color: var(--p-mu); flex: none; padding: 1px 7px; border-radius: 4px; }
 .ta-due.now { color: var(--p-yellow, #f6fe54); }
@@ -934,6 +934,25 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-trashrow { align-items: center; padding: 7px 8px; }
 .ta-trashrow .ta-line { color: var(--p-mu); }
 .ta-trashrow .ta-who { margin-left: auto; }
+.ta-tidy { display: inline-flex; align-items: center; gap: 6px; }
+.ta-tidy svg { width: 14px; height: 14px; color: var(--p-purt); }
+.ta-sp { color: var(--p-purt); }
+.ta-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 0 0 12px; border-radius: 8px;
+  background: var(--p-tint); border: 1px solid color-mix(in srgb, var(--p-purt) 40%, transparent); font-size: 14px; }
+.ta-banner .ta-ic { color: var(--p-purt); } .ta-banner .ta-ic svg { width: 16px; height: 16px; }
+.ta-banner .btn { margin-left: auto; }
+.ta-all { margin-bottom: 8px; }
+.ta-sug { padding: 14px 4px; border-bottom: 1px solid var(--p-hair); transition: opacity .25s, transform .25s; }
+.ta-sug.gone { opacity: 0; transform: translateX(12px); }
+.ta-sughead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ta-sugtitle { font-size: 15px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-sughead .ta-who { margin-left: auto; }
+.ta-verdict { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
+.ta-verdict.done { color: var(--p-good, #6fd38a); background: color-mix(in srgb, var(--p-good, #6fd38a) 14%, transparent); }
+.ta-verdict.drop { color: var(--p-mu); background: color-mix(in srgb, var(--p-mu) 16%, transparent); }
+.ta-why { margin: 6px 0 10px; font-size: 13px; color: var(--p-mu); line-height: 1.5; }
+.ta-why .ta-link { display: inline; }
+.ta-sugacts { display: flex; gap: 8px; }
 </style>
 </head>
 <body>
@@ -1664,7 +1683,7 @@ function addCard(c, pending, fresh) {
 
 /* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
 const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", mode: null,
-            scans: {}, scanning: [], candidates: [], trash: [], editing: "", loaded: false};
+            scans: {}, scanning: [], candidates: [], trash: [], tidy: {}, editing: "", loaded: false};
 const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
 const tkLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const tkDue = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -1678,7 +1697,7 @@ async function loadTasks() {
   const r = await fetch("/tasks", {cache: "no-store"}).catch(() => null);
   if (!r || !r.ok) return false;
   const d = await r.json(); TK.rows = d.tasks || []; TK.today = d.today || tkLocal(new Date());
-  TK.trash = d.trash || []; TK.mode = d.mode || null; TK.scans = d.scans || {}; TK.scanning = d.scanning || []; TK.candidates = d.candidates || []; TK.loaded = true;
+  TK.trash = d.trash || []; TK.tidy = d.tidy || {}; TK.mode = d.mode || null; TK.scans = d.scans || {}; TK.scanning = d.scanning || []; TK.candidates = d.candidates || []; TK.loaded = true;
   tkBadge(); tkPoll(); return true;
 }
 function tkVisible() { return TK.rows.filter((t) => !(TK.mineOnly && t.mine === false)); }
@@ -1702,14 +1721,15 @@ async function taskSet(t, change) {
 function tkNav() {
   const side = $("ta-side"); side.replaceChildren();
   const vis = tkVisible(), open = vis.filter((t) => !t.done);
-  const items = [["today", "Today", open.filter((t) => t.today).length, open.some((t) => t.overdue)],
+  const nsug = tkSuggested().length;
+  const items = [...(nsug ? [["review", "Review", nsug]] : []), ["today", "Today", open.filter((t) => t.today).length, open.some((t) => t.overdue)],
                  ["upcoming", "Upcoming", open.filter((t) => t.due && !t.today).length],
                  ["anytime", "Anytime", open.length],
                  ["logbook", "Logbook", 0], ["trash", "Trash", TK.trash.length]];
   const icons = {today: '<path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/>',
     upcoming: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
     anytime: '<path d="M4 6h16M4 12h16M4 18h16"/>', logbook: '<path d="M20 6 9 17l-5-5"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', review: TK_SPARK};
   for (const [k, lab, n, late] of items) {
     const b = el("button", "ta-nav" + (TK.view === k && !TK.call ? " on" : "")); b.type = "button";
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[k] + "</svg>";
@@ -1729,7 +1749,7 @@ function tkNav() {
     side.append(b);
   }
   const opts = el("div", "ta-opts");
-  opts.append(tkScanBox());
+  opts.append(tkScanBox(), tkTidyBox());
   const mode = el("label", "ta-mode"); mode.append(el("span", "ta-mlab", "Find action items"));
   const sel = el("select", "select select-sm"); sel.setAttribute("aria-label", "How PIKA finds action items");
   for (const [v, t] of [["auto", "After every call"], ["manual", "Only when I ask"], ["off", "Never: my own tasks"]]) {
@@ -1746,7 +1766,7 @@ function tkNav() {
 let tkTimer = 0;
 function tkPoll() {                                   // while Claude reads calls, check back until it's done
   clearTimeout(tkTimer);
-  if (POP === "tasks" && TK.scanning.length) tkTimer = setTimeout(() => loadTasks().then(() => { if (!TK.editing) tkDraw(); else tkPoll(); }), 5000);
+  if (POP === "tasks" && (TK.scanning.length || tkTidying())) tkTimer = setTimeout(() => loadTasks().then(() => { if (!TK.editing) tkDraw(); else tkPoll(); }), 5000);
 }
 async function tkSetMode(m) {
   const r = await post("/tasks/mode", {mode: m});
@@ -1757,6 +1777,32 @@ async function tkScan(session) {
   const r = await post("/tasks/scan", session ? {session} : {});
   if (!r || !r.ok) return;
   await loadTasks(); tkDraw();
+}
+const tkTidying = () => !!(TK.tidy && TK.tidy.asked && !TK.tidy.done);
+const tkSuggested = () => tkVisible().filter((t) => t.suggest && !t.done);
+const TK_SPARK = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>';
+async function tkTidy() {
+  const r = await post("/tasks/tidy", {});
+  if (!r || !r.ok) return;
+  TK.tidy = (await r.json()).tidy || {}; tkDraw(); tkPoll();
+}
+function tkTidyBox() {
+  const box = el("div", "ta-scan");
+  if (tkTidying()) {
+    box.append(el("span", "spin"), el("span", "ta-scantxt", "Claude is checking your tasks\u2026"));
+    return box;
+  }
+  const b = el("button", "btn btn-sm ta-tidy"); b.type = "button";
+  b.innerHTML = TK_ICON(TK_SPARK); b.append(el("span", null, "Tidy up"));
+  b.title = "Claude checks your open tasks against your later calls, mail, Slack, Jira and docs (read-only), and suggests ones that look done or not needed. You decide each one. Uses your Claude limits.";
+  b.disabled = !TK.rows.some((t) => !t.done);
+  b.addEventListener("click", () => { b.disabled = true; tkTidy(); });
+  box.append(b);
+  if (TK.tidy && TK.tidy.done && TK.tidy.asked) {
+    const when = tkDate(TK.tidy.done);
+    if (when) box.append(el("small", "ta-scantxt", "Last checked " + when.toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})));
+  }
+  return box;
 }
 function tkScanBox() {
   const box = el("div", "ta-scan");
@@ -1811,7 +1857,7 @@ function tkDraw() {
   const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
   const head = el("div", "ta-head");
   const callName = TK.call && ((vis.find((t) => t.session === TK.call) || {}).call || "Untitled call");
-  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash"}[TK.view]));
+  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review"}[TK.view]));
   if (TK.call) { const o = el("button", "linkish ta-open", "Open the call"); o.type = "button";
     o.addEventListener("click", () => openSession(TK.call)); head.append(o);
     if (TK.mode !== "off") {
@@ -1823,6 +1869,15 @@ function tkDraw() {
       head.append(f);
     } }
   main.replaceChildren(head);
+  if (TK.view === "review" && !TK.call) { tkReview(main); return; }
+  const ns = tkSuggested().length;
+  if (ns) {
+    const bn = el("div", "ta-banner"); const ic = el("span", "ta-ic"); ic.innerHTML = TK_ICON(TK_SPARK);
+    const go = el("button", "btn btn-sm btn-primary", "Review"); go.type = "button";
+    go.addEventListener("click", () => { TK.view = "review"; TK.call = ""; tkDraw(); });
+    bn.append(ic, el("span", null, "Claude thinks " + ns + (ns === 1 ? " task is" : " tasks are") + " done or no longer needed."), go);
+    main.append(bn);
+  }
   if (!["logbook", "trash"].includes(TK.view) || TK.call) main.append(tkAdd());
   if (TK.view === "trash" && !TK.call) {
     main.append(el("p", "ta-lead ta-trashlead", "Tasks you removed. Restore one to put it back on your list. Find tasks won't add these again."));
@@ -1921,6 +1976,39 @@ async function tkRemove(t) {                          // remove, with a few seco
     if (b && b.ok) { TK.trash = TK.trash.filter((x) => x.id !== t.id); TK.rows.push(Object.assign(t, await b.json())); TK.rows.sort((a, c) => (c.ts || "").localeCompare(a.ts || "")); tkBadge(); tkDraw(); }
   });
 }
+function tkReview(main) {
+  const rows = tkSuggested();
+  main.append(el("p", "ta-lead ta-trashlead", "Claude checked your open tasks against your later calls and connected tools. Nothing changes until you choose."));
+  if (rows.length > 1) {
+    const all = el("button", "btn btn-sm ta-all", "Accept all " + rows.length); all.type = "button";
+    all.addEventListener("click", async () => { all.disabled = true;
+      for (const t of rows) await post("/tasks/suggest", {id: t.id, action: "accept"});
+      await loadTasks(); TK.view = rows.length ? "today" : TK.view; tkDraw(); });
+    main.append(all);
+  }
+  const ul = el("div", "ta-list");
+  for (const t of rows) {
+    const r = el("div", "ta-sug");
+    const tag = el("span", "ta-verdict " + t.suggest.verdict, t.suggest.verdict === "done" ? "Looks done" : "Not needed");
+    const head = el("div", "ta-sughead"); head.append(tag, el("span", "ta-sugtitle", t.title));
+    if (t.call) head.append(el("span", "ta-who", t.call));
+    const why = el("p", "ta-why");
+    const parts = String(t.suggest.why || "").split(TK_URL), urls = String(t.suggest.why || "").match(TK_URL) || [];
+    parts.forEach((x, i) => { why.append(document.createTextNode(x));
+      if (urls[i]) { const u = urls[i].replace(/[.,;:!?]+$/, ""); const a = el("a", "ta-link", "link"); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = u; why.append(a, document.createTextNode(urls[i].slice(u.length))); } });
+    const acts = el("div", "ta-sugacts");
+    const yes = el("button", "btn btn-sm btn-primary", t.suggest.verdict === "done" ? "Mark done" : "Move to Trash"); yes.type = "button";
+    const no = el("button", "btn btn-sm", "Keep"); no.type = "button"; no.title = "Keep it open. Tidy up won't suggest it again.";
+    const act = async (a) => { yes.disabled = no.disabled = true; const x = await post("/tasks/suggest", {id: t.id, action: a});
+      if (x && x.ok) { r.classList.add("gone"); setTimeout(async () => { await loadTasks(); if (!tkSuggested().length) TK.view = "today"; tkDraw(); }, 250); }
+      else { yes.disabled = no.disabled = false; } };
+    yes.addEventListener("click", () => act("accept")); no.addEventListener("click", () => act("keep"));
+    acts.append(yes, no);
+    r.append(head, why, acts); ul.append(r);
+  }
+  main.append(ul);
+  if (!rows.length) main.append(el("p", "ta-empty", "Nothing to review."));
+}
 function tkCheck(t, row) {
   const cb = el("button", "ta-cb"); cb.type = "button"; cb.setAttribute("role", "checkbox"); cb.setAttribute("aria-checked", String(!!t.done));
   cb.setAttribute("aria-label", (t.done ? "Mark not done: " : "Complete: ") + t.title);
@@ -1936,6 +2024,7 @@ function tkRow(t) {
     row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-expanded", "false");
     row.append(tkCheck(t, row));
     const line = el("span", "ta-line", t.title); row.append(line);
+    if (t.suggest) { const sp = el("span", "ta-ic ta-sp"); sp.innerHTML = TK_ICON(TK_SPARK); sp.title = "Claude: " + (t.suggest.verdict === "done" ? "looks done" : "not needed") + ". See Review"; row.append(sp); }
     if (t.notes || tkLinks(t).length) { const n = el("span", "ta-ic"); n.innerHTML = TK_ICON(TK_NOTE); n.title = "Has notes"; row.append(n); }
     if (t.mine === false) row.append(el("span", "ta-who", "someone else's"));
     if (t.due && !t.done) row.append(el("span", "ta-due" + (t.overdue ? " late" : t.today ? " now" : ""), tkDueText(t.due)));

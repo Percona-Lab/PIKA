@@ -292,6 +292,19 @@ def tasks_scans():
     return out
 
 
+TIDY = ROOT / "tasks-tidy.json"                   # the last tidy-up: {"asked": ts, "done": ts|None}
+
+
+def tidy_state():
+    try:
+        d = json.loads(TIDY.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not d.get("done") and time.time() - (sessions.parse(d.get("asked")) or datetime.datetime.now(datetime.timezone.utc)).timestamp() > 1200:
+        d["done"] = d.get("asked")                    # never reported back: don't spin for ever
+    return d
+
+
 def queue_tasks_scan(sid):
     append_private(ASKS, {"id": secrets.token_hex(3), "kind": "tasks", "session": sid,
                           "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
@@ -1418,6 +1431,7 @@ class Handler(BaseHTTPRequestHandler):
             scans = tasks_scans()
             return self._send(200, json.dumps({"tasks": tasks.all_tasks(), "today": tasks.today().isoformat(),
                                                "mode": tasks_mode(), "scans": scans, "trash": tasks.all_tasks(removed=True),
+                                               "tidy": tidy_state(),
                                                "scanning": sorted(k for k, v in scans.items() if not v["done"]),
                                                "candidates": scan_candidates()}).encode(), "application/json")
         if u.path == "/sessions":
@@ -1566,6 +1580,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, b"empty", "text/plain")
             SUP.broadcast({"type": "tasks"})
             return self._send(200, json.dumps(t).encode(), "application/json")
+        if u.path == "/tasks/tidy":                # Claude checks open tasks for ones that look done or not needed
+            if tidy_state().get("asked") and not tidy_state().get("done"):
+                return self._send(200, json.dumps({"tidy": tidy_state()}).encode(), "application/json")
+            now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+            write_private(TIDY, json.dumps({"asked": now, "done": None}))
+            append_private(ASKS, {"id": secrets.token_hex(3), "kind": "tidy", "ts": now,
+                                  "model": body.get("model") if body.get("model") in ("haiku", "sonnet", "opus") else "sonnet"})
+            print("[pika] tidying tasks with Claude", file=sys.stderr, flush=True)
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps({"tidy": tidy_state()}).encode(), "application/json")
+        if u.path == "/tasks/suggest":             # {"id", "action": "accept"|"keep"}
+            tid = str(body.get("id", ""))[:20]
+            t = next((r for r in tasks.all_tasks() if r["id"] == tid), None)
+            if not t or not t.get("suggest"):
+                return self._send(404, b"no suggestion", "text/plain")
+            if body.get("action") == "accept":
+                r = tasks.update(tid, done=True) if t["suggest"]["verdict"] == "done" else tasks.update(tid, deleted=True)
+            else:
+                tasks.keep(tid); r = next((x for x in tasks.all_tasks() if x["id"] == tid), None)
+            SUP.broadcast({"type": "tasks"})
+            return self._send(200, json.dumps(r or {}).encode(), "application/json")
         if u.path == "/tasks/mode":                # {"mode": "auto"|"manual"|"off"}
             m = tasks_mode(body.get("mode"))
             SUP.broadcast({"type": "tasks"})
