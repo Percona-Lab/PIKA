@@ -842,6 +842,14 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
 .ta-pbody .past-ask { margin: 0; padding: 0; border: 0; }
 .ta-pbody .det-actions { margin-bottom: 10px; }
 .ta-empty-call { margin-top: 8px; }
+.ta-search { width: 100%; margin: 4px 0 6px; }
+.ta-callrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; border: 0; border-bottom: 1px solid var(--p-hair);
+              background: none; color: var(--p-tx); font: inherit; font-size: 14px; text-align: left; cursor: pointer; border-radius: 4px; }
+.ta-callrow:hover { background: var(--p-alt, rgba(255,255,255,.04)); }
+.ta-crname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-hit { flex-direction: column; align-items: stretch; gap: 4px; }
+.ta-hittop { display: flex; gap: 10px; align-items: baseline; font-weight: 600; }
+.ta-snip { font-size: 13px; color: var(--p-mu); }
 .ta-opts { margin-top: auto; padding: 16px 6px 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--p-hair); }
 .ta-sw { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
 .ta-sw small { display: block; font-size: 11px; color: var(--p-mu); margin-top: 2px; line-height: 1.35; }
@@ -1092,8 +1100,7 @@ body.pop-tasks .drawer:not([hidden]) { display: block !important; }
         <span class="auto-st" id="auto-st"></span>
       </span>
     </div>
-    <span class="sess-btns"><button class="btn btn-ghost btn-sm" id="sess-tasks" type="button" title="Action items from your calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>Tasks<span class="tk-badge" id="tk-badge" hidden></span></button>
-    <button class="btn btn-ghost btn-sm" id="sess-history" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button></span>
+    <span class="sess-btns"><button class="btn btn-ghost btn-sm" id="sess-tasks" type="button" title="Your tasks and calls: summaries, transcripts and chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>Tasks &amp; calls<span class="tk-badge" id="tk-badge" hidden></span></button></span>
   </section>
 
 
@@ -1752,11 +1759,12 @@ function tkNav() {
   const items = [...(nsug ? [["review", "Review", nsug]] : []), ["today", "Today", open.filter((t) => t.today).length, open.some((t) => t.overdue)],
                  ["upcoming", "Upcoming", open.filter((t) => t.due && !t.today).length],
                  ["anytime", "Anytime", open.length],
-                 ["logbook", "Logbook", 0], ["trash", "Trash", TK.trash.length]];
+                 ["logbook", "Logbook", 0], ["trash", "Trash", TK.trash.length], ["calls", "All calls", 0]];
   const icons = {today: '<path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/>',
     upcoming: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
     anytime: '<path d="M4 6h16M4 12h16M4 18h16"/>', logbook: '<path d="M20 6 9 17l-5-5"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', review: TK_SPARK};
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', review: TK_SPARK,
+    calls: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'};
   for (const [k, lab, n, late] of items) {
     const b = el("button", "ta-nav" + (TK.view === k && !TK.call ? " on" : "")); b.type = "button";
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[k] + "</svg>";
@@ -1888,7 +1896,7 @@ function tkDraw() {
   const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
   const head = el("div", "ta-head");
   const callName = TK.call && ((tkCalls(vis).get(TK.call) || {}).name || "Untitled call");
-  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review"}[TK.view]));
+  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review", calls: "All calls"}[TK.view]));
   if (TK.call) { const cc = tkCalls(vis).get(TK.call) || {};
     if (cc.started) head.append(el("span", "ta-when", tkCallMeta(cc)));
     if (TK.mode !== "off") {
@@ -1901,6 +1909,7 @@ function tkDraw() {
     } }
   main.replaceChildren(head);
   if (TK.view === "review" && !TK.call) { tkReview(main); return; }
+  if (TK.view === "calls" && !TK.call) { tkAllCalls(main); return; }
   const ns = tkSuggested().length;
   if (ns) {
     const bn = el("div", "ta-banner"); const ic = el("span", "ta-ic"); ic.innerHTML = TK_ICON(TK_SPARK);
@@ -2075,6 +2084,60 @@ function tkCallPanel(sid) {                           // a call's page: Summary 
   }
   fill();
   return box;
+}
+function tkAllCalls(main) {                           // every recorded call, and a search across all transcripts
+  const inp = el("input", "input ta-search"); inp.type = "search"; inp.id = "ta-search";
+  inp.placeholder = "Search all transcripts"; inp.setAttribute("aria-label", "Search all transcripts");
+  inp.value = TK.q || "";
+  const res = el("div", "ta-calls"), list = el("div", "ta-calls");
+  main.append(inp, res, list);
+  const info = tkCalls(tkVisible()), byDay = new Map();
+  for (const x of TK.sessions) {
+    const d = tkDate(x.started), k = d ? tkLocal(d) : "";
+    if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(x);
+  }
+  for (const [k, rows] of byDay) {
+    list.append(el("h2", "ta-g", !k ? "Undated" : ["Today", "Yesterday"].includes(tkDueText(k)) ? tkDueText(k)
+      : tkDue(k).toLocaleDateString([], {weekday: "long", month: "short", day: "numeric", year: tkDue(k).getFullYear() === new Date().getFullYear() ? undefined : "numeric"})));
+    for (const x of rows) {
+      const c = info.get(x.id) || {}, d = tkDate(x.started);
+      const b = el("button", "ta-callrow"); b.type = "button";
+      b.append(el("span", "ta-ctime", d ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : ""),
+               el("span", "ta-crname", x.name || untitled(x)));
+      if (x.current) b.append(el("span", "pill-now", "now"));
+      if (x.zoom) b.append(el("span", "pill-now pill-zoom", "zoom"));
+      b.append(el("span", "ta-when", x.lines + " lines"),
+               c.open ? el("span", "ta-n ta-nopen", c.open + " open") : el("span", "ta-n", c.total ? "✓ tasks done" : ""));
+      b.addEventListener("click", () => { TK.call = x.id; TK.tab = "summary"; tkDraw(); });
+      list.append(b);
+    }
+  }
+  if (!TK.sessions.length) list.append(el("p", "ta-empty", "No calls recorded yet."));
+  let timer = 0, seq = 0;
+  const run = () => {
+    const qv = inp.value.trim(); TK.q = qv;
+    if (!qv) { res.replaceChildren(); list.hidden = false; return; }
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      const rr = await fetch("/search?q=" + encodeURIComponent(qv), {cache: "no-store"}).catch(() => null);
+      if (my !== seq) return;
+      const out = rr && rr.ok ? (await rr.json()).results || [] : [];
+      res.replaceChildren(el("h2", "ta-g", out.length ? "In transcripts" : rr && rr.ok ? "Nothing found." : "Search isn't available right now."));
+      for (const hit of out) {
+        const b = el("button", "ta-callrow ta-hit"); b.type = "button";
+        const top = el("span", "ta-hittop");
+        top.append(el("span", "ta-crname", hit.name || "Session " + fmtDay(hit.started)), el("span", "ta-when", fmtDay(hit.at)));
+        b.append(top, el("span", "ta-snip", hit.text.length > 260 ? hit.text.slice(0, 260) + "…" : hit.text));
+        b.addEventListener("click", () => { TK.call = hit.sid; TK.tab = "transcript"; tkDraw(); });
+        res.append(b);
+      }
+      list.hidden = true;
+    }, 300);
+  };
+  inp.addEventListener("input", run);
+  if (inp.value) run();
+  setTimeout(() => inp.focus(), 0);
 }
 function tkCallEvent(sid) {                           // a question about a call, or its answer, arrived
   delete TK.detail[sid];
@@ -2251,7 +2314,7 @@ document.addEventListener("mousedown", (e) => {
   if (r && !r.contains(e.target) && !e.target.closest(".ta-row")) { r._save && r._save(); tkOpen(""); }
 });
 if (POP === "tasks") {
-  document.title = "PIKA · Tasks";
+  document.title = "PIKA · Tasks & calls";
   $("tasks-app").hidden = false;
   loadTasks().then(tkDraw);
 }
@@ -2759,12 +2822,12 @@ function renderHeader() {
     inp.placeholder = untitled(current) + " (click to name)";
     $("sess-when").textContent = "Started " + fmtDay(current.started);
     document.title = (current.name ? current.name + " · " : "") + "PIKA";
-    if (POP) document.title = POP === "words" ? "PIKA · Words" : POP === "brief" ? "PIKA · Brief" : POP === "tasks" ? "PIKA · Tasks" : "PIKA · Advice";
+    if (POP) document.title = POP === "words" ? "PIKA · Words" : POP === "brief" ? "PIKA · Brief" : POP === "tasks" ? "PIKA · Tasks & calls" : "PIKA · Advice";
   } else {
     if (!typing) inp.value = nextName;
     inp.placeholder = "Name it now or while you talk";
     $("sess-when").textContent = "Starts when you press Start listening or join a call";
-    document.title = POP === "tasks" ? "PIKA · Tasks" : "PIKA";
+    document.title = POP === "tasks" ? "PIKA · Tasks & calls" : "PIKA";
   }
 }
 async function renameSession(id, name) {
@@ -2790,12 +2853,11 @@ wireName($("sess-name"), () => current && current.id, (v) => {
 });
 
 const drawer = $("drawer");
-function closeDrawer() { drawer.hidden = true; drawerView = null; $("sess-history").focus(); }
+function closeDrawer() { drawer.hidden = true; drawerView = null; (POP ? null : $("sess-tasks"))?.focus(); }
 $("drawer-close").addEventListener("click", closeDrawer);
 $("drawer-scrim").addEventListener("click", closeDrawer);
 let backTo = "list";                      // where the back arrow goes from a session: History or Tasks
 $("drawer-back").addEventListener("click", () => POP === "tasks" ? closeDrawer() : openHistory());
-$("sess-history").addEventListener("click", () => openHistory());
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !drawer.hidden) closeDrawer();
 });
