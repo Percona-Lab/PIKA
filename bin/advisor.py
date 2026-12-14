@@ -703,7 +703,9 @@ def calendar_on():
 
 def name_brief(sess):
     return (f"(New from PIKA.) A call just started ({sess.get('name')}, at {sess.get('started')} UTC). "
-            "Find the timed (not all-day) event on the user's calendar that is happening now (starting within about 15 minutes of that time). "
+            "Find the timed (not all-day) event on the user's calendar that this call is: one already under way at that time "
+            "(started, not yet ended), or one starting at most 5 minutes after it. An event starting later than that is a "
+            "different meeting: a call that early is usually an unscheduled one, so don't use it. "
             "If you find one:\n"
             f"1. Run `{SESS} name {sess['id']} \"<the event's title>\"` (it keeps a name the user chose).\n"
             f"2. Run `{SESS} people {sess['id']} --me \"<the user's own display name>\" \"<other attendee>\" ...` with every "
