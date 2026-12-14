@@ -746,6 +746,21 @@
 .wn-ver details.full[open]>summary::after{content:"Show less"}
 .wn-ver details.full[open]{display:flex;flex-direction:column-reverse}
 .wn-ver:has(details.full[open]) ul.short{display:none}
+.cards .thread:empty { display: none; }
+.cards .thread { margin: 0 var(--spacing-4); border-top: 1px solid var(--p-hair); }
+.cards .t-item { padding: 10px 0; border-bottom: 1px solid var(--p-hair); font-size: calc(14px * var(--adv-scale)); }
+.cards .t-q { margin: 0 0 4px; color: var(--p-mu); }
+.cards .t-q b { font-weight: 600; color: var(--p-tx); margin-right: 6px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.cards .t-title { margin: 0 0 2px; font-weight: 600; }
+.cards .t-a .body { margin: 0; font-size: inherit; line-height: 1.45; }
+.cards .t-when { margin: 4px 0 0; font-size: 11px; color: var(--p-mu); }
+.cards .t-wait { margin: 0; color: var(--p-mu); display: flex; align-items: center; gap: 6px; }
+.cards .t-reply { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px var(--spacing-4) var(--spacing-4); }
+.cards .t-reply [hidden] { display: none; }
+.cards .t-open { font-size: 13px; font-weight: 600; background: none; border: 0; padding: 0; color: var(--p-purt); cursor: pointer; text-decoration: underline; }
+.cards .t-in { flex: 1 1 180px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--p-hair2, var(--p-hair));
+               background: transparent; color: var(--p-tx); font: inherit; font-size: 13px; }
+.cards .t-msg { font-size: 12px; color: var(--p-badt); }
 </style>
 </head>
 <body>
@@ -1387,6 +1402,10 @@ function addCard(c, pending, fresh) {
   $("cards-empty").style.display = "none";
   if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
   if (c.lookup) { const old = document.querySelector('[data-lookup="' + c.lookup + '"]'); if (old) old.remove(); }
+  if (c.thread) {                                        // a follow-up: shown inside its conversation
+    const host = document.querySelector('#cards > li[data-root="' + c.thread + '"]');
+    if (host) { threadAdd(host, c, pending, fresh); return; }
+  }
   const ul = $("cards");
   for (const li of ul.children) if (!li.dataset.user) li.firstChild.open = false;
   const li = document.createElement("li");
@@ -1438,6 +1457,7 @@ function addCard(c, pending, fresh) {
     }
     d.append(box);
   }
+  if (c.kind === "reply" && !pending && c.ask && !c.session) threadStart(li, d, c);
   li.append(d);
   if (pending) { li.dataset.ask = pending; li.classList.add("pending"); li.setAttribute("aria-busy", "true"); }
   if (fresh) {
@@ -1451,6 +1471,59 @@ function addCard(c, pending, fresh) {
   askBusy();
 }
 
+
+/* Threads: reply to Claude's answer and keep going. Each follow-up is sent with its parent's id; Claude is
+   given the earlier questions and answers from disk, so it doesn't depend on any one Claude remembering. */
+function threadStart(li, d, c) {
+  li.dataset.root = c.ask;
+  const th = el("div", "thread");
+  const row = el("div", "t-reply");
+  const open = el("button", "linkish t-open", "Reply");
+  open.type = "button";
+  const inp = el("input", "t-in"); inp.type = "text"; inp.maxLength = 1000; inp.hidden = true;
+  inp.placeholder = "Ask a follow-up"; inp.setAttribute("aria-label", "Follow-up question");
+  const go = el("button", "btn btn-primary btn-sm t-go", "Send"); go.type = "button"; go.hidden = true;
+  const msg = el("span", "t-msg");
+  open.addEventListener("click", () => { open.hidden = true; inp.hidden = go.hidden = false; inp.focus(); });
+  const send = async () => {
+    const text = inp.value.trim(); if (!text) return;
+    go.disabled = true; msg.textContent = "";
+    const r = await post("/ask", {text, parent: c.ask, scope: askScope});
+    go.disabled = false;
+    if (!r || !r.ok) { msg.textContent = "Couldn't send. Try again."; return; }
+    inp.value = ""; inp.hidden = go.hidden = true; open.hidden = false;
+  };
+  go.addEventListener("click", send);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); }
+                                           if (e.key === "Escape") { inp.hidden = go.hidden = true; open.hidden = false; } });
+  row.append(open, inp, go, msg);
+  d.append(th, row);
+}
+function threadAdd(host, c, pending, fresh) {
+  const th = host.querySelector(".thread");
+  const it = el("div", "t-item" + (pending ? " pending" : ""));
+  const q = el("p", "t-q"); q.append(el("b", null, "You"), " " + (c.q || c.title || ""));
+  it.append(q);
+  if (pending) {
+    const a = el("p", "t-a t-wait"); const sp = el("span", "spin"); sp.setAttribute("aria-hidden", "true");
+    const e = el("span", "elapsed", "0s"); e.dataset.t = String(Date.parse(c.ts) || Date.now());
+    a.append(sp, " Claude is working on it ", e); it.append(a);
+    it.dataset.ask = pending;
+  } else {
+    const a = el("div", "t-a"); a.append(el("p", "t-title", c.title || ""));
+    if (c.body) a.append(bodyEl(c.body, "body"));
+    a.append(el("p", "t-when", (c.model ? c.model + " · " : "") + ago(c.ts)));
+    it.append(a);
+  }
+  th.append(it);
+  host.firstChild.open = true; host.dataset.user = "1";
+  const ul = $("cards"); if (ul.firstChild !== host) ul.prepend(host);
+  if (fresh) {
+    host.classList.add("fresh", "unseen"); setTimeout(() => host.classList.remove("fresh"), 3600);
+    if (!pending) notifyCard(c);
+  }
+  askBusy();
+}
 
 /* A question from the call that Claude is looking up right now. */
 function addLookup(r) {
@@ -2225,7 +2298,7 @@ function apply(ev) {
   }
   if (ev.type === "brief") { setBrief(ev); return; }
   if (ev.type === "ask") {
-    addCard({kind: "reply", title: ev.text, q: ev.text,
+    addCard({kind: "reply", title: ev.text, q: ev.text, thread: ev.thread,
              body: ev.linked ? "Claude is working on it. Answers that need your connectors can take a minute or two." :
                    "Sent, but no Claude session is attached. It will be answered once one is.",
              ts: ev.ts}, ev.id);

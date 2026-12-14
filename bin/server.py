@@ -1399,6 +1399,14 @@ class Handler(BaseHTTPRequestHandler):
                    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
             if body.get("scope") == "full":
                 ask["scope"] = "full"                  # read the whole meeting, not only recent lines
+            parent = str(body.get("parent") or "")[:20]
+            if parent:                                 # a follow-up: the thread is named after its first question
+                prev = next((q for q in sessions.read_jsonl(ASKS) if q.get("id") == parent), None)
+                if prev:
+                    ask["thread"] = prev.get("thread") or parent
+                    for k in ("scope", "session"):
+                        if prev.get(k) and k not in ask and not body.get("session"):
+                            ask[k] = prev[k]
             if body.get("screen"):                     # one still picture of Zoom's window, for this question only
                 ok, err = zoom_shot(ask["id"])
                 if not ok:

@@ -186,6 +186,26 @@ def ask_event(ask_id):
     return {}
 
 
+def ask_thread(ask_id):
+    """For a follow-up question: the id of the thread's first question."""
+    if not ask_id:
+        return ""
+    try:
+        for raw in reversed((Path.home() / ".pika" / "asks.jsonl").read_text(encoding="utf-8").splitlines()):
+            try:
+                q = json.loads(raw)
+            except ValueError:
+                continue
+            if q.get("id") == ask_id:
+                return str(q.get("thread") or "")[:20]
+    except OSError:
+        pass
+    return ""
+
+
+_th = ask_thread(a.ask)
+if _th:
+    card["thread"] = _th
 if a.kind == "brief":
     _ev = ask_event(a.ask)
     if _ev.get("start"):

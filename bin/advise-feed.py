@@ -182,6 +182,7 @@ while True:
         if text:
             sess = f" session={one_line(q['session'])}" if q.get("session") else (" scope=full" if q.get("scope") == "full" else "")
             shot = " shot=1" if q.get("shot") else ""
+            shot += f" thread={one_line(q['thread'])}" if q.get("thread") else ""
             emit(f"ASK id={one_line(q.get('id', '?'))} model={model}{sess}{shot} :: {text}")
 
     for lk in lookups.read():

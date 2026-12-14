@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.19.11",
+  "date": "2026-12-14",
+  "features": [
+   "Reply to Claude: every answer to your question has a Reply link, so you can ask a follow-up and keep the conversation in one card. Claude sees the earlier questions and answers in that thread"
+  ],
+  "fixes": [],
+  "short": [
+   "Reply to Claude's answers, in a thread"
+  ]
+ },
+ {
   "version": "2.19.10",
   "date": "2026-12-10",
   "features": [

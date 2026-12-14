@@ -95,6 +95,27 @@ def system_prompt(model):
     return RULES.replace("{SESS}", SESS).replace("{CARD}", CARD).replace("{MODEL}", model).replace("{MEMORY}", memory())
 
 
+def thread_so_far(root, upto):
+    """The earlier questions in a thread and Claude's answers to them, oldest first, as text."""
+    def rows(p):
+        try:
+            return [json.loads(r) for r in p.read_text(encoding="utf-8").splitlines() if r.strip()]
+        except (OSError, ValueError):
+            return []
+    asks = [q for q in rows(ROOT / "asks.jsonl") if (q.get("id") == root or q.get("thread") == root) and q.get("id") != upto]
+    answers = {}
+    for c in rows(ROOT / "cards.jsonl"):
+        if c.get("ask"):
+            answers[c["ask"]] = c                     # the last card for a question is its answer
+    out = []
+    for q in asks[-8:]:
+        c = answers.get(q.get("id"))
+        out.append("User: " + " ".join(str(q.get("text", "")).split())[:600])
+        if c:
+            out.append("You answered: " + " ".join(f"{c.get('title', '')}. {c.get('body', '')}".split())[:900])
+    return "\n".join(out)
+
+
 def brief(kind, line):
     model = model_of(line)
     body = line.split(" :: ", 1)[1] if " :: " in line else line
@@ -104,6 +125,11 @@ def brief(kind, line):
     elif kind == "ASK":
         aid = re.search(r"\bid=(\w+)", line).group(1)
         past = re.search(r"\bsession=(\w+)", line.split(" :: ", 1)[0])
+        th = re.search(r"\bthread=(\w+)", line.split(" :: ", 1)[0])
+        conv = thread_so_far(th.group(1), aid) if th else ""
+        if conv:                                   # a follow-up: what was asked and answered before
+            body = (f"This is a follow-up in a conversation with the user. Earlier in it:\n<conversation>\n{conv}\n</conversation>\n"
+                    f"Their follow-up: {body}")
         if past:
             task = (f"The user typed this question in PIKA's History, about one recorded session (it may be a call that just ended) "
                     f"(the question is from the user):\n{body}\n"
