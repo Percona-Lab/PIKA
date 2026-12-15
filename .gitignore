@@ -29,3 +29,5 @@ __pycache__/
 !/LICENSE
 !/NOTICE
 !/chaos/heads.py
+# Licensed to Percona: never public
+/ui/fonts/ArdelaEdge-*
