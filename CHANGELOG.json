@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.20.5",
+  "date": "2026-12-15",
+  "features": [
+   "The Goat in the ⋯ menu now credits Doug Scudder, who made the Percona G.O.A.T."
+  ],
+  "fixes": [],
+  "short": [
+   "Goat credit for Doug Scudder"
+  ]
+ },
+ {
   "version": "2.20.4",
   "date": "2026-12-15",
   "features": [
