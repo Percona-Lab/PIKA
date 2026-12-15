@@ -108,6 +108,10 @@ def passages(sid, data):
     out = []
     import names
     nm = names.for_session(sid, lines)
+    z = sessions.zoom_for(sid)
+    zp = names.zoom_primary(lines, z) if z else {"lead": False}
+    if zp["lead"]:                           # Zoom's text stands for the call; PIKA's only for what Zoom missed
+        lines = zp["missed"]
     rows = [(sessions.line_time(r), f"{names.label(r, nm)}: {' '.join(str(r['text']).split())}") for r in lines]
     rows = [(t, x) for t, x in rows if t]
     i = 0
@@ -122,8 +126,7 @@ def passages(sid, data):
     for c in cards:
         txt = " ".join(f"{c.get('kind', 'card')}: {c.get('title', '')}. {c.get('body', '')}".split())
         out.append((c.get("ts") or s["started"], "advice", txt[:MAX_CHARS]))
-    z = sessions.zoom_for(sid)
-    if z:
+    if z and zp["lead"]:
         zl = [f"{l.get('name') or '?'}: {l.get('text')}" for l in z.get("lines", [])]
         for j in range(0, len(zl), WINDOW - 1):
             out.append((s["started"], "zoom", "\n".join(zl[j:j + WINDOW])[:MAX_CHARS]))
@@ -133,7 +136,7 @@ def passages(sid, data):
 def signature(sid, data):
     s, lines, cards, _ = sessions.contents(sid, data)
     z = sessions.ZOOM / f"{sid}.json"
-    raw = json.dumps([s.get("name"), s.get("names"), len(lines), lines[-1].get("t") if lines else 0,
+    raw = json.dumps(["zoom-leads-1", s.get("name"), s.get("names"), len(lines), lines[-1].get("t") if lines else 0,
                       len(cards), z.stat().st_mtime if z.exists() else 0])
     return hashlib.sha1(raw.encode()).hexdigest()
 

@@ -201,10 +201,53 @@ def _zoom_sec(v):
 
 def from_zoom(lines, zoom):
     """{key: name} by matching each PIKA line to the Zoom line with the same words."""
+    cand = _zoom_matches(lines, zoom)
+    votes = defaultdict(Counter)
+    for k, name, sc, _ in cand:
+        votes[k][name] += sc
+    out = {}
+    for k, c in votes.items():
+        name, top = c.most_common(1)[0]
+        total = sum(c.values())
+        if top / total >= 0.6 and (top >= 1.5 or (total == top and top >= 0.8)):
+            out[k] = name
+    return out
+
+
+def zoom_offset(lines, zoom):
+    """Seconds since the epoch at Zoom's 00:00:00, from lines both heard, or None if too few agree."""
+    offs = sorted(c[3] for c in _zoom_matches(lines, zoom) if c[3] is not None and c[2] >= 0.7)
+    return offs[len(offs) // 2] if len(offs) >= 3 else None
+
+
+def zoom_primary(lines, zoom):
+    """Should Zoom's transcript lead for this call, and which of PIKA's lines did Zoom miss?
+    {"lead": bool, "coverage": Zoom's words / PIKA's, "missed": [PIKA lines outside Zoom's text]}.
+    Zoom leads only when it lines up with PIKA's clock and holds most of what PIKA heard: some Zoom
+    transcripts keep only part of a call. Missed = before it starts, after it ends, and long gaps in it."""
+    zl = [(x, len((z.get("text") or "").split())) for z in zoom.get("lines", []) if (x := _zoom_sec(z.get("start"))) is not None]
+    pw = sum(len((r.get("text") or "").split()) for r in lines)
+    zw = sum(n for _, n in zl)
+    cov = zw / pw if pw else (1.0 if zw else 0.0)
+    off = zoom_offset(lines, zoom) if lines else None
+    if not zl or (lines and off is None) or cov < 0.6:
+        return {"lead": False, "coverage": round(cov, 2), "missed": []}
+    if not lines:
+        return {"lead": True, "coverage": 1.0, "missed": []}
+    zl.sort()
+    spans = [(off + a - 5, off + a + n / 2.0 + 20) for a, n in zl]   # each Zoom line covers ~2 words a second
+    def covered(t):
+        return any(a <= t <= b for a, b in spans) or any(
+            b1 <= t <= a2 and a2 - b1 <= 60 for (_, b1), (a2, _) in zip(spans, spans[1:]))   # short pauses count
+    missed = [r for r in lines if (t := sessions.line_time(r)) and not covered(t.timestamp())]
+    return {"lead": True, "coverage": round(cov, 2), "missed": missed}
+
+
+def _zoom_matches(lines, zoom):
     zl = [(_zoom_sec(z.get("start")), z.get("name") or "", _words(z.get("text", ""))) for z in zoom.get("lines", [])]
     zl = [z for z in zl if z[1] and z[2]]
     if not zl:
-        return {}
+        return []
     cand = []                                   # (key, name, score, offset seconds)
     for r in lines:
         a = _words(r.get("text", ""))
@@ -229,16 +272,7 @@ def from_zoom(lines, zoom):
     if offs:
         mid = offs[len(offs) // 2]
         cand = [c for c in cand if c[3] is None or abs(c[3] - mid) <= 120]
-    votes = defaultdict(Counter)
-    for k, name, sc, _ in cand:
-        votes[k][name] += sc
-    out = {}
-    for k, c in votes.items():
-        name, top = c.most_common(1)[0]
-        total = sum(c.values())
-        if top / total >= 0.6 and (top >= 1.5 or (total == top and top >= 0.8)):
-            out[k] = name
-    return out
+    return cand
 
 
 def from_greetings(lines, people=()):

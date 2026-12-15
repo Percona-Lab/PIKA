@@ -350,6 +350,16 @@ def zoom_asked(sid):
         return False
 
 
+def zoom_lead(sid, lines):
+    """For History: does Zoom's transcript lead, and which PIKA lines (by index) did it miss."""
+    z = sessions.zoom_for(sid)
+    if not z:
+        return None
+    r = names.zoom_primary(lines, z)
+    missed = {id(x) for x in r["missed"]}
+    return {"lead": r["lead"], "coverage": r["coverage"], "missed": [i for i, x in enumerate(lines) if id(x) in missed]}
+
+
 def zoom_after_call():
     """A Zoom call just ended: fetch Zoom's transcript for its session without being asked,
     if PIKA heard enough of it to be worth naming. Claude retries while Zoom finishes it."""
@@ -1497,6 +1507,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"no such session", "text/plain")
             return self._send(200, json.dumps({"session": sess, "lines": lines, "cards": cards,
                                                "asks": asks, "zoom": sessions.zoom_for(sess["id"]),
+                                               "zoom_lead": zoom_lead(sess["id"], lines),
                                                "zoom_asked": zoom_asked(sess["id"]),
                                                "names": names.for_session(sess["id"], lines),
                                                "people": names.people_of(sess["id"])}).encode(),

@@ -1,5 +1,21 @@
 [
  {
+  "version": "2.22.0",
+  "date": "2026-12-15",
+  "features": [
+   "When Zoom's notes transcript is close to complete, it becomes the call's transcript in History, search and questions to Claude, with real names. PIKA adds anything Zoom missed (before it started, after it ended, long gaps) and keeps its own transcript one click away",
+   "Voices are also named by who unmutes on Zoom just before they speak"
+  ],
+  "fixes": [
+   "Greetings like \"Hi, thanks\" no longer give a voice the name \"Thanks?\" or \"Hello?\"; a greeting guess must be someone in the meeting",
+   "Questions about a past call no longer read an incomplete Zoom transcript in place of PIKA's own"
+  ],
+  "short": [
+   "Zoom's transcript leads when it's complete",
+   "Better names on Zoom calls"
+  ]
+ },
+ {
   "version": "2.21.1",
   "date": "2026-12-15",
   "features": [

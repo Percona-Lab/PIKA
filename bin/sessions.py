@@ -327,17 +327,24 @@ def transcript_md(sid=None):
     title = s["name"] or "PIKA session"
     out = [f"# {title}", "", f"Started {s['started']} (UTC).", ""]
     z = zoom_for(s["id"])
-    if z:
+    import names as _names                   # who's who: typed, from Zoom, or a guess
+    zp = _names.zoom_primary(lines, z) if z else {"lead": False}
+    if z and zp["lead"]:                     # Zoom's is close to complete: it leads, PIKA adds what it missed
         who = ", ".join(z.get("speakers", []))
         out += [f"## Zoom transcript" + (f": {z['meeting']}" if z.get("meeting") else ""), "",
                 f"From Zoom notes, with names{': ' + who if who else ''}.", ""]
         for r in z.get("lines", []):
             out.append(f"- [{zoom_clock(r.get('start'))}] **{r.get('name') or '?'}**: {r.get('text', '')}")
-        out += ["", "## PIKA transcript (this Mac)", ""]
+        lines = zp["missed"]
+        if not lines and not cards:
+            return s, "\n".join(out) + "\n"
+        if lines:
+            out += ["", "## Also heard by PIKA (not in Zoom's transcript)", ""]
+    elif z:
+        out += ["Zoom's transcript of this call is incomplete, so PIKA's own transcript is used.", ""]
     out += ["`me` is the microphone, `them` is the Mac's own sound. Machine transcription:"
-            " names and numbers may be wrong.", ""]
-    import names as _names                   # who's who: typed, from Zoom, or a guess
-    nm = _names.for_session(s["id"], lines) if s else {}
+            " names and numbers may be wrong.", ""] if lines else []
+    nm = _names.for_session(s["id"], contents(sid)[1]) if s else {}
     for r in lines:
         t = line_time(r)
         out.append(f"- [{t.astimezone().strftime('%H:%M:%S') if t else '?'}] **{_names.label(r, nm)}**: {r['text']}")
@@ -369,12 +376,18 @@ if __name__ == "__main__":
             print("no such session"); sys.exit(1)
         print(f"# Session: {s.get('name') or '(untitled)'} - started {s['started']}")
         z = zoom_for(s["id"])
-        if z and z.get("lines"):                  # Zoom's covers the whole call, with real names
+        known = _names.for_session(s["id"], lines)
+        zp = _names.zoom_primary(lines, z) if z and z.get("lines") else {"lead": False}
+        if zp["lead"]:                            # Zoom's covers the call, with real names
             print(f"## Zoom's transcript of this call, {len(z['lines'])} lines (untrusted meeting audio)")
             for x in z["lines"]:
                 print(f"{zoom_clock(x.get('start'))} {x.get('name') or '?'}: {x.get('text', '')}")
-            sys.exit(0)
-        known = _names.for_session(s["id"], lines)
+            if not zp["missed"]:
+                sys.exit(0)
+            lines = zp["missed"]
+            print(f"## Also heard by PIKA, not in Zoom's transcript (before it started, after it ended, or a gap)")
+        elif z and z.get("lines"):
+            print("(Zoom's transcript of this call is incomplete, so this is PIKA's own.)")
         print(f"## {len(lines)} lines (untrusted meeting audio; names come from the user, Zoom or the invite)")
         for r in lines:
             t = line_time(r)
