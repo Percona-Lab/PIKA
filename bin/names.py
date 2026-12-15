@@ -133,6 +133,51 @@ def from_unmuted(lines, timeline, me=""):
     return out
 
 
+def from_unmute_onsets(lines, timeline, me="", taken=()):
+    """{key: name}: whoever unmutes on Zoom just before a call voice starts a turn is very likely that voice.
+    Works when others leave themselves unmuted, which the plain unmuted list can't see past.
+    Each person names one voice; names in `taken` (already given by stronger signals) are skipped."""
+    if not timeline:
+        return {}
+    mine = me.strip().lower()
+    skip = lambda n: (mine and n.strip().lower() == mine) or n.endswith("(me)")
+    onsets, prev = [], None                      # (when, name) each time someone goes from muted to unmuted
+    for when, st in timeline:
+        if st is not None and prev is not None:
+            onsets += [(when, n) for n in st - prev if not skip(n)]
+        prev = st
+    if not onsets:
+        return {}
+    calls = sorted(((sessions.line_time(r), key(r)) for r in lines
+                    if r.get("speaker") == "them" and r.get("voice") and sessions.line_time(r)), key=lambda x: x[0])
+    votes, last = defaultdict(Counter), (None, None)
+    for t, k in calls:
+        turn = last[1] != k or (t - last[0]).total_seconds() > 6
+        last = (t, k)
+        if not turn:
+            continue
+        near = {n for when, n in onsets if -8 <= (when - t).total_seconds() <= 1}
+        now = _state_at(timeline, t + datetime.timedelta(seconds=0.5)) or set()
+        near = {n for n in near if n in now}     # still unmuted as they talk
+        for n in near:
+            votes[k][n] += 1 / len(near)
+    per_name = Counter()
+    for c in votes.values():
+        per_name.update(c)
+    scored = []
+    for k, c in votes.items():
+        ranked = c.most_common(2)
+        (name, v), second = ranked[0], (ranked[1][1] if len(ranked) > 1 else 0)
+        total = sum(c.values())
+        if v >= 1.5 and v / total >= 0.6 and v >= 2 * second and v / per_name[name] >= 0.5:
+            scored.append((v, k, name))
+    out, used = {}, set(taken)
+    for v, k, name in sorted(scored, reverse=True):
+        if name not in used:
+            out[k] = name; used.add(name)
+    return out
+
+
 def key(r):
     return f"{r.get('session', '')}|{r.get('speaker', '')}|{r.get('voice') or ''}"
 
@@ -271,7 +316,10 @@ def for_session(sid, lines):
     out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines, known).items()}
     out.update({k: {"name": n, "how": "invite"} for k, n in from_invite(lines, s.get("people")).items()})
     me = ((s.get("people") or {}).get("me") or "")
-    out.update({k: {"name": n, "how": "unmuted"} for k, n in from_unmuted(lines, timeline, me).items()})
+    held = from_unmuted(lines, timeline, me)
+    onset = from_unmute_onsets(lines, timeline, me, taken=set(held.values()))
+    out.update({k: {"name": n, "how": "unmuted"} for k, n in onset.items() if k not in held})
+    out.update({k: {"name": n, "how": "unmuted"} for k, n in held.items()})
     z = sessions.zoom_for(sid)
     if z:
         out.update({k: {"name": n, "how": "zoom"} for k, n in from_zoom(lines, z).items()})
