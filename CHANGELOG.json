@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.20.3",
+  "date": "2026-12-15",
+  "features": [],
+  "fixes": [
+   "The Claude mark is on buttons only. Text links such as Summarize, Ask about the screen and the chat shortcuts keep the tooltip without the mark"
+  ],
+  "short": [
+   "The Claude mark on buttons only, not text links"
+  ]
+ },
+ {
   "version": "2.20.2",
   "date": "2026-12-15",
   "features": [
