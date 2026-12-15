@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.20.7",
+  "date": "2026-12-15",
+  "features": [
+   "Tasks & calls moved to the header, so it stays in reach when you scroll, with its overdue count"
+  ],
+  "fixes": [],
+  "short": [
+   "Tasks & calls is always in the header"
+  ]
+ },
+ {
   "version": "2.20.6",
   "date": "2026-12-15",
   "features": [],
