@@ -3,10 +3,13 @@
   "version": "2.23.0",
   "date": "2026-12-15",
   "features": [
+   "While you listen, PIKA shows who's talking (you or the call) instead of the live transcript, and Up next stays on screen so you can get and read the brief for your next meeting during a call. Turn the transcript back on with Show transcript, or in Settings",
    "Feedback: a button in the corner (and Send feedback in Settings) opens a short Google Form in your browser, with your PIKA version filled in. PIKA sends nothing itself"
   ],
   "fixes": [],
   "short": [
+   "Who's talking instead of the transcript",
+   "Up next during calls",
    "Send feedback"
   ]
  },

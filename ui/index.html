@@ -677,6 +677,7 @@
     .layout > main { display: contents; }
     .session-bar { order: 0; margin-bottom: var(--spacing-6); }
     .actions { order: 1; }
+    .talk, .upnext, .un-show { order: 1; }       /* after the buttons, in page order */
     .advisor { order: 2; position: relative; top: auto; height: auto; border: 1px solid var(--p-hair);
                border-radius: 8px; margin: 0 0 var(--spacing-6); }
     .live { order: 3; }
@@ -1007,7 +1008,7 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-sugacts { display: flex; gap: 8px; }
 .upnext { margin: 0 0 14px; padding: 12px 14px; }
 .upnext[hidden], .un-show[hidden] { display: none; }
-body.running .upnext, body.pop .upnext, body.running .un-show, body.pop .un-show { display: none !important; }
+body.pop .upnext, body.pop .un-show { display: none !important; }
 .upnext .sec-h { margin-bottom: 6px; }
 .un-hide { margin-left: auto; font-size: 12px; }
 .un-show { display: block; margin: 0 0 10px auto; font-size: 12px; }
@@ -1059,6 +1060,23 @@ body.pop .hdr-tasks { display: none; }
 .fb-fab svg { width: 14px; height: 14px; }
 body.running .fb-fab { display: none; }
 @media print { .fb-fab { display: none; } }
+/* Live transcript is optional: hidden by default, a "who's talking" card instead (not in the words pop-out). */
+body.tx-off:not(.pop) .live, body.tx-off:not(.pop) .lines-card { display: none; }
+.talk { display: none; padding: var(--spacing-6, 24px); margin-bottom: var(--spacing-6, 24px); }
+body.running.tx-off:not(.pop) .talk { display: block; }
+.talk-row { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 16px; height: 64px; }
+.talk-who { font: 600 13px/1 var(--font-poppins, inherit); color: var(--p-mu); transition: color .2s; }
+.talk-row.on .talk-who { color: var(--p-tx); }
+.talk-bars { display: flex; align-items: center; gap: 5px; height: 100%; }
+.talk-bars i { flex: 1; max-width: 10px; height: 6px; border-radius: 3px; background: var(--p-hair2); transition: background .2s; }
+.talk-row[data-who="me"].on .talk-bars i { background: var(--p-pur, #653df4); }
+.talk-row[data-who="them"].on .talk-bars i { background: var(--p-yel, #f6fe54); }
+.talk-row.on .talk-bars i { animation: talk-b 0.9s ease-in-out infinite; }
+@keyframes talk-b { 0%, 100% { height: 8px; } 50% { height: var(--h, 40px); } }
+.talk-foot { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; font-size: var(--text-caption, 12px); color: var(--p-mu); }
+.talk-foot #tx-show { margin-left: auto; }
+body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hair2); }
+@media (prefers-reduced-motion: reduce) { .talk-row.on .talk-bars i { animation: none; height: 24px; } }
 </style>
 </head>
 <body>
@@ -1128,6 +1146,7 @@ body.running .fb-fab { display: none; }
           <div class="menu-sep"></div>
           <button class="mi" id="vocab-btn" type="button" aria-label="Words PIKA should know" title="Words PIKA should know: your team's names and acronyms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M6 21h13v-3"/><path d="M9 7h6M9 10.5h4"/></svg><span>Words PIKA should know</span></button>
           <button class="mi" id="ver-setup" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg><span>Permissions</span></button>
+          <button class="mi" id="tx-toggle" type="button" title="Show or hide the live transcript on this page. Advice, chat and History work either way."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg><span id="tx-toggle-l">Show live transcript</span></button>
           <button class="mi" id="ver-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>What's new</span></button>
           <button class="mi fb-open" id="fb-menu" type="button" hidden title="Tell the PIKA team what works and what doesn't. Opens a short form in your browser."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14h4"/></svg><span>Send feedback</span></button>
           <button class="mi" id="goat-btn" type="button" aria-label="Goat on or off" title="Goat on or off. The Percona G.O.A.T. is by Doug Scudder."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9C6 6 5.5 3.5 7 2M16 9c2-3 2.5-5.5 1-7"/><path d="M5 10.5l3-.5M19 10.5l-3-.5"/><path d="M8 9h8l-.6 6.2c-.2 2-1.7 3.8-3.4 3.8s-3.2-1.8-3.4-3.8L8 9Z"/><path d="M10.5 19.2c.4 1.6 1 2.8 1.5 2.8s1.1-1.2 1.5-2.8"/><circle cx="10.4" cy="12.2" r=".6" fill="currentColor"/><circle cx="13.6" cy="12.2" r=".6" fill="currentColor"/></svg><span>Goat <small class="mi-credit">by Doug Scudder</small></span></button>
@@ -1192,6 +1211,13 @@ body.running .fb-fab { display: none; }
       </div>
     </details>
   </div>
+
+  <section class="card talk" id="talk" aria-label="Who's talking">
+    <div class="talk-row" data-who="me"><span class="talk-who">You</span><span class="talk-bars" aria-hidden="true"></span></div>
+    <div class="talk-row" data-who="them"><span class="talk-who">The call</span><span class="talk-bars" aria-hidden="true"></span></div>
+    <p class="talk-foot"><span id="talk-st">Listening</span><span id="talk-n"></span>
+      <button class="linkbtn" type="button" id="tx-show" title="Show the words as PIKA hears them. Machine transcription: names and numbers may be wrong.">Show transcript</button></p>
+  </section>
 
   <section class="card upnext" id="upnext" hidden aria-label="Up next">
     <div class="sec-h">
@@ -2656,7 +2682,7 @@ for (const s of ["me", "them"]) {
 
 function setRunning(on) {
   running = on;
-  document.body.classList.toggle("running", !!on);     // Up next folds away while listening
+  document.body.classList.toggle("running", !!on);
   if (typeof chatHint === "function") chatHint();
   renderHeader();
   $("go").textContent = on ? "End session" : "Start listening";
@@ -2668,6 +2694,7 @@ function setRunning(on) {
 let paused = false;
 function setPaused(p) {
   paused = !!p;
+  document.body.classList.toggle("paused-on", paused);
   const b = $("pause");
   b.textContent = paused ? "Resume" : "Pause";
   b.setAttribute("aria-pressed", String(paused));
@@ -3342,7 +3369,7 @@ function apply(ev) {
   }
   if (ev.type === "partial") {
     const el = $("p-" + ev.speaker);
-    if (el) { el.textContent = ev.text || ""; el.scrollTop = el.scrollHeight; }   // newest words in view
+    if (el) { if (ev.text && el.textContent !== ev.text && window.talkPulse) talkPulse(ev.speaker); el.textContent = ev.text || ""; el.scrollTop = el.scrollHeight; }   // newest words in view
   } else if (ev.type === "final") {
     if (running) addLine(ev, true);  // a line finished after End session is saved, not shown
   } else if (ev.type === "status") {
@@ -3989,6 +4016,42 @@ es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
   };
   document.querySelectorAll(".fb-open").forEach((b) => { b.hidden = false; b.addEventListener("click", go); });
   if (localStorage.getItem("pika-fb-fab") === "off") document.getElementById("fb-fab").hidden = true;
+})();
+</script>
+<script>
+/* The live transcript is optional (most people want the advice and the chat, and Zoom's own transcript is
+   better afterwards). Off by default; Settings or "Show transcript" turns it on and PIKA remembers. */
+(function () {
+  const KEY = "pika-transcript";
+  const on = () => localStorage.getItem(KEY) === "on";
+  const apply = () => {
+    document.body.classList.toggle("tx-off", !on());
+    const l = document.getElementById("tx-toggle-l"); if (l) l.textContent = on() ? "Hide live transcript" : "Show live transcript";
+  };
+  const set = (v) => { localStorage.setItem(KEY, v ? "on" : "off"); apply(); };
+  document.getElementById("tx-toggle").addEventListener("click", () => set(!on()));
+  document.getElementById("tx-show").addEventListener("click", () => set(true));
+  apply();
+  // who's talking: bars move while that side's words are coming in
+  document.querySelectorAll(".talk-bars").forEach((b) => {
+    for (let i = 0; i < 28; i++) {
+      const x = document.createElement("i");
+      x.style.setProperty("--h", (18 + Math.round(42 * Math.abs(Math.sin(i * 1.7 + b.parentNode.dataset.who.length)))) + "px");
+      x.style.animationDelay = (-(i * 0.137) % 0.9).toFixed(2) + "s";
+      b.append(x);
+    }
+  });
+  const until = {me: 0, them: 0};
+  window.talkPulse = (who) => {
+    const row = document.querySelector('.talk-row[data-who="' + who + '"]'); if (!row) return;
+    until[who] = Date.now() + 1400; row.classList.add("on");
+  };
+  setInterval(() => {
+    for (const w of ["me", "them"]) if (Date.now() > until[w]) document.querySelector('.talk-row[data-who="' + w + '"]')?.classList.remove("on");
+    const n = document.querySelectorAll("#lines > li").length, t = document.getElementById("talk-n");
+    if (t) t.textContent = n ? n + (n === 1 ? " line so far" : " lines so far") : "";
+    const st = document.getElementById("talk-st"); if (st) st.textContent = document.body.classList.contains("paused-on") ? "Paused" : "Listening";
+  }, 300);
 })();
 </script>
 <script src="/ui/percona-goat.js"></script>
