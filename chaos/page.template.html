@@ -194,7 +194,7 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 
 /* features: one line each, details on click */
-.feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
 @media (max-width:1100px){.feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.feats{grid-template-columns:1fr}}
 .feat{padding:0;cursor:pointer;transition:transform .25s var(--p-ease),border-color .25s,background .25s}
@@ -208,12 +208,11 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
 .feat-plus::before,.feat-plus::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.5px;background:var(--p-mu);transform:translate(-50%,-50%)}
 .feat-plus::after{transform:translate(-50%,-50%) rotate(90deg)}
 .feat:hover .feat-plus{background:var(--p-tint)}
-.feat[open]{grid-column:1/-1;background:var(--p-tint);border-color:var(--p-pur);cursor:default}
-.feat[open] summary{flex-direction:row;align-items:center;padding-bottom:6px;cursor:pointer;height:auto}
+.feat[open]{background:var(--p-tint);border-color:var(--p-pur);cursor:default;transform:none}
+.feat[open] summary{padding-bottom:14px;cursor:pointer;height:auto}
 .feat[open] .feat-plus{transform:rotate(45deg);background:var(--p-card)}
-.feat ul{margin:0;padding:6px 22px 22px 72px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;list-style:none;animation:featIn .35s var(--p-ease)}
-.feat ul li{font-size:14.5px;line-height:1.55;padding-left:14px;border-left:2px solid var(--p-pur)}
-@media (max-width:900px){.feat ul{grid-template-columns:1fr;padding-left:22px}}
+.feat ul{margin:0 22px 22px;padding:16px 0 0;border-top:1px solid var(--p-hair2);display:grid;gap:12px;list-style:none;animation:featIn .35s var(--p-ease)}
+.feat ul li{font-size:14px;line-height:1.5;padding-left:12px;border-left:2px solid var(--p-pur)}
 @keyframes featIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.feat ul{animation:none}.feat,.feat-plus{transition:none}}
 /* hero extras */
