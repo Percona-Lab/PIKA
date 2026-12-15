@@ -1026,11 +1026,12 @@ body.running .upnext, body.pop .upnext, body.running .un-show, body.pop .un-show
 .un-more { margin-top: 4px; font-size: 12px; }
 /* the Claude mark (from the Claude app), tinted in Claude's colour */
 .claude-mark, .claude-water { display: block; background: #d97757; -webkit-mask: url(/ui/icons/claude-mark.png) center / contain no-repeat; mask: url(/ui/icons/claude-mark.png) center / contain no-repeat; }
-.claude-tile { display: inline-grid; place-items: center; background: #f4efe6 !important; }
-.claude-mark { width: 20px; height: 20px; }
-.advisor .head { position: relative; }
-.claude-water { position: absolute; z-index: 0; pointer-events: none; width: 150px; height: 150px; right: 60px; top: -40px; opacity: .07; }
-.advisor .head > :not(.claude-water) { position: relative; z-index: 1; }
+.claude-tile { display: inline-grid; place-items: center; background: transparent !important; width: 44px; height: 44px; overflow: visible; }
+.claude-mark { width: 60px; height: 60px; margin: -8px; }   /* the image has room around the mark */
+.advisor { isolation: isolate; }
+.claude-water { position: absolute; z-index: -1; pointer-events: none; width: 150%; height: auto; aspect-ratio: 1; right: -62%; bottom: -30%;
+  transform: rotate(-18deg); opacity: .06; }
+body.pop-words .claude-water { display: none; }
 @media (prefers-reduced-transparency: reduce) { .claude-water { display: none; } }
 </style>
 </head>
@@ -1205,11 +1206,11 @@ body.running .upnext, body.pop .upnext, body.running .un-show, body.pop .un-show
 </main>
 
 <aside class="advisor" id="advisor" aria-label="Claude advisor">
+  <span class="claude-water" aria-hidden="true"></span>
   <svg class="wedge" viewBox="0 0 569.2 985.5" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <polygon fill="#653df4" points="569.2 985.5 0 985.5 569.2 0 569.2 985.5"/>
   </svg>
   <div class="head">
-    <span class="claude-water" aria-hidden="true"></span>
     <div class="sec-h">
       <span class="tile claude-tile" aria-hidden="true"><span class="claude-mark"></span></span>
       <h2>Advice from Claude</h2>
