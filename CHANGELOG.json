@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.20.6",
+  "date": "2026-12-15",
+  "features": [],
+  "fixes": [
+   "The install count missed everyone who installed while the counter page was private. Every PIKA now opens it once more, and only counts it as done when the page really opened"
+  ],
+  "short": [
+   "Install count: every PIKA checks in once more"
+  ]
+ },
+ {
   "version": "2.20.5",
   "date": "2026-12-15",
   "features": [

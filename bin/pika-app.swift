@@ -25,7 +25,7 @@ let checkNote = home + "/.pika/update-check.json"     // last check: lets Claude
 // The install count: each install opens this page once, and its visit count is the number of installs.
 // Nothing is sent but that one page load. Written down in install-ping.json so it happens only once.
 let installPage = URL(string: "https://\(chaosHost)/pages/pika-installs/")!
-let installNote = home + "/.pika/install-ping.json"
+let installNote = home + "/.pika/install-ping-2.json"   // -2: pings made while the page was private never counted
 
 func startServer(_ args: [String]) -> Process? {
     let p = Process()
@@ -146,11 +146,16 @@ final class Updates: NSObject, WKNavigationDelegate {
 
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         if w === pinger {
-            if w.url?.host == chaosHost && (w.url?.path ?? "").hasPrefix("/pages/pika-installs") {
-                let note = "{\"pinged\": \"\(ISO8601DateFormatter().string(from: Date()))\"}"
-                FileManager.default.createFile(atPath: installNote, contents: note.data(using: .utf8),
-                                               attributes: [.posixPermissions: 0o600])
-                pinger = nil
+            guard w.url?.host == chaosHost && (w.url?.path ?? "").hasPrefix("/pages/pika-installs") else { return }
+            // Only a page that really opened counts (a private or error page has another title): try again next check otherwise.
+            w.evaluateJavaScript("document.title") { [weak self] t, _ in
+                guard let self = self, w === self.pinger else { return }
+                if (t as? String)?.contains("PIKA installs") == true {
+                    let note = "{\"pinged\": \"\(ISO8601DateFormatter().string(from: Date()))\"}"
+                    FileManager.default.createFile(atPath: installNote, contents: note.data(using: .utf8),
+                                                   attributes: [.posixPermissions: 0o600])
+                }
+                self.pinger = nil
             }
             return
         }
