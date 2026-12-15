@@ -1,5 +1,20 @@
 [
  {
+  "version": "2.23.2",
+  "date": "2026-12-15",
+  "features": [
+   "Rename a call from Tasks & calls: click its name"
+  ],
+  "fixes": [
+   "A call could get the name and guest list of an earlier meeting: when Zoom opened and nothing was said, then a later call reused that empty start, it kept the earlier meeting's guests and was never matched again. Now each start is matched to its own calendar event",
+   "PIKA matches a call only to an invite you accepted or organized, not one you declined or never answered"
+  ],
+  "short": [
+   "Rename calls in Tasks & calls",
+   "Calls matched to the right invite"
+  ]
+ },
+ {
   "version": "2.23.1",
   "date": "2026-12-15",
   "features": [],

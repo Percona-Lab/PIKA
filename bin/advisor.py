@@ -707,6 +707,8 @@ def name_brief(sess):
             "Find the timed (not all-day) event on the user's calendar that this call is: one already under way at that time "
             "(started, not yet ended), or one starting at most 5 minutes after it. An event starting later than that is a "
             "different meeting: a call that early is usually an unscheduled one, so don't use it. "
+            "Use only an event the user accepted (or tentatively accepted) or organized: skip one they declined or never answered, "
+            "even if its time fits. "
             "If you find one:\n"
             f"1. Run `{SESS} name {sess['id']} \"<the event's title>\"` (it keeps a name the user chose).\n"
             f"2. Run `{SESS} people {sess['id']} --me \"<the user's own display name>\" \"<other attendee>\" ...` with every "
@@ -758,10 +760,10 @@ def main():
                         and not external_attached():
                     runner.warm(model_of("model=" + advice_model()))      # connectors ready before the first card
                 sess = current_entry()
-                if listening and sess and sess["id"] not in titled and not external_attached() \
+                if listening and sess and (sess["id"], sess.get("started")) not in titled and not external_attached() \
                         and calendar_on() and (not sess.get("people")
                                                or sess.get("name", "").strip().lower() in GENERIC_CALLS):
-                    titled.add(sess["id"])               # once per call: its title and who's invited
+                    titled.add((sess["id"], sess.get("started")))   # once per call (a reused empty session is a new call): its title and who's invited
                     runner.q.put(("NAME", name_brief(sess), "haiku"))
                 if not listening and runner.idle_claudes() and not runner.busy():
                     idle_since = idle_since or time.monotonic()

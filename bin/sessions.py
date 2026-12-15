@@ -120,6 +120,7 @@ def restart(sid, name=""):
                 if prev and start <= prev:
                     start = prev + datetime.timedelta(seconds=1)
                 s["started"], s["name"] = iso(start), clean_name(name)
+                s.pop("people", None)            # who was invited belongs to the earlier start's meeting
                 data.pop("closed", None)
                 data.pop("closed_at", None)
                 _write(data)

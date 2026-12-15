@@ -874,6 +874,10 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-sw small { display: block; font-size: 11px; color: var(--p-mu); margin-top: 2px; line-height: 1.35; }
 .ta-main { overflow-y: auto; padding: 28px 36px 60px; }
 .ta-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.ta-hname { background: transparent; border: 1px solid transparent; border-radius: 4px; color: inherit; padding: 0 6px; margin-left: -7px;
+  min-width: 0; flex: 0 1 auto; field-sizing: content; max-width: 100%; cursor: text; }
+.ta-hname:hover { border-color: var(--p-hair2); }
+.ta-hname:focus { outline: none; border-color: var(--p-purt); background: var(--p-field); }
 .ta-h { margin: 0; font-family: var(--font-ardela, inherit); font-size: 28px; text-transform: uppercase; letter-spacing: -.01em; }
 .ta-open { font-size: 13px; background: none; border: 0; padding: 0; color: var(--p-purt); cursor: pointer; text-decoration: underline; }
 .ta-add { display: flex; align-items: center; gap: 10px; padding: 8px 0 14px; border-bottom: 1px solid var(--p-hair); margin-bottom: 6px; }
@@ -2015,7 +2019,14 @@ function tkDraw() {
   const main = $("ta-main"), vis = tkVisible(), open = vis.filter((t) => !t.done);
   const head = el("div", "ta-head");
   const callName = TK.call && ((tkCalls(vis).get(TK.call) || {}).name || "Untitled call");
-  head.append(el("h1", "ta-h", TK.call ? callName : {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review", calls: "All calls"}[TK.view]));
+  if (TK.call) {                                   // the call's name: click to rename it
+    const inp = document.createElement("input");
+    inp.className = "ta-h ta-hname"; inp.value = callName; inp.setAttribute("aria-label", "Call name");
+    inp.title = "Rename this call"; inp.maxLength = 120;
+    wireName(inp, () => TK.call);
+    inp.addEventListener("blur", () => { const s = TK.sessions.find((x) => x.id === TK.call); if (s && inp.value) s.name = inp.value; });
+    head.append(inp);
+  } else head.append(el("h1", "ta-h", {today: "Today", upcoming: "Upcoming", anytime: "Anytime", logbook: "Logbook", trash: "Trash", review: "Review", calls: "All calls"}[TK.view]));
   if (TK.call) { const cc = tkCalls(vis).get(TK.call) || {};
     if (cc.started) head.append(el("span", "ta-when", tkCallMeta(cc)));
     if (TK.mode !== "off") {
@@ -3329,6 +3340,8 @@ function apply(ev) {
   }
   if (ev.type === "next-name") { nextName = ev.name || ""; renderHeader(); return; }
   if (ev.type === "session-renamed") {
+    const ts = TK.sessions && TK.sessions.find((x) => x.id === ev.id);
+    if (ts) { ts.name = ev.name; if (POP === "tasks" && !(document.activeElement || {}).classList?.contains("ta-hname")) tkDraw(); }
     if (current && ev.id === current.id) setCurrent(Object.assign(current, {name: ev.name}));
     if (!$("drawer").hidden) (drawerView === ev.id ? openSession(ev.id) : drawerView === "list" && openHistory());
     return;
