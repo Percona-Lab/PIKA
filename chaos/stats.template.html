@@ -19,6 +19,10 @@ h1 em{font-style:normal;color:var(--yel)}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:8px;padding:20px 22px}
 .v{font:600 34px/1.1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:8px 0 4px}
 .panel{background:var(--card);border:1px solid var(--hair);border-radius:8px;padding:22px 24px;margin-bottom:14px}
+.fb-item{border-top:1px solid var(--hair);padding:12px 0}.fb-item:first-child{border-top:0}
+.fb-meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-bottom:4px}
+.fb-kind{font-weight:700;color:var(--tx);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.fb-text{white-space:pre-wrap;margin:0;line-height:1.5}
 .panel h2{font:700 20px/1.2 -apple-system,system-ui,sans-serif;text-transform:uppercase;margin:0 0 4px}
 .bars{display:flex;align-items:flex-end;gap:4px;height:120px;margin:18px 0 6px}
 .bar{flex:1;min-width:6px;background:var(--pur);border-radius:3px 3px 0 0;position:relative}
@@ -62,6 +66,13 @@ a{color:var(--purt)}
     <p class="s">Last 30 days. Hover a bar for the date.</p>
     <div class="bars" id="bars"></div>
     <div class="axis"><span id="ax0"></span><span>today</span></div>
+  </section>
+
+  <section class="panel" id="fb">
+    <h2>Feedback</h2>
+    <p class="s" id="fb-sum">From PIKA's Feedback form. Newest first.</p>
+    <div id="fb-list"></div>
+    <p class="s"><a id="fb-sheet" target="_blank" rel="noopener">Open all responses</a></p>
   </section>
 
   <details><summary>How these are counted</summary><ul>
@@ -115,6 +126,43 @@ Promise.all(GH).then(function(lists){
     b.style.height = (n ? Math.max(4, n / max * 100) : 1) + "%"; if (!n) b.style.background = "var(--hair)";
     b.title = d + ": " + n + (n === 1 ? " release" : " releases"); box.appendChild(b); });
   document.getElementById("ax0").textContent = new Date(days[0]).toLocaleDateString([], {month: "short", day: "numeric"});
+})();
+
+/* Feedback: the Google Sheet behind PIKA's Feedback form, read in the viewer's browser with their own
+   Google sign-in (the sheet is shared with Percona only). Loaded as a script so no server is needed. */
+(function(){
+  var SHEET = "{{FEEDBACK_SHEET}}", box = document.getElementById("fb");
+  if (!SHEET) { box.style.display = "none"; return; }
+  document.getElementById("fb-sheet").href = "https://docs.google.com/spreadsheets/d/" + SHEET + "/edit";
+  var sum = document.getElementById("fb-sum"), list = document.getElementById("fb-list"), done = false;
+  window.pikaFeedback = function(res){
+    done = true;
+    if (!res || res.status === "error" || !res.table) { sum.textContent = "Couldn't read the feedback sheet."; return; }
+    var cols = res.table.cols.map(function(c){ return (c.label || "").toLowerCase(); });
+    var find = function(){ for (var i = 0; i < arguments.length; i++) { var w = arguments[i];
+      for (var j = 0; j < cols.length; j++) if (cols[j].indexOf(w) >= 0) return j; } return -1; };
+    var cT = find("timestamp"), cR = find("how is pika", "rating", "working"), cK = find("what kind", "kind", "type"),
+        cX = find("what should", "tell us", "feedback", "comment"), cV = find("version");
+    var val = function(r, c){ var x = c >= 0 && r.c[c]; return x ? (x.f || x.v) : ""; };
+    var rows = (res.table.rows || []).filter(function(r){ return r && r.c && val(r, cX); }).reverse();
+    var rated = rows.map(function(r){ return parseFloat(r.c[cR] && r.c[cR].v); }).filter(function(n){ return n > 0; });
+    sum.textContent = rows.length ? rows.length + (rows.length === 1 ? " response" : " responses") +
+      (rated.length ? ", average rating " + (rated.reduce(function(a, b){ return a + b; }, 0) / rated.length).toFixed(1) + " of 5" : "") + ". Newest first."
+      : "No feedback yet.";
+    rows.slice(0, 30).forEach(function(r){
+      var it = document.createElement("div"); it.className = "fb-item";
+      var m = document.createElement("div"); m.className = "fb-meta";
+      var add = function(t, cls){ if (!t) return; var e = document.createElement("span"); if (cls) e.className = cls; e.textContent = t; m.appendChild(e); };
+      add(val(r, cK), "fb-kind"); add(val(r, cT)); add(val(r, cV) && "PIKA " + val(r, cV)); add(val(r, cR) && val(r, cR) + "/5");
+      var t = document.createElement("p"); t.className = "fb-text"; t.textContent = val(r, cX);
+      it.appendChild(m); it.appendChild(t); list.appendChild(it);
+    });
+  };
+  var sc = document.createElement("script");
+  sc.src = "https://docs.google.com/spreadsheets/d/" + SHEET + "/gviz/tq?headers=1&tqx=responseHandler:pikaFeedback";
+  sc.onerror = function(){ if (!done) sum.textContent = "Couldn't reach the feedback sheet. Open it once below, signed in to your Percona Google account."; };
+  document.head.appendChild(sc);
+  setTimeout(function(){ if (!done) sum.textContent = "Couldn't read the feedback sheet. Open it once below, signed in to your Percona Google account, then reload."; }, 8000);
 })();
 </script>
 </body></html>

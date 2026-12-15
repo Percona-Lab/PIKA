@@ -107,7 +107,10 @@ for k, v in {"RELEASES_JSON": json.dumps(rel).replace("</", "<\\/"),
              "LATEST": esc(rel[0]["version"]) if rel else "",
              "LATEST_DATE": esc(rel[0]["date"]) if rel else "",
              "RELEASES_N": str(len(rel)),
-             "FIRST_DATE": esc(rel[-1]["date"]) if rel else ""}.items():
+             "FIRST_DATE": esc(rel[-1]["date"]) if rel else "",
+             # the feedback sheet's id lives only on this Mac (not in the public repo); the stats page is private
+             "FEEDBACK_SHEET": re.sub(r"[^A-Za-z0-9_-]", "", (json.loads((H / "chaos/feedback.local.json").read_text())
+                                       if (H / "chaos/feedback.local.json").exists() else {}).get("sheet", ""))}.items():
     stats = stats.replace("{{" + k + "}}", v)
 left = re.findall(r"\{\{[A-Z_]+\}\}", stats)
 if left: sys.exit(f"stats unfilled: {left}")
