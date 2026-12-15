@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.20.2",
+  "date": "2026-12-15",
+  "features": [
+   "Every button that runs Claude now carries the Claude mark, so you can see what uses your Claude limits: Ask, Summarize, Ask about the screen, Get brief, Brief me on my next meeting, Do it, Reply, Find tasks, Tidy up, Summarize a call, and Chat with this call. Their tooltips say so too"
+  ],
+  "fixes": [],
+  "short": [
+   "The Claude mark on every button that uses your Claude limits"
+  ]
+ },
+ {
   "version": "2.20.1",
   "date": "2026-12-15",
   "features": [

@@ -1033,6 +1033,12 @@ body.running .upnext, body.pop .upnext, body.running .un-show, body.pop .un-show
   transform: rotate(-18deg); opacity: .06; }
 body.pop-words .claude-water { display: none; }
 @media (prefers-reduced-transparency: reduce) { .claude-water { display: none; } }
+/* the Claude mark on anything that runs Claude */
+.cl::before { content: ""; display: inline-block; flex: none; width: 1.25em; height: 1.25em; margin: -.25em .35em -.25em -.15em; vertical-align: -.3em;
+  background: #d97757; -webkit-mask: url(/ui/icons/claude-mark.png) center / 150% no-repeat; mask: url(/ui/icons/claude-mark.png) center / 150% no-repeat; }
+.btn-primary.cl::before { background: #ffd6c4; }
+.mi.cl::before { margin-left: 0; }
+.ta-tidy.cl::before { margin-right: .3em; }
 </style>
 </head>
 <body>
@@ -1239,7 +1245,7 @@ body.pop-words .claude-water { display: none; }
       </details>
           <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications<small class="mi-cap" id="notify-msg">Alerts you to new advice when PIKA isn't in front</small></span></button>
           <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
-          <button type="button" class="mi" id="brief-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Brief me on my next meeting<small class="mi-cap" id="brief-next-msg" hidden></small></span></button>
+          <button type="button" class="mi" id="brief-next" data-cl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Brief me on my next meeting<small class="mi-cap" id="brief-next-msg" hidden></small></span></button>
           <button type="button" class="mi" id="adv-wide" aria-pressed="false" aria-label="Widen the advice panel" title="Widen the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>Wide panel</span></button>
           <button type="button" class="mi" id="adv-hide" aria-label="Hide the advice panel" title="Hide the advice panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hide panel</span></button>
         </div>
@@ -1274,21 +1280,21 @@ body.pop-words .claude-water { display: none; }
   <div class="brief-offer" id="brief-offer" hidden role="status">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span id="bo-txt"></span>
     <select class="select select-sm" id="bo-model" aria-label="Model for the brief" title="Which Claude writes the brief. Opus is the most thorough and uses the most of your limits."><option value="opus">Opus: deepest</option><option value="sonnet">Sonnet: balanced</option><option value="haiku">Haiku: fastest</option></select>
-    <button class="btn btn-primary btn-sm" type="button" id="bo-yes">Get brief</button>
+    <button class="btn btn-primary btn-sm" type="button" id="bo-yes" data-cl>Get brief</button>
     <button class="linkbtn" type="button" id="bo-no">Not now</button>
   </div>
   <p class="empty" id="cards-empty">Turn on live advice and Claude will add a card here when something is worth knowing.</p>
   <ul class="cards" id="cards"></ul>
   <form class="ask" id="ask">
     <input id="ask-text" type="text" maxlength="1000" placeholder="Ask Claude about this meeting" autocomplete="off">
-    <button class="btn btn-primary btn-sm" id="ask-send" type="submit">Ask</button>
+    <button class="btn btn-primary btn-sm" id="ask-send" type="submit" data-cl>Ask</button>
     <div class="ask-more">
     <div class="ask-scope" role="radiogroup" aria-label="What Claude reads" id="ask-scope-box">
       <button type="button" role="radio" data-scope="recent" title="Fast: the last few minutes of the meeting">Recent</button>
       <button type="button" role="radio" data-scope="full" title="Slower, uses more of your plan: everything said so far">Whole call</button>
     </div>
-      <button class="linkbtn" type="button" id="ask-sum" title="Summary and action items so far (reads the whole call)">Summarize</button>
-    <button class="linkbtn" type="button" id="ask-shot" title="Takes one picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers.">
+      <button class="linkbtn" type="button" id="ask-sum" data-cl title="Summary and action items so far (reads the whole call)">Summarize</button>
+    <button class="linkbtn" type="button" id="ask-shot" data-cl title="Takes one picture of Zoom's meeting window (where a share shows) and asks Claude about it, with your question if you typed one. The picture is deleted once Claude answers.">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ask about the screen</button>
     </div>
     <p class="ask-msg" id="ask-msg" role="status" hidden></p>
@@ -1302,6 +1308,13 @@ const POP = (({words: 1, advice: 1, brief: 1, tasks: 1})[new URLSearchParams(loc
 if (POP) document.body.classList.add("pop", "pop-" + POP);
 if (POP === "brief") document.body.classList.add("pop-advice");      // the advice panel, showing only the brief
 const $ = (id) => document.getElementById(id);
+// Everything that runs Claude (and so uses the person's Claude limits) carries the Claude mark.
+function clm(b) {
+  b.classList.add("cl");
+  if (!/Claude limits/.test(b.title || "")) b.title = ((b.title ? b.title.replace(/\.?$/, ". ") : "") + "Uses your Claude limits.").trim();
+  return b;
+}
+document.querySelectorAll("[data-cl]").forEach(clm);   // the page above is already built
 let running = false;
 
 function wanted() {
@@ -1747,7 +1760,7 @@ function addCard(c, pending, fresh) {
       const ob = document.createElement("b"); ob.textContent = "Claude can do this: ";
       ot.append(ob, c.offer);
       const go = document.createElement("button"); go.type = "button"; go.className = "btn btn-primary btn-sm";
-      go.textContent = "Do it";
+      go.textContent = "Do it"; clm(go);
       go.addEventListener("click", async () => {
         go.disabled = true; go.textContent = "Sent to Claude";
         const r = await post("/cards/do", {id: c.id});
@@ -1890,8 +1903,8 @@ function tkTidyBox() {
     box.append(el("span", "spin"), el("span", "ta-scantxt", "Claude is checking your tasks\u2026"));
     return box;
   }
-  const b = el("button", "btn btn-sm ta-tidy"); b.type = "button";
-  b.innerHTML = TK_ICON(TK_SPARK); b.append(el("span", null, "Tidy up"));
+  const b = clm(el("button", "btn btn-sm ta-tidy")); b.type = "button";
+  b.append(el("span", null, "Tidy up"));
   b.title = "Claude checks your open tasks against your later calls, mail, Slack, Jira and docs (read-only), and suggests ones that look done or not needed. You decide each one. Uses your Claude limits.";
   b.disabled = !TK.rows.some((t) => !t.done);
   b.addEventListener("click", () => { b.disabled = true; tkTidy(); });
@@ -1910,7 +1923,7 @@ function tkScanBox() {
     return box;
   }
   const n = TK.candidates.length;
-  const b = el("button", "btn btn-sm " + (n ? "btn-primary" : ""), n ? "Find tasks in " + n + (n === 1 ? " call" : " calls") : "Find tasks");
+  const b = clm(el("button", "btn btn-sm " + (n ? "btn-primary" : ""))); b.append(n ? "Find tasks in " + n + (n === 1 ? " call" : " calls") : "Find tasks");
   b.type = "button"; b.disabled = !n;
   b.title = n ? "Claude reads your calls from the last 7 days that it hasn't read yet. Uses your Claude limits: one short run per call."
               : "Every call from the last 7 days has been read. To read one again, open it under Calls.";
@@ -1960,9 +1973,10 @@ function tkDraw() {
     if (cc.started) head.append(el("span", "ta-when", tkCallMeta(cc)));
     if (TK.mode !== "off") {
       const sc = TK.scans[TK.call], busy = TK.scanning.includes(TK.call);
-      const f = el("button", "btn btn-sm ta-callscan", busy ? "Reading this call\u2026" : sc ? "Find tasks again" : "Find tasks in this call");
+      const f = clm(el("button", "btn btn-sm ta-callscan", busy ? "Reading this call\u2026" : sc ? "Find tasks again" : "Find tasks in this call"));
       f.type = "button"; f.disabled = busy;
       f.title = sc && sc.done ? "Read for tasks " + new Date(sc.done).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + ". Claude skips tasks already on your list." : "Claude reads this call and adds its action items. Uses your Claude limits.";
+      clm(f);                                          // re-run: the title above replaced the limits note
       f.addEventListener("click", () => { f.disabled = true; tkScan(TK.call); });
       head.append(f);
     } }
@@ -2079,7 +2093,7 @@ function tkSummary(sid, host) {                       // Claude's summary of the
     else if (waiting) { const p = el("p", "ta-fine"); const sp = el("span", "spin"); sp.setAttribute("aria-hidden", "true");
       p.append(sp, " Claude is reading the call. Usually under a minute."); out.push(p); }
     else { const p = el("p", "ta-fine", (d.lines || []).length + " lines, no summary yet. ");
-      const b = el("button", "btn btn-sm btn-primary", "Summarize"); b.type = "button"; b.title = "Claude reads this call and writes a short summary. Uses your Claude limits.";
+      const b = clm(el("button", "btn btn-sm btn-primary", "Summarize")); b.type = "button"; b.title = "Claude reads this call and writes a short summary. Uses your Claude limits.";
       b.addEventListener("click", async () => { b.disabled = true; const r = await post("/ask", {text: TK_SUM_Q, session: sid});
         if (r && r.ok) { delete TK.detail[sid]; tkSummary(sid, host); } else b.disabled = false; });
       p.append(b); out.push(p); }
@@ -2101,6 +2115,7 @@ function tkCallGroup(sid, c, rows) {                  // Today: one call's open 
   const acts = el("span", "ta-cgacts");
   for (const [tab, lab] of [["transcript", "Transcript"], ["chat", "Chat"]]) {
     const b = el("button", "btn btn-ghost btn-sm", lab); b.type = "button";
+    if (tab === "chat") { b.title = "Ask Claude about this call. Opening it is free; each question"; clm(b); b.title = b.title.replace("question. Uses", "question uses"); }
     b.addEventListener("click", () => { TK.call = sid; TK.tab = tab; tkDraw(); $("ta-main").querySelector(".ta-panel")?.scrollIntoView({block: "start"}); });
     acts.append(b);
   }
@@ -2114,6 +2129,7 @@ function tkCallPanel(sid) {                           // a call's page: Summary 
   seg.setAttribute("role", "tablist");
   for (const [k, lab] of [["summary", "Summary"], ["transcript", "Transcript"], ["chat", "Chat with this call"]]) {
     const b = el("button", TK.tab === k ? "on" : "", lab); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(TK.tab === k));
+    if (k === "chat") { b.title = "Ask Claude about this call. Opening it is free; each question uses your Claude limits."; clm(b); }
     b.addEventListener("click", () => { TK.tab = k; for (const x of seg.children) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); } fill(); });
     seg.append(b);
   }
@@ -2463,7 +2479,7 @@ function threadStart(li, d, c) {
   open.type = "button";
   const inp = el("input", "t-in"); inp.type = "text"; inp.maxLength = 1000; inp.hidden = true;
   inp.placeholder = "Ask a follow-up"; inp.setAttribute("aria-label", "Follow-up question");
-  const go = el("button", "btn btn-primary btn-sm t-go", "Send"); go.type = "button"; go.hidden = true;
+  const go = clm(el("button", "btn btn-primary btn-sm t-go", "Send")); go.type = "button"; go.hidden = true;
   const msg = el("span", "t-msg");
   open.addEventListener("click", () => { open.hidden = true; inp.hidden = go.hidden = false; inp.focus(); });
   const send = async () => {
@@ -3163,13 +3179,13 @@ function askPastBox(sess, cards, asks) {
   const inp = el("input", "past-in"); inp.type = "text"; inp.maxLength = 1000;
   inp.placeholder = "What did we decide about…? Who owns…? Summarize…";
   inp.setAttribute("aria-label", "Ask Claude about this call");
-  const go = el("button", "btn btn-primary btn-sm", "Ask"); go.type = "submit";
+  const go = clm(el("button", "btn btn-primary btn-sm", "Ask")); go.type = "submit";
   f.append(inp, go);
   const chips = el("div", "past-chips");
   for (const [label, q] of [["Summary", "Summarize this call in a few bullets."],
                             ["Action items", "List the action items from this call, with owners and dates where said."],
                             ["Decisions", "What was decided on this call?"]]) {
-    const b = el("button", "linkbtn", label); b.type = "button";
+    const b = clm(el("button", "linkbtn", label)); b.type = "button";
     b.addEventListener("click", () => send(q)); chips.append(b);
   }
   const list = el("ul", "det-cards past-qa");
@@ -3618,7 +3634,7 @@ function drawUpnext() {
     const acts = el("div", "un-acts");
     if (e.meeting) {
       if (e.briefed) acts.append(el("span", "done", "Brief asked"));
-      else { const b = el("button", "linkbtn", "Get brief"); b.type = "button"; b.title = "Claude writes a short brief for this meeting. Uses your Claude limits.";
+      else { const b = clm(el("button", "linkbtn", "Get brief")); b.type = "button"; b.title = "Claude writes a short brief for this meeting. Uses your Claude limits.";
         b.addEventListener("click", async () => { b.disabled = true; const err = await getBrief(e.id); if (err) { b.disabled = false; alert(err); } else { e.briefed = true; drawUpnext(); } });
         acts.append(b); }
     }
