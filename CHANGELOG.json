@@ -1,13 +1,17 @@
 [
  {
-  "version": "2.20.3",
+  "version": "2.20.4",
   "date": "2026-12-15",
-  "features": [],
+  "features": [
+   "Get brief no longer opens an empty window. Up next shows \"Writing brief…\" while Claude works, and the brief window opens by itself once the brief is ready. After that, the meeting's row has View brief"
+  ],
   "fixes": [
-   "The Claude mark is on buttons only. Text links such as Summarize, Ask about the screen and the chat shortcuts keep the tooltip without the mark"
+   "The Claude mark is on buttons only. Text links such as Summarize, Ask about the screen and the chat shortcuts keep the tooltip without the mark",
+   "The brief window showed \"No brief yet\" even when a brief was ready: PIKA's live feed cleared it as the window connected. The window also kept an old brief when opened again; it now stays current"
   ],
   "short": [
-   "The Claude mark on buttons only, not text links"
+   "The Claude mark on buttons only, not text links",
+   "Get brief opens the brief window once the brief is ready; View brief in Up next"
   ]
  },
  {

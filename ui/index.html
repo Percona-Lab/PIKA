@@ -2686,8 +2686,7 @@ function sessionEnded() {
   endedNote = !!was;
   $("lines").innerHTML = "";
   $("empty").style.display = "";
-  $("cards").innerHTML = "";
-  $("cards-empty").style.display = "";
+  if (POP !== "brief") { $("cards").innerHTML = ""; $("cards-empty").style.display = ""; }
   for (const s of ["me", "them"]) $("p-" + s).textContent = "";
   const m = $("session");
   m.className = "meta"; m.textContent = "";
@@ -3258,9 +3257,11 @@ function apply(ev) {
     renderResume(ev.running ? null : ev.resumable);
     setAdvisor(ev.advisor);
     if (ev.brief) setBrief(ev.brief);
-    $("cards").innerHTML = "";
-    $("cards-empty").style.display = "";
-    (ev.cards || []).forEach((c) => addCard(c));
+    if (POP !== "brief") {                     // the brief window shows only its brief (it loads that itself)
+      $("cards").innerHTML = "";
+      $("cards-empty").style.display = "";
+      (ev.cards || []).forEach((c) => addCard(c));
+    }
     loadTasks();
     (ev.lookups || []).forEach(addLookup);
     nextName = ev.next_name || "";
@@ -3276,7 +3277,7 @@ function apply(ev) {
     return;
   }
   if (ev.type === "card") { if (ev.kind === "action" && !TK.editing) loadTasks().then(tkDraw);
-    if (ev.session) { pastEvent(ev); return; } addCard(ev, null, true); return; }
+    if (ev.session) { pastEvent(ev); return; } if (POP !== "brief") addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
   if (ev.type === "meeting") { setMeeting(ev); return; }
   if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
@@ -3294,6 +3295,7 @@ function apply(ev) {
   }
   if (ev.type === "ask" && ev.session) { pastEvent(ev); return; }
   if (ev.type === "ask" && ev.kind === "brief") {
+    if (POP === "brief") return;               // the brief window refreshes itself
     addCard({kind: "brief", title: (ev.event && ev.event.title) || "Your next meeting",
              body: ev.linked ? "Claude is reading your past meetings and connected tools. This takes a minute or two." :
                    "Sent, but Claude isn't connected yet. It will be written once it is.", ts: ev.ts}, ev.id);
@@ -3596,8 +3598,25 @@ async function getBrief(eventId) {
     try { msg = (await r.json()).error || msg; } catch (e) {}
     return msg;
   }
-  popOut("brief");
+  let id = ""; try { id = (await r.json()).id || ""; } catch (e) {}
+  if (id) watchBrief(id);                      // the window opens once the brief is written
   return "";
+}
+/* Wait for a brief to be written, then open it in its own window. */
+const BRIEF_WAIT = {};
+function showBrief(id) { try { localStorage.setItem("pika-brief-ask", id); } catch (e) {} popOut("brief"); }
+function watchBrief(id) {
+  if (BRIEF_WAIT[id]) return;
+  const t0 = Date.now();
+  BRIEF_WAIT[id] = setInterval(async () => {
+    const r = await fetch("/brief/latest?ask=" + encodeURIComponent(id), {cache: "no-store"}).then((x) => x.json()).catch(() => null);
+    const done = r && r.card && r.ask && r.ask.id === id;
+    if (done || Date.now() - t0 > 15 * 60 * 1000) {
+      clearInterval(BRIEF_WAIT[id]); delete BRIEF_WAIT[id];
+      if (done) showBrief(id);
+      if (typeof loadUpnext === "function") loadUpnext();
+    }
+  }, 5000);
 }
 $("bo-yes").addEventListener("click", () => { const o = BRIEF.offer; $("brief-offer").hidden = true; getBrief(o && o.id); });
 
@@ -3634,9 +3653,11 @@ function drawUpnext() {
     if (e.people.length) w.append(el("p", "un-who", e.people.join(", ") + (e.more ? " +" + e.more : "")));
     const acts = el("div", "un-acts");
     if (e.meeting) {
-      if (e.briefed) acts.append(el("span", "done", "Brief asked"));
+      if (e.ready) { const v = el("button", "btn btn-sm", "View brief"); v.type = "button"; v.addEventListener("click", () => showBrief(e.ask)); acts.append(v); }
+      else if (e.briefed) { const w = el("span", "done"); const sp = el("span", "spin"); sp.setAttribute("aria-hidden", "true");
+        w.append(sp, " Writing brief…"); acts.append(w); if (e.ask) watchBrief(e.ask); }
       else { const b = clm(el("button", "linkbtn", "Get brief")); b.type = "button"; b.title = "Claude writes a short brief for this meeting. Uses your Claude limits.";
-        b.addEventListener("click", async () => { b.disabled = true; const err = await getBrief(e.id); if (err) { b.disabled = false; alert(err); } else { e.briefed = true; drawUpnext(); } });
+        b.addEventListener("click", async () => { b.disabled = true; const err = await getBrief(e.id); if (err) { b.disabled = false; alert(err); } else { e.briefed = true; loadUpnext(); } });
         acts.append(b); }
     }
     if (e.video) { const j = el("a", "btn btn-sm" + (e.now || unRel(e)[0] === "soon" ? " btn-primary" : ""), "Join");
@@ -3670,17 +3691,24 @@ $("brief-next").addEventListener("click", async (e) => {
   m.textContent = err; m.hidden = !err;
   if (!err) $("adv-menu").open = false;
 });
-if (POP === "brief") (async () => {            // this window: the newest brief, or a note that it's coming
-  $("cards").innerHTML = "";
+if (POP === "brief") {                         // this window: the chosen (or newest) brief; stays current while open
+  let shown = "";
   $("cards-empty").textContent = "No brief yet. Click Get brief when PIKA offers one, or Brief me on my next meeting.";
-  try {
-    const r = await (await fetch("/brief/latest", {cache: "no-store"})).json();
-    if (r.card) addCard(r.card);
-    else if (r.ask) addCard({kind: "brief", title: (r.ask.event && r.ask.event.title) || "Your next meeting",
-                             body: "Claude is reading your past meetings and connected tools. This takes a minute or two.", ts: r.ask.ts}, r.ask.id);
-  } catch (e) {}
   const h = document.querySelector(".advisor .sec-h h2"); if (h) h.textContent = "Meeting brief";
-})();
+  const loadOne = async () => {
+    let want = ""; try { want = localStorage.getItem("pika-brief-ask") || ""; } catch (e) {}
+    const r = await fetch("/brief/latest" + (want ? "?ask=" + encodeURIComponent(want) : ""), {cache: "no-store"}).then((x) => x.json()).catch(() => null);
+    if (!r || !r.ask) return;
+    const key = r.ask.id + "|" + (r.card ? r.card.ts : "");
+    if (key === shown) return;
+    shown = key; $("cards").innerHTML = "";
+    if (r.card) addCard(r.card);
+    else addCard({kind: "brief", title: (r.ask.event && r.ask.event.title) || "Your next meeting",
+                  body: "Claude is reading your past meetings and connected tools. This takes a minute or two.", ts: r.ask.ts}, r.ask.id);
+  };
+  loadOne(); setInterval(loadOne, 4000);
+  window.addEventListener("focus", loadOne); window.addEventListener("storage", loadOne);
+}
 
 /* ---- pop-outs: words or advice in a window of their own ---- */
 const popWins = {};

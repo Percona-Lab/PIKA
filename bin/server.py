@@ -1098,7 +1098,8 @@ def upcoming():
     """The rest of today's meetings (or tomorrow's, once today's are over) for the home page's Up next list."""
     cal = calendar()
     now = datetime.datetime.now(datetime.timezone.utc)
-    briefed = {(q.get("event") or {}).get("id") for q in sessions.read_jsonl(ASKS) if q.get("kind") == "brief"}
+    briefed = {(q.get("event") or {}).get("id"): q.get("id") for q in sessions.read_jsonl(ASKS) if q.get("kind") == "brief"}
+    ready = {c.get("ask") for c in sessions.read_jsonl(CARDS_FILE) if c.get("kind") == "brief" and c.get("ask")}
     rows = []
     for e in cal["events"]:
         st, en = sessions.parse(e.get("start")), sessions.parse(e.get("end"))
@@ -1116,7 +1117,8 @@ def upcoming():
                      "day": st.astimezone().date().isoformat(), "now": st <= now,
                      "video": video if video.startswith("https://") else "",
                      "people": [n for n in names if n][:3], "more": max(0, len(others) - 3),
-                     "meeting": is_meeting(e), "briefed": e.get("id") in briefed})
+                     "meeting": is_meeting(e), "briefed": e.get("id") in briefed,
+                     "ask": briefed.get(e.get("id")), "ready": briefed.get(e.get("id")) in ready})
     today = datetime.date.today().isoformat()
     left = [r for r in rows if r["day"] == today]
     if left:
@@ -1452,7 +1454,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/upcoming":
             return self._send(200, json.dumps(upcoming()).encode(), "application/json")
         if u.path == "/brief/latest":              # the brief window: the newest brief request and its card
-            ask = next((q for q in reversed(sessions.read_jsonl(ASKS)) if q.get("kind") == "brief"), None)
+            want = (parse_qs(u.query).get("ask") or [""])[0]
+            briefs = [q for q in sessions.read_jsonl(ASKS) if q.get("kind") == "brief"]
+            ask = next((q for q in reversed(briefs) if want and q.get("id") == want), None) or (briefs[-1] if briefs else None)
             card = ask and next((c for c in reversed(sessions.read_jsonl(CARDS_FILE)) if c.get("ask") == ask["id"]), None)
             return self._send(200, json.dumps({"ask": ask, "card": card}).encode(), "application/json")
         if u.path == "/calendar/next":             # the next meeting, for "Brief me on my next meeting"
