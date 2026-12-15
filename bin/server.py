@@ -1457,8 +1457,19 @@ class Handler(BaseHTTPRequestHandler):
             want = (parse_qs(u.query).get("ask") or [""])[0]
             briefs = [q for q in sessions.read_jsonl(ASKS) if q.get("kind") == "brief"]
             ask = next((q for q in reversed(briefs) if want and q.get("id") == want), None) or (briefs[-1] if briefs else None)
-            card = ask and next((c for c in reversed(sessions.read_jsonl(CARDS_FILE)) if c.get("ask") == ask["id"]), None)
-            return self._send(200, json.dumps({"ask": ask, "card": card}).encode(), "application/json")
+            cards = sessions.read_jsonl(CARDS_FILE)
+            card = ask and next((c for c in reversed(cards) if c.get("ask") == ask["id"]), None)
+            follow = []                                # questions asked about this brief, and their answers
+            if ask:
+                last = {c.get("ask"): c for c in cards if c.get("ask")}
+                for q in sessions.read_jsonl(ASKS):
+                    if q.get("thread") == ask["id"]:
+                        c = last.get(q["id"])
+                        follow.append(dict(c, thread=ask["id"]) if c else
+                                      {"kind": "reply", "title": q.get("text", ""), "q": q.get("text", ""), "thread": ask["id"],
+                                       "ask": q["id"], "pending": True, "ts": q.get("ts"),
+                                       "body": "Claude is working on it."})
+            return self._send(200, json.dumps({"ask": ask, "card": card, "follow": follow[-20:]}).encode(), "application/json")
         if u.path == "/calendar/next":             # the next meeting, for "Brief me on my next meeting"
             c = calendar()
             e = next_meeting() if c["access"] == "granted" else None

@@ -1046,6 +1046,8 @@ body.pop-words .claude-water { display: none; }
 .hdr-tasks:hover { border-color: rgba(255,255,255,.6); }
 @media (max-width: 760px) { .hdr-tasks { font-size: 0; gap: 0; padding: 7px 9px; } .hdr-tasks svg, .hdr-tasks .tk-badge { font-size: 11px; } }
 body.pop .hdr-tasks { display: none; }
+.head-svg { display: inline-block; width: auto; vertical-align: -0.04em; overflow: visible; }
+.head-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1718,7 +1720,7 @@ setInterval(() => {                                     // "working · 12s" on q
   }
 }, 1000);
 function addCard(c, pending, fresh) {
-  if (POP === "brief" && c.kind !== "brief") return;
+  if (POP === "brief" && c.kind !== "brief" && !c.thread) return;   // the brief window: the brief and questions about it
   $("cards-empty").style.display = "none";
   if (c.ask) { const old = document.querySelector('[data-ask="' + c.ask + '"]'); if (old) old.remove(); }
   if (c.lookup) { const old = document.querySelector('[data-lookup="' + c.lookup + '"]'); if (old) old.remove(); }
@@ -1777,7 +1779,7 @@ function addCard(c, pending, fresh) {
     }
     d.append(box);
   }
-  if (c.kind === "reply" && !pending && c.ask && !c.session) threadStart(li, d, c);
+  if ((c.kind === "reply" || c.kind === "brief") && !pending && c.ask && !c.session) threadStart(li, d, c);
   li.append(d);
   if (pending) { li.dataset.ask = pending; li.classList.add("pending"); li.setAttribute("aria-busy", "true"); }
   if (fresh) {
@@ -2489,13 +2491,17 @@ function threadStart(li, d, c) {
   const go = clm(el("button", "btn btn-primary btn-sm t-go", "Send")); go.type = "button"; go.hidden = true;
   const msg = el("span", "t-msg");
   open.addEventListener("click", () => { open.hidden = true; inp.hidden = go.hidden = false; inp.focus(); });
+  if (c.kind === "brief") {                              // a brief: the question box is always there
+    inp.placeholder = "Ask about this brief: who is…? what did we agree…?"; inp.setAttribute("aria-label", "Ask about this brief");
+    open.hidden = true; inp.hidden = go.hidden = false; go.textContent = "Ask"; clm(go);
+  }
   const send = async () => {
     const text = inp.value.trim(); if (!text) return;
     go.disabled = true; msg.textContent = "";
     const r = await post("/ask", {text, parent: c.ask, scope: askScope});
     go.disabled = false;
     if (!r || !r.ok) { msg.textContent = "Couldn't send. Try again."; return; }
-    inp.value = ""; inp.hidden = go.hidden = true; open.hidden = false;
+    inp.value = ""; if (c.kind !== "brief") { inp.hidden = go.hidden = true; open.hidden = false; }
   };
   go.addEventListener("click", send);
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); }
@@ -3283,7 +3289,7 @@ function apply(ev) {
     return;
   }
   if (ev.type === "card") { if (ev.kind === "action" && !TK.editing) loadTasks().then(tkDraw);
-    if (ev.session) { pastEvent(ev); return; } if (POP !== "brief") addCard(ev, null, true); return; }
+    if (ev.session) { pastEvent(ev); return; } if (POP !== "brief" || ev.thread) addCard(ev, null, true); return; }
   if (ev.type === "archive") { setArchive(ev.dir); return; }
   if (ev.type === "meeting") { setMeeting(ev); return; }
   if (ev.type === "zoom") { if (!$("drawer").hidden && drawerView === ev.session) openSession(ev.session);
@@ -3705,10 +3711,12 @@ if (POP === "brief") {                         // this window: the chosen (or ne
     let want = ""; try { want = localStorage.getItem("pika-brief-ask") || ""; } catch (e) {}
     const r = await fetch("/brief/latest" + (want ? "?ask=" + encodeURIComponent(want) : ""), {cache: "no-store"}).then((x) => x.json()).catch(() => null);
     if (!r || !r.ask) return;
-    const key = r.ask.id + "|" + (r.card ? r.card.ts : "");
+    const key = r.ask.id + "|" + (r.card ? r.card.ts : "") + "|" + (r.follow || []).map((f) => f.ask + (f.pending ? "p" : "")).join(",");
     if (key === shown) return;
+    const typing = document.activeElement && document.activeElement.matches("input, textarea") && document.activeElement.value;
+    if (typing) return;                          // don't wipe a question being typed; catch up next time
     shown = key; $("cards").innerHTML = "";
-    if (r.card) addCard(r.card);
+    if (r.card) { addCard(r.card); for (const f of r.follow || []) addCard(f, f.pending ? f.ask : null); }
     else addCard({kind: "brief", title: (r.ask.event && r.ask.event.title) || "Your next meeting",
                   body: "Claude is reading your past meetings and connected tools. This takes a minute or two.", ts: r.ask.ts}, r.ask.id);
   };
@@ -3921,6 +3929,31 @@ es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
 })();
 </script>
 <!-- The Percona G.O.A.T. by Doug: shared file, loaded unchanged. -->
+<script src="/ui/heads.js"></script>
+<script>
+/* Headings in Ardela Edge, drawn from outlines (the public package carries pictures of these words, not the font).
+   Anything not on the list keeps the normal font. */
+(function () {
+  const H = window.PIKA_HEADS; if (!H) return;
+  const NS = "http://www.w3.org/2000/svg";
+  function draw(h) {
+    const text = (h.textContent || "").trim(), w = H.words[text.toUpperCase()];
+    if (!w || h.dataset.drawn === text) return;
+    const svg = document.createElementNS(NS, "svg");
+    const pad = H.upm * 0.04;
+    svg.setAttribute("viewBox", `${-pad} ${-H.cap - pad} ${w.w + 2 * pad} ${H.cap + 2 * pad}`);
+    svg.setAttribute("class", "head-svg"); svg.setAttribute("aria-hidden", "true");
+    svg.style.height = ((H.cap + 2 * pad) / H.upm) + "em";
+    const path = document.createElementNS(NS, "path"); path.setAttribute("d", w.d); path.setAttribute("fill", "currentColor");
+    svg.append(path);
+    const label = document.createElement("span"); label.className = "head-txt"; label.textContent = text;
+    h.dataset.drawn = text; h.replaceChildren(svg, label);
+  }
+  const all = () => document.querySelectorAll("h2, .brand .title").forEach(draw);
+  all();
+  new MutationObserver(all).observe(document.body, {childList: true, subtree: true, characterData: true});
+})();
+</script>
 <script src="/ui/percona-goat.js"></script>
 <script>
 if (!POP) PerconaGoat.init({

@@ -114,9 +114,10 @@ def thread_so_far(root, upto):
     out = []
     for q in asks[-8:]:
         c = answers.get(q.get("id"))
-        out.append("User: " + " ".join(str(q.get("text", "")).split())[:600])
+        said = q.get("text") or (f"Write me a brief for the meeting \"{(q.get('event') or {}).get('title', '')}\"." if q.get("kind") == "brief" else "")
+        out.append("User: " + " ".join(str(said).split())[:600])
         if c:
-            out.append("You answered: " + " ".join(f"{c.get('title', '')}. {c.get('body', '')}".split())[:900])
+            out.append("You answered: " + " ".join(f"{c.get('title', '')}. {c.get('body', '')}".split())[:2500 if q.get("kind") == "brief" else 900])
     return "\n".join(out)
 
 

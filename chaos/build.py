@@ -13,7 +13,10 @@ files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pk
 for n in ("capture.py", "server.py", "sessions.py", "archive.py", "zoom_import.py", "advise-feed.py", "advisor.py", "connectors.py", "usage.py", "search.py", "mcp_server.py", "names.py", "register_mcp.py", "vocabulary.py", "updater.py", "card.py", "tasks.py", "embed.swift", "system-audio.swift", "meeting-watch.swift", "zoom-speakers.swift", "pika-access.swift", "zoom-shot.swift", "pika-calendar.swift",
           "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
+import subprocess
+subprocess.run([sys.executable, str(H / "chaos/heads.py")], check=True)      # headings as outlines, so the font stays out
 for p in sorted((H / "ui").rglob("*")):
+    if p.name.startswith("ArdelaEdge"): continue                                # licensed to Percona: never in the public package
     if p.is_file() and not SKIP.search(p.name):
         files.append((f"ui/{p.relative_to(H / 'ui')}", p))
 
