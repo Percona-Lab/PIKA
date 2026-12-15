@@ -19,6 +19,7 @@
 !/chaos/publish.sh
 !/chaos/page.template.html
 !/chaos/installs.html
+!/chaos/stats.template.html
 !/chaos/pkg/
 .DS_Store
 __pycache__/

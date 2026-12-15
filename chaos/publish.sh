@@ -34,3 +34,15 @@ case "$code" in
   2*) jq '{slug,url,current_version,is_shared,updated_at}' "$BODY" ;;
   *)  echo "HTTP $code" >&2; head -c 600 "$BODY" >&2; echo >&2; exit 1 ;;
 esac
+
+# PIKA stats rides along: created private (sharing it is the owner's call), then updated in place.
+if [ -f "$HERE/stats.html" ] && [ "$SLUG" = "pika" ]; then
+  code=$(req -X PATCH "$API/pika-stats/" --data-binary @<(jq -n --rawfile html "$HERE/stats.html" '{html:$html,title:"PIKA stats"}'))
+  if [ "$code" = "404" ]; then
+    code=$(req -X POST "$API/" --data-binary @<(jq -n --rawfile html "$HERE/stats.html" '{slug:"pika-stats",title:"PIKA stats",is_shared:false,html:$html}'))
+  fi
+  case "$code" in
+    2*) jq '{stats: .slug, current_version, is_shared}' "$BODY" ;;
+    *)  echo "stats page: HTTP $code" >&2; head -c 300 "$BODY" >&2; echo >&2 ;;
+  esac
+fi

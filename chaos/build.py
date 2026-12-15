@@ -93,3 +93,17 @@ if left: sys.exit(f"unfilled: {left}")
 page = H / "chaos/pika.html"; page.write_text(html)
 print(f"{pkg}  {pkg.stat().st_size // 1024} KB  {len(files)} files  sha256={sha}")
 print(f"{page}  {len(html) // 1024} KB")
+
+# PIKA stats: live numbers come from CHAOS in the viewer's browser; releases are baked in here.
+rel = [{"version": c["version"], "date": c.get("date", "")} for c in changelog if c.get("date")]
+stats = (H / "chaos/stats.template.html").read_text()
+for k, v in {"RELEASES_JSON": json.dumps(rel).replace("</", "<\\/"),
+             "LATEST": esc(rel[0]["version"]) if rel else "",
+             "LATEST_DATE": esc(rel[0]["date"]) if rel else "",
+             "RELEASES_N": str(len(rel)),
+             "FIRST_DATE": esc(rel[-1]["date"]) if rel else ""}.items():
+    stats = stats.replace("{{" + k + "}}", v)
+left = re.findall(r"\{\{[A-Z_]+\}\}", stats)
+if left: sys.exit(f"stats unfilled: {left}")
+(H / "chaos/stats.html").write_text(stats)
+print(f"{H / 'chaos/stats.html'}  {len(rel)} releases")
