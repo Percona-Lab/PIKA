@@ -1005,6 +1005,33 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-why { margin: 6px 0 10px; font-size: 13px; color: var(--p-mu); line-height: 1.5; }
 .ta-why .ta-link { display: inline; }
 .ta-sugacts { display: flex; gap: 8px; }
+.upnext { margin: 0 0 14px; padding: 12px 14px; }
+.upnext[hidden], .un-show[hidden] { display: none; }
+body.running .upnext, body.pop .upnext, body.running .un-show, body.pop .un-show { display: none !important; }
+.upnext .sec-h { margin-bottom: 6px; }
+.un-hide { margin-left: auto; font-size: 12px; }
+.un-show { display: block; margin: 0 0 10px auto; font-size: 12px; }
+.un-list { list-style: none; margin: 0; padding: 0; }
+.un-list li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--p-hair); }
+.un-list li:first-child { border-top: 0; }
+.un-time { font-size: 13px; font-variant-numeric: tabular-nums; }
+.un-time small { display: block; font-size: 11px; color: var(--p-mu); }
+.un-time small.soon { color: var(--p-yellow, #f6fe54); font-weight: 600; }
+.un-time small.now { color: var(--p-good, #6fd38a); font-weight: 600; }
+.un-what { min-width: 0; }
+.un-title { margin: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-who { margin: 1px 0 0; font-size: 12px; color: var(--p-mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-acts { display: flex; gap: 8px; align-items: center; }
+.un-acts .done { font-size: 12px; color: var(--p-mu); }
+.un-more { margin-top: 4px; font-size: 12px; }
+/* the Claude mark (from the Claude app), tinted in Claude's colour */
+.claude-mark, .claude-water { display: block; background: #d97757; -webkit-mask: url(/ui/icons/claude-mark.png) center / contain no-repeat; mask: url(/ui/icons/claude-mark.png) center / contain no-repeat; }
+.claude-tile { display: inline-grid; place-items: center; background: #f4efe6 !important; }
+.claude-mark { width: 20px; height: 20px; }
+.advisor .head { position: relative; }
+.claude-water { position: absolute; z-index: 0; pointer-events: none; width: 150px; height: 150px; right: 60px; top: -40px; opacity: .07; }
+.advisor .head > :not(.claude-water) { position: relative; z-index: 1; }
+@media (prefers-reduced-transparency: reduce) { .claude-water { display: none; } }
 </style>
 </head>
 <body>
@@ -1138,6 +1165,17 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
     </details>
   </div>
 
+  <section class="card upnext" id="upnext" hidden aria-label="Up next">
+    <div class="sec-h">
+      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></span>
+      <h2 id="un-h">Up next</h2>
+      <button class="linkbtn un-hide" type="button" id="un-hide" title="Hide Up next until you show it again (Settings, or the calendar icon)">Hide</button>
+    </div>
+    <ul class="un-list" id="un-list"></ul>
+    <button class="linkbtn un-more" type="button" id="un-more" hidden></button>
+  </section>
+  <button class="linkbtn un-show" type="button" id="un-show" hidden>Show Up next</button>
+
   <section class="live">
     <div class="sec-h">
       <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>
@@ -1171,8 +1209,9 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
     <polygon fill="#653df4" points="569.2 985.5 0 985.5 569.2 0 569.2 985.5"/>
   </svg>
   <div class="head">
+    <span class="claude-water" aria-hidden="true"></span>
     <div class="sec-h">
-      <span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg></span>
+      <span class="tile claude-tile" aria-hidden="true"><span class="claude-mark"></span></span>
       <h2>Advice from Claude</h2>
       <button class="pop-btn" type="button" data-pop="advice" title="Pop out advice: a small window you can move anywhere, on top of other apps" aria-label="Pop out advice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg><span>Pop out</span></button>
     </div>
@@ -2575,6 +2614,7 @@ for (const s of ["me", "them"]) {
 
 function setRunning(on) {
   running = on;
+  document.body.classList.toggle("running", !!on);     // Up next folds away while listening
   if (typeof chatHint === "function") chatHint();
   renderHeader();
   $("go").textContent = on ? "End session" : "Start listening";
@@ -3542,6 +3582,58 @@ async function getBrief(eventId) {
   return "";
 }
 $("bo-yes").addEventListener("click", () => { const o = BRIEF.offer; $("brief-offer").hidden = true; getBrief(o && o.id); });
+
+/* ---- Up next: the rest of today's meetings, from the calendar ---- */
+const UN = {rows: [], when: "today", all: false, off: localStorage.getItem("pika-upnext") === "off"};
+async function loadUpnext() {
+  if (POP) return;
+  const r = await fetch("/upcoming", {cache: "no-store"}).catch(() => null);
+  if (!r || !r.ok) return;
+  const d = await r.json();
+  UN.rows = d.access === "granted" ? (d.events || []) : []; UN.when = d.when;
+  drawUpnext();
+}
+function unRel(e) {
+  const st = new Date(e.start), mins = Math.round((st - Date.now()) / 60000);
+  if (e.now || mins <= 0) return ["now", "Now"];
+  if (mins < 60) return [mins <= 10 ? "soon" : "", "in " + mins + " min"];
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return ["", "in " + h + " h" + (m && h < 4 ? " " + m + " min" : "")];
+}
+function drawUpnext() {
+  const box = $("upnext"), list = $("un-list");
+  $("un-show").hidden = !(UN.off && UN.rows.length);
+  box.hidden = UN.off || !UN.rows.length;
+  if (box.hidden) return;
+  $("un-h").textContent = UN.when === "tomorrow" ? "Tomorrow" : "Up next";
+  list.replaceChildren();
+  const show = UN.all ? UN.rows : UN.rows.slice(0, 4);
+  for (const e of show) {
+    const li = el("li");
+    const t = el("div", "un-time", new Date(e.start).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}));
+    if (UN.when !== "tomorrow") { const [cls, txt] = unRel(e); t.append(el("small", cls, txt)); }
+    const w = el("div", "un-what"); w.append(el("p", "un-title", e.title)); w.lastChild.title = e.title;
+    if (e.people.length) w.append(el("p", "un-who", e.people.join(", ") + (e.more ? " +" + e.more : "")));
+    const acts = el("div", "un-acts");
+    if (e.meeting) {
+      if (e.briefed) acts.append(el("span", "done", "Brief asked"));
+      else { const b = el("button", "linkbtn", "Get brief"); b.type = "button"; b.title = "Claude writes a short brief for this meeting. Uses your Claude limits.";
+        b.addEventListener("click", async () => { b.disabled = true; const err = await getBrief(e.id); if (err) { b.disabled = false; alert(err); } else { e.briefed = true; drawUpnext(); } });
+        acts.append(b); }
+    }
+    if (e.video) { const j = el("a", "btn btn-sm" + (e.now || unRel(e)[0] === "soon" ? " btn-primary" : ""), "Join");
+      j.href = e.video; j.target = "_blank"; j.rel = "noopener noreferrer"; acts.append(j); }
+    li.append(t, w, acts); list.append(li);
+  }
+  const more = $("un-more"), extra = UN.rows.length - 4;
+  more.hidden = extra <= 0; more.textContent = UN.all ? "Show less" : "+" + extra + " more";
+}
+$("un-more").addEventListener("click", () => { UN.all = !UN.all; drawUpnext(); });
+$("un-hide").addEventListener("click", () => { UN.off = true; localStorage.setItem("pika-upnext", "off"); drawUpnext(); });
+$("un-show").addEventListener("click", () => { UN.off = false; localStorage.removeItem("pika-upnext"); drawUpnext(); });
+loadUpnext();
+setInterval(loadUpnext, 2 * 60 * 1000);
+setInterval(drawUpnext, 30 * 1000);                    // "in 12 min" keeps counting down
 $("bo-no").addEventListener("click", () => { $("brief-offer").hidden = true; post("/brief/dismiss", {}); });
 $("brief-offers").addEventListener("change", () => post("/brief/offers", {on: $("brief-offers").checked}));
 for (const id of ["bo-model", "brief-model"]) $(id).addEventListener("change", (e) => {

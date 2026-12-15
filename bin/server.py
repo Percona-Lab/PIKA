@@ -1094,6 +1094,37 @@ def brief_state():
             "model": brief_model()}
 
 
+def upcoming():
+    """The rest of today's meetings (or tomorrow's, once today's are over) for the home page's Up next list."""
+    cal = calendar()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    briefed = {(q.get("event") or {}).get("id") for q in sessions.read_jsonl(ASKS) if q.get("kind") == "brief"}
+    rows = []
+    for e in cal["events"]:
+        st, en = sessions.parse(e.get("start")), sessions.parse(e.get("end"))
+        if not st or (en and en <= now) or not is_meeting(e):   # meetings only, not personal blocks
+            continue
+        others = [p for p in e.get("attendees") or [] if not p.get("me")]
+        def first(p):                                # "Ana López" -> Ana; "ana.lopez@x.com" -> Ana
+            n = (p.get("name") or "").strip()
+            if not n or "@" in n:
+                n = (n or p.get("email") or "").split("@")[0].replace("_", ".").split(".")[0]
+            return n.split(" ")[0][:1].upper() + n.split(" ")[0][1:]
+        names = [first(p) for p in others]
+        video = str(e.get("video") or "")
+        rows.append({"id": e.get("id"), "title": e.get("title") or "(no title)", "start": e.get("start"), "end": e.get("end"),
+                     "day": st.astimezone().date().isoformat(), "now": st <= now,
+                     "video": video if video.startswith("https://") else "",
+                     "people": [n for n in names if n][:3], "more": max(0, len(others) - 3),
+                     "meeting": is_meeting(e), "briefed": e.get("id") in briefed})
+    today = datetime.date.today().isoformat()
+    left = [r for r in rows if r["day"] == today]
+    if left:
+        return {"access": cal["access"], "when": "today", "events": left[:12]}
+    tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    return {"access": cal["access"], "when": "tomorrow", "events": [r for r in rows if r["day"] == tomorrow][:12]}
+
+
 def watch_calendar(sup):
     """Every 30 s: a meeting starts in a few minutes and hasn't been offered: offer a brief."""
     while True:
@@ -1418,6 +1449,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/search/settings":
             import search
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
+        if u.path == "/upcoming":
+            return self._send(200, json.dumps(upcoming()).encode(), "application/json")
         if u.path == "/brief/latest":              # the brief window: the newest brief request and its card
             ask = next((q for q in reversed(sessions.read_jsonl(ASKS)) if q.get("kind") == "brief"), None)
             card = ask and next((c for c in reversed(sessions.read_jsonl(CARDS_FILE)) if c.get("ask") == ask["id"]), None)
