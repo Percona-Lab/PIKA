@@ -74,10 +74,24 @@ a{color:var(--purt)}
 </main>
 <script>
 var RELEASES = {{RELEASES_JSON}};
-var GH = "https://api.github.com/repos/Percona-Lab/pika-releases/releases?per_page=100";
-fetch(GH, {cache: "no-store"}).then(function(r){ if(!r.ok) throw r.status; return r.json(); }).then(function(rel){
+// Releases live in Percona-Lab/pika; 2.21.0 and the move to 2.21.1 were also posted to the old pika-releases repo.
+// Counts for the same version in both are added together.
+var GH = ["Percona-Lab/pika", "Percona-Lab/pika-releases"].map(function(r){
+  return fetch("https://api.github.com/repos/" + r + "/releases?per_page=100", {cache: "no-store"})
+    .then(function(x){ if(!x.ok) throw x.status; return x.json(); });
+});
+Promise.all(GH).then(function(lists){
+  var by = {};
+  lists.forEach(function(l){ l.forEach(function(r){
+    if (r.draft) return;
+    var m = by[r.tag_name] || (by[r.tag_name] = {name: r.name, tag_name: r.tag_name, published_at: r.published_at, assets: []});
+    (r.assets || []).forEach(function(a){
+      var have = m.assets.filter(function(x){ return x.name === a.name; })[0];
+      if (have) have.download_count += a.download_count; else m.assets.push({name: a.name, download_count: a.download_count});
+    });
+  }); });
+  var rel = Object.keys(by).map(function(k){ return by[k]; }).sort(function(a, b){ return a.published_at < b.published_at ? 1 : -1; });
   var pk = function(r, n){ var a = (r.assets || []).filter(function(x){ return x.name === n; })[0]; return a ? a.download_count : 0; };
-  rel = rel.filter(function(r){ return !r.draft; });
   var latest = rel[0];
   document.getElementById("installs").textContent = latest ? pk(latest, "pika.tar.gz").toLocaleString() : "0";
   if (latest) document.getElementById("installs-s").textContent = "Downloads of " + latest.name + ". Each installed PIKA downloads each update once.";

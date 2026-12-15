@@ -21,7 +21,7 @@ let origin = "http://127.0.0.1:\(port)"
 let chaosHost = "chaos.percona.com"
 let chaosPage = URL(string: "https://\(chaosHost)/pages/pika/")!            // the page people read; no longer used for updates
 // Updates come from a public GitHub release: a plain download, no sign-in, no cookies, nothing about the person.
-let releases = "https://github.com/Percona-Lab/pika-releases/releases"
+let releases = "https://github.com/Percona-Lab/pika/releases"
 let latestJSON = URL(string: releases + "/latest/download/latest.json")!
 let plain: URLSession = {
     let c = URLSessionConfiguration.ephemeral

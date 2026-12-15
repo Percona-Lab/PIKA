@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.21.1",
+  "date": "2026-12-15",
+  "features": [
+   "PIKA's source code is now public at github.com/Percona-Lab/pika, and updates come from its releases"
+  ],
+  "fixes": [],
+  "short": [
+   "Open source, updates from Percona-Lab/pika"
+  ]
+ },
+ {
   "version": "2.21.0",
   "date": "2026-12-15",
   "features": [
