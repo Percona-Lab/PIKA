@@ -269,7 +269,7 @@ ol.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
       <h2 class="head">Advice while <em>you talk</em></h2>
       <p class="lede">Your calls become notes on your Mac. Your own Claude adds advice, briefs and tasks.</p>
       <div class="ctas">
-        <a class="btn btn-cta" id="dl" href="data:application/gzip;base64,{{PKG}}" download="pika.tar.gz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download PIKA</a>
+        <a class="btn btn-cta" id="get" href="https://github.com/Percona-Lab/pika-releases/releases/download/v{{VERSION}}/pika.tar.gz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download PIKA</a>
         <a class="btn btn-ghost hero-how" href="#setup">How to set it up</a>
       </div>
       <p class="meta" title="{{SIZE}} download, then about 1 GB of speech models during setup. Built {{DATE}}.">Version {{VERSION}} · for Mac · needs the Claude app</p>
@@ -394,20 +394,10 @@ ol.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
   b.addEventListener('click',function(){
     navigator.clipboard.writeText(p.textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy install prompt'},1500)});
   });
-  // Large data: URLs can be refused by some browsers, so a click switches the
-  // link to a Blob URL first. The link is left alone until then: the PIKA app
-  // reads the package from it to download updates.
-  var a=document.getElementById('dl'),swapped=false;
-  a.addEventListener('click',function(){
-    if(swapped)return;
-    try{
-      var s=a.getAttribute('href').split(',')[1],bin=atob(s),u=new Uint8Array(bin.length);
-      for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-      a.href=URL.createObjectURL(new Blob([u],{type:'application/gzip'}));swapped=true;
-    }catch(e){}
-  });
 })();
 </script>
+<!-- PIKA 2.20 and older read their update from this link; it stays until they've all moved to GitHub. -->
+<a id="dl" hidden href="data:application/gzip;base64,{{PKG}}" download="pika.tar.gz"></a>
 <script type="application/json" id="pika-versions">{{MANIFEST}}</script>
 <!-- The Percona G.O.A.T. by Doug: shared file, inlined unchanged at build time. -->
 <script>{{GOAT_JS}}</script>
