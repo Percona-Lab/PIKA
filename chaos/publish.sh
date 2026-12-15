@@ -26,6 +26,18 @@ printf 'Authorization: Token %s\nContent-Type: application/json\nAccept: applica
 
 req() { curl -sS -m 60 -o "$BODY" -w '%{http_code}' -H @"$HDR" "$@"; }
 
+# The public release first: installed copies update from it (anonymous download, no sign-in).
+if [ "$SLUG" = "pika" ]; then
+  V="$(tr -d '[:space:]' < "$HERE/../VERSION")"
+  if gh release view "v$V" -R Percona-Lab/pika-releases >/dev/null 2>&1; then
+    gh release upload "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" --clobber -R Percona-Lab/pika-releases >/dev/null
+  else
+    gh release create "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" -R Percona-Lab/pika-releases \
+      --title "PIKA $V" --notes "$(jq -r '.changelog[0] | ((.features // []) + (.fixes // [])) | map("- " + .) | join("\n")' "$HERE/build/latest.json")" >/dev/null
+  fi
+  echo "release: https://github.com/Percona-Lab/pika-releases/releases/tag/v$V"
+fi
+
 code=$(req -X PATCH "$API/$SLUG/" --data-binary @<(jq -n --rawfile html "$HTML" --arg t "$TITLE" '{html:$html,title:$t}'))
 if [ "$code" = "404" ]; then
   code=$(req -X POST "$API/" --data-binary @<(jq -n --rawfile html "$HTML" --arg s "$SLUG" --arg t "$TITLE" --argjson sh "$SHARED" '{slug:$s,title:$t,is_shared:$sh,html:$html}'))

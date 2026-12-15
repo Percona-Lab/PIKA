@@ -1,5 +1,19 @@
 [
  {
+  "version": "2.21.0",
+  "date": "2026-12-15",
+  "features": [
+   "Updates now come from a public release on GitHub: a plain download with no sign-in. PIKA no longer needs you to sign in to Percona, and it no longer opens a CHAOS page to count installs",
+   "Ask about a brief: the brief window has a question box under the brief, and Claude answers with the brief in mind",
+   "Headings are drawn in the Percona headline font without shipping the font itself"
+  ],
+  "fixes": [],
+  "short": [
+   "Updates without sign-in, from a public release",
+   "Ask questions about a brief"
+  ]
+ },
+ {
   "version": "2.20.7",
   "date": "2026-12-15",
   "features": [

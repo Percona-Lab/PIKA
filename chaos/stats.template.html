@@ -32,23 +32,30 @@ a{color:var(--purt)}
 .skel{color:var(--hair2)}
 </style></head>
 <body><main>
-  <p class="eyebrow">Live from CHAOS</p>
+  <p class="eyebrow">Live from GitHub and CHAOS</p>
   <h1>PIKA <em>stats</em></h1>
   <p class="sub">Updated every time you open this page.</p>
 
   <div class="warn" id="warn">Couldn't read the live numbers. Open this page signed in to CHAOS.</div>
 
   <section class="hero">
-    <span class="lbl">Installs</span>
+    <span class="lbl">Macs on the latest version</span>
     <p class="big" id="installs"><span class="skel">…</span></p>
-    <p class="s">Macs that have installed PIKA. Each PIKA checks in once.</p>
+    <p class="s" id="installs-s">Downloads of the newest release. Each installed PIKA downloads each update once.</p>
   </section>
 
   <div class="grid">
-    <div class="card"><span class="lbl">Download page visits</span><p class="v" id="visits"><span class="skel">…</span></p><p class="s">Includes update checks</p></div>
+    <div class="card"><span class="lbl">Update checks, all time</span><p class="v" id="checks"><span class="skel">…</span></p><p class="s">Every PIKA checks at launch and every 6 hours</p></div>
     <div class="card"><span class="lbl">Latest version</span><p class="v">{{LATEST}}</p><p class="s">Released {{LATEST_DATE}}</p></div>
     <div class="card"><span class="lbl">Releases</span><p class="v">{{RELEASES_N}}</p><p class="s">Since {{FIRST_DATE}}</p></div>
   </div>
+
+  <section class="panel">
+    <h2>Downloads by version</h2>
+    <p class="s">Each bar is one release; its height is how many Macs downloaded it.</p>
+    <div class="bars" id="vbars"></div>
+    <div class="axis"><span id="vax0"></span><span id="vax1"></span></div>
+  </section>
 
   <section class="panel">
     <h2>Releases per day</h2>
@@ -58,22 +65,32 @@ a{color:var(--purt)}
   </section>
 
   <details><summary>How these are counted</summary><ul>
-    <li><b>Installs</b>: each PIKA opens a small counter page once, in the background. The total visits, minus the maker's own test visits, is the number of Macs. Reinstalling PIKA from scratch counts again.</li>
+    <li>PIKA gets updates from a public GitHub release, as a plain download with no sign-in. GitHub counts downloads per file, with no names.</li>
+    <li><b>Macs on the latest version</b> is how many times the newest package was downloaded. Each installed PIKA downloads each update once, so this is close to the number of Macs that have it. A brand-new install from the PIKA page isn't counted until its first update.</li>
+    <li><b>Update checks</b> add up every PIKA's checks for a new version, so they show activity, not people.</li>
     <li>PIKA sends nothing else: no names, no meeting data.</li>
-    <li><b>Download page visits</b> count people opening the PIKA page and every installed PIKA's update check (at launch and every 6 hours), so it shows activity, not people.</li>
   </ul></details>
   <p class="s" style="margin-top:18px"><a href="https://chaos.percona.com/pages/pika/">About PIKA</a></p>
 </main>
 <script>
 var RELEASES = {{RELEASES_JSON}};
-var OWN = 3;   // the maker's own visits to the counter page (first ping, one check, one re-ping)
-function api(slug){ return fetch("/api/pages/" + slug + "/", {credentials: "include", cache: "no-store"}).then(function(r){ if(!r.ok) throw r.status; return r.json(); }); }
-Promise.all([api("pika-installs"), api("pika")]).then(function(d){
-  document.getElementById("installs").textContent = Math.max(0, d[0].visits - OWN).toLocaleString();
-  document.getElementById("visits").textContent = d[1].visits.toLocaleString();
+var GH = "https://api.github.com/repos/Percona-Lab/pika-releases/releases?per_page=100";
+fetch(GH, {cache: "no-store"}).then(function(r){ if(!r.ok) throw r.status; return r.json(); }).then(function(rel){
+  var pk = function(r, n){ var a = (r.assets || []).filter(function(x){ return x.name === n; })[0]; return a ? a.download_count : 0; };
+  rel = rel.filter(function(r){ return !r.draft; });
+  var latest = rel[0];
+  document.getElementById("installs").textContent = latest ? pk(latest, "pika.tar.gz").toLocaleString() : "0";
+  if (latest) document.getElementById("installs-s").textContent = "Downloads of " + latest.name + ". Each installed PIKA downloads each update once.";
+  document.getElementById("checks").textContent = rel.reduce(function(n, r){ return n + pk(r, "latest.json"); }, 0).toLocaleString();
+  var vs = rel.slice(0, 30).reverse(), max = Math.max.apply(null, vs.map(function(r){ return pk(r, "pika.tar.gz"); }).concat([1]));
+  var box = document.getElementById("vbars");
+  vs.forEach(function(r){ var n = pk(r, "pika.tar.gz"), b = document.createElement("div"); b.className = "bar";
+    b.style.height = Math.max(2, n / max * 100) + "%"; b.title = r.name + ": " + n + " downloads"; box.appendChild(b); });
+  if (vs.length) { document.getElementById("vax0").textContent = vs[0].name; document.getElementById("vax1").textContent = vs[vs.length - 1].name; }
 }).catch(function(){
+  document.getElementById("warn").textContent = "Couldn't read the download counts from GitHub just now. Try again in a minute.";
   document.getElementById("warn").style.display = "block";
-  document.getElementById("installs").textContent = "–"; document.getElementById("visits").textContent = "–";
+  document.getElementById("installs").textContent = "–"; document.getElementById("checks").textContent = "–";
 });
 (function(){
   var byDay = {}; RELEASES.forEach(function(r){ byDay[r.date] = (byDay[r.date] || 0) + 1; });

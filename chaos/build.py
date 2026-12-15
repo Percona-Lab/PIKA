@@ -94,6 +94,9 @@ for k, v in subs.items():
 left = re.findall(r"\{\{[A-Z_]+\}\}", html)
 if left: sys.exit(f"unfilled: {left}")
 page = H / "chaos/pika.html"; page.write_text(html)
+# The public release's version list: the same block the page carries, as its own file.
+(H / "chaos/build/latest.json").write_text(json.dumps({"latest": version, "sha256": sha, "size": pkg.stat().st_size,
+                                                       "changelog": changelog}, ensure_ascii=False))
 print(f"{pkg}  {pkg.stat().st_size // 1024} KB  {len(files)} files  sha256={sha}")
 print(f"{page}  {len(html) // 1024} KB")
 
