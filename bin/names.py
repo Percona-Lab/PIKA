@@ -28,7 +28,9 @@ GREET = re.compile(r"^(?:hey|hi|hello|hiya|morning|good morning|good afternoon|t
                    r"([A-Za-z][a-z]{2,14})\b", re.I)
 NOT_NAMES = {"there", "everyone", "everybody", "guys", "all", "team", "folks", "you", "man", "again",
              "for", "so", "very", "much", "again", "both", "the", "and", "how", "yes", "yeah", "okay",
-             "sir", "buddy", "friend", "dude", "mate", "again"}
+             "sir", "buddy", "friend", "dude", "mate", "again",
+             "thanks", "thank", "hey", "hello", "hiya", "morning", "afternoon", "evening", "sorry", "well",
+             "just", "let", "can", "this", "that", "what", "one", "now", "good", "great", "cool", "right"}
 
 
 SPEAKERS = Path.home() / ".pika" / "speakers.jsonl"    # who Zoom shows unmuted, when it changes
@@ -194,8 +196,14 @@ def from_zoom(lines, zoom):
     return out
 
 
-def from_greetings(lines):
-    """{key: name}: "Hey Mike" said by one voice names the voice that answers."""
+def from_greetings(lines, people=()):
+    """{key: name}: "Hey Mike" said by one voice names the voice that answers.
+    When the meeting's people are known (invite or Zoom), the name must be one of their first names."""
+    firsts = {}
+    for p in people or ():
+        f = (p or "").replace("(me)", "").strip().split(" ")[0].strip(",").lower()
+        if len(f) >= 3:
+            firsts.setdefault(f, p.replace("(me)", "").strip())
     votes = defaultdict(Counter)
     for i, r in enumerate(lines):
         if r.get("speaker") == "chat":
@@ -204,6 +212,10 @@ def from_greetings(lines):
         if not m or m.group(1).lower() in NOT_NAMES:
             continue
         name, me = m.group(1).capitalize(), key(r)
+        if firsts:
+            if name.lower() not in firsts:
+                continue                         # not anyone in this meeting
+            name = firsts[name.lower()]
         ok = lambda x: key(x) != me and x.get("voice") and x.get("session") == r.get("session")   # skip voiceless fragments
         other = next((key(x) for x in lines[i + 1:i + 4] if ok(x)), None) \
             or next((key(x) for x in reversed(lines[max(0, i - 3):i]) if ok(x)), None)
@@ -252,10 +264,12 @@ def for_session(sid, lines):
     s = next((x for x in data["sessions"] if x["id"] == sid), None)
     if not s:
         return {}
-    out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines).items()}
-    out.update({k: {"name": n, "how": "invite"} for k, n in from_invite(lines, s.get("people")).items()})
     _, start, end = sessions.window(data, sid)
-    timeline, _ = speakers_between(start, end)
+    timeline, zoom_people = speakers_between(start, end)
+    p = s.get("people") or {}
+    known = [n for n in [p.get("me")] + list(p.get("others") or []) + list(zoom_people or []) if n]
+    out = {k: {"name": n, "how": "guess"} for k, n in from_greetings(lines, known).items()}
+    out.update({k: {"name": n, "how": "invite"} for k, n in from_invite(lines, s.get("people")).items()})
     me = ((s.get("people") or {}).get("me") or "")
     out.update({k: {"name": n, "how": "unmuted"} for k, n in from_unmuted(lines, timeline, me).items()})
     z = sessions.zoom_for(sid)
