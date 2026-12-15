@@ -108,6 +108,9 @@ for k, v in {"RELEASES_JSON": json.dumps(rel).replace("</", "<\\/"),
              "LATEST_DATE": esc(rel[0]["date"]) if rel else "",
              "RELEASES_N": str(len(rel)),
              "FIRST_DATE": esc(rel[-1]["date"]) if rel else "",
+             # feedback rows, read from the sheet on this Mac by Claude ("refresh feedback"); private page only
+             "FEEDBACK_JSON": ((H / "chaos/feedback.cache.json").read_text().strip() if (H / "chaos/feedback.cache.json").exists()
+                               else "null").replace("</", "<\\/"),
              # the feedback sheet's id lives only on this Mac (not in the public repo); the stats page is private
              "FEEDBACK_SHEET": re.sub(r"[^A-Za-z0-9_-]", "", (json.loads((H / "chaos/feedback.local.json").read_text())
                                        if (H / "chaos/feedback.local.json").exists() else {}).get("sheet", ""))}.items():
