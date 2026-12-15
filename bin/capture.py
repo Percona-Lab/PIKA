@@ -17,6 +17,9 @@ import signal
 import subprocess
 import sys
 import threading
+import difflib
+import time
+from collections import deque
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -230,10 +233,40 @@ def build_vad(model_path, threads=1):
 
 # ---------------------------------------------------------------- output
 
+ECHO_WORD = re.compile(r"[a-z0-9']+")
+
+
+def _echo_words(text):
+    return [w.strip("'") for w in ECHO_WORD.findall(text.lower()) if w.strip("'")]
+
+
+def is_echo(me_text, me_t, them):
+    """A microphone line that is the call coming back out of the Mac's speakers (no headset).
+    It starts within 1.2 s of a call line and at least 60% of its words (4 or more) are that line's, in order.
+    Replies are never this close: on real calls a reply starts 1.3 s or more after what it answers."""
+    a = _echo_words(me_text)
+    if len(a) < 4:
+        return False
+    for t, b in them:
+        if abs(me_t - t) > 1.2 or not b:
+            continue
+        m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+        if sum(x.size for x in m.get_matching_blocks()) / len(a) >= 0.6:
+            return True
+    return False
+
+
 class Emitter:
-    """Appends one flushed JSON line per finished utterance. Mode 0600."""
+    """Appends one flushed JSON line per finished utterance. Mode 0600.
+    Microphone lines wait a moment before they're written, so a line that only echoes the call
+    (speakers, no headset) can be dropped instead of appearing twice."""
+
+    HOLD = 2.5                                   # seconds a mic line waits for the call's copy of it
 
     def __init__(self, path, session, also_stdout, raw_case=False):
+        self.them = deque(maxlen=40)             # (t, words) of recent call lines
+        self.held = []                           # [(release time, rec)] mic lines waiting
+        self.echoes = 0
         self.session = session
         self.also_stdout = also_stdout
         self.raw_case = raw_case
@@ -247,6 +280,24 @@ class Emitter:
             os.fchmod(fd, 0o600)
             self.fh = os.fdopen(fd, "a", encoding="utf-8")
             log(f"writing lines to {p}")
+        threading.Thread(target=self._release_loop, daemon=True).start()
+
+    def _drop_echo(self, rec):
+        self.echoes += 1
+        log(f"dropped [me] echo of the call: {rec['text'][:60]}")
+        event({"type": "dropped", "speaker": "me", "text": rec["text"], "reason": "echo of the call"})
+
+    def _release_loop(self):
+        while True:
+            time.sleep(0.25)
+            now, due = time.monotonic(), []
+            with self.lock:
+                keep = []
+                for when, rec in self.held:
+                    (due if when <= now else keep).append((when, rec))
+                self.held = keep
+            for _, rec in due:
+                self._write(rec)
 
     def emit(self, t, text, speaker, voice=None, cased=False):
         if not self.raw_case and not cased:
@@ -261,8 +312,29 @@ class Emitter:
         }
         if voice:
             rec["voice"] = voice
+        if speaker == "them":
+            with self.lock:
+                self.them.append((rec["t"], _echo_words(text)))
+                them, waiting = list(self.them), self.held
+                echoed = [h for h in waiting if is_echo(h[1]["text"], h[1]["t"], them)]
+                self.held = [h for h in waiting if h not in echoed]
+            for _, r in echoed:
+                self._drop_echo(r)
+        elif speaker == "me":
+            with self.lock:
+                them = list(self.them)
+            if is_echo(text, rec["t"], them):
+                self._drop_echo(rec)
+                return
+            with self.lock:
+                self.held.append((time.monotonic() + self.HOLD, rec))
+            return
+        self._write(rec)
+
+    def _write(self, rec):
         event(dict(rec, type="final"))
         line = json.dumps(rec, ensure_ascii=False)
+        speaker, t, text = rec["speaker"], rec["t"], rec["text"]
         with self.lock:
             if self.fh is not None:
                 self.fh.write(line + "\n")
@@ -271,6 +343,12 @@ class Emitter:
                 print(f"{speaker:>5} {t:7.2f}  {text}", file=sys.stdout, flush=True)
 
     def close(self):
+        with self.lock:
+            held, self.held = self.held, []
+        for _, rec in held:                       # stopping: write what was still waiting
+            self._write(rec)
+        if self.echoes:
+            log(f"dropped {self.echoes} microphone lines that echoed the call (no headset?)")
         with self.lock:
             if self.fh is not None:
                 self.fh.close()

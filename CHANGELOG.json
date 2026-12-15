@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.1",
+  "date": "2026-12-15",
+  "features": [],
+  "fixes": [
+   "Without a headset, the Mac's microphone hears the call through the speakers and PIKA wrote the same words twice, once as you. PIKA now drops a microphone line that starts at the same moment as the call's and repeats it. Your own replies are kept"
+  ],
+  "short": [
+   "No more doubled lines without a headset"
+  ]
+ },
+ {
   "version": "2.23.0",
   "date": "2026-12-15",
   "features": [
