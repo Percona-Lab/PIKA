@@ -142,7 +142,7 @@ Promise.all(GH).then(function(lists){
     var find = function(){ for (var i = 0; i < arguments.length; i++) { var w = arguments[i];
       for (var j = 0; j < cols.length; j++) if (cols[j].indexOf(w) >= 0) return j; } return -1; };
     var cT = find("timestamp"), cR = find("how is pika", "rating", "working"), cK = find("what kind", "kind", "type"),
-        cX = find("what should", "tell us", "feedback", "comment"), cV = find("version");
+        cX = find("what should", "tell us", "feedback", "comment"), cV = find("version"), cE = find("email");
     var val = function(r, c){ var x = c >= 0 && r.c[c]; return x ? (x.f || x.v) : ""; };
     var rows = (res.table.rows || []).filter(function(r){ return r && r.c && val(r, cX); }).reverse();
     var rated = rows.map(function(r){ return parseFloat(r.c[cR] && r.c[cR].v); }).filter(function(n){ return n > 0; });
@@ -153,7 +153,7 @@ Promise.all(GH).then(function(lists){
       var it = document.createElement("div"); it.className = "fb-item";
       var m = document.createElement("div"); m.className = "fb-meta";
       var add = function(t, cls){ if (!t) return; var e = document.createElement("span"); if (cls) e.className = cls; e.textContent = t; m.appendChild(e); };
-      add(val(r, cK), "fb-kind"); add(val(r, cT)); add(val(r, cV) && "PIKA " + val(r, cV)); add(val(r, cR) && val(r, cR) + "/5");
+      add(val(r, cK), "fb-kind"); add(val(r, cE)); add(val(r, cT)); add(val(r, cV) && "PIKA " + val(r, cV)); add(val(r, cR) && val(r, cR) + "/5");
       var t = document.createElement("p"); t.className = "fb-text"; t.textContent = val(r, cX);
       it.appendChild(m); it.appendChild(t); list.appendChild(it);
     });

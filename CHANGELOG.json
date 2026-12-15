@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.0",
+  "date": "2026-12-15",
+  "features": [
+   "Feedback: a button in the corner (and Send feedback in Settings) opens a short Google Form in your browser, with your PIKA version filled in. PIKA sends nothing itself"
+  ],
+  "fixes": [],
+  "short": [
+   "Send feedback"
+  ]
+ },
+ {
   "version": "2.22.0",
   "date": "2026-12-15",
   "features": [
