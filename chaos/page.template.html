@@ -226,12 +226,14 @@ footer{padding:8px 0 48px;font-size:13px;color:var(--p-mu)}
 ol.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:900px){ol.steps.steps3{grid-template-columns:1fr}}
 .steps3 #copy{margin-top:14px}
-.peek{margin-top:10px}
-.peek summary{cursor:pointer;font-size:13px;color:var(--p-purt);list-style:none}
-.peek summary::-webkit-details-marker{display:none}
-.peek summary::after{content:" \203A";display:inline-block;transition:transform .2s}
-.peek[open] summary::after{transform:rotate(90deg)}
-.peek .prompt pre{font-size:12.5px}
+.peek-btn{display:block;margin-top:10px;padding:0;border:0;background:none;font:inherit;font-size:13px;color:var(--p-purt);cursor:pointer}
+.peek-btn::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.peek-btn[aria-expanded="true"]::after{transform:translateY(1px) rotate(-135deg)}
+.peek-btn:hover{text-decoration:underline}
+.peek-box{margin-top:14px;animation:featIn .3s var(--p-ease)}
+.peek-box[hidden]{display:none}
+.peek-box pre{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6}
+.peek-box .small{margin:8px 0 0}
 .btn-sm{padding:9px 18px;font-size:14px}
 .after-steps{margin:16px 0 0;color:var(--p-mu)}
 </style>
@@ -311,11 +313,13 @@ ol.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
       <li><h3>Download</h3><p>Click <b>Download PIKA</b> above.</p></li>
       <li><h3>Paste into Claude</h3><p>In the Claude app, click <b>Code</b>, paste, press Return.</p>
         <button class="btn btn-cta btn-sm" id="copy" type="button">Copy install prompt</button>
-        <details class="peek"><summary>See what it says</summary>
-          <div class="prompt"><pre><code id="prompt">Install PIKA from the newest pika*.tar.gz in my Downloads folder. Check its SHA-256 is {{SHA}} and stop if it doesn't match. Unpack it into a new empty folder, tell me in one sentence what install.sh does, then run it in the background and tell me when PIKA opens.</code></pre></div>
-          <p class="small">If a window asks to install "developer tools", click <b>Install</b>.</p></details></li>
+        <button class="peek-btn" id="peek" type="button" aria-expanded="false" aria-controls="peek-box">See what it says</button></li>
       <li><h3>Click Allow</h3><p>PIKA opens by itself. Click <b>Allow</b> when your Mac asks.</p></li>
     </ol>
+    <div class="peek-box" id="peek-box" hidden>
+          <div class="prompt"><pre><code id="prompt">Install PIKA from the newest pika*.tar.gz in my Downloads folder. Check its SHA-256 is {{SHA}} and stop if it doesn't match. Unpack it into a new empty folder, tell me in one sentence what install.sh does, then run it in the background and tell me when PIKA opens.</code></pre></div>
+          <p class="small">If a window asks to install "developer tools", click <b>Install</b>.</p>
+    </div>
     <p class="small after-steps">Want the Claude features? In PIKA, click <b>Connect Claude</b>. It uses your own Claude plan and the connectors you already have.</p>
   </section>
 
@@ -384,6 +388,8 @@ ol.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
     document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('p-theme',t)}catch(e){}paint(t)});
   paint(document.documentElement.getAttribute('data-theme'));
 
+  var pk=document.getElementById('peek'),pb=document.getElementById('peek-box');
+  pk.addEventListener('click',function(){var o=pb.hidden;pb.hidden=!o;pk.setAttribute('aria-expanded',String(o));pk.textContent=o?'Hide the prompt':'See what it says'});
   var b=document.getElementById('copy'),p=document.getElementById('prompt');
   b.addEventListener('click',function(){
     navigator.clipboard.writeText(p.textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy install prompt'},1500)});
