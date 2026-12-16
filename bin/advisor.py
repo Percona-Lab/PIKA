@@ -140,6 +140,12 @@ def brief(kind, line):
     head = "(New from PIKA.)"
     if kind == "BATCH":
         task = f"New meeting lines:\n{body}\nWrite 0-2 cards. Most batches deserve zero."
+        quiet = quiet_minutes()
+        if quiet >= 5:                         # a long stretch with nothing: often a talk the user only listens to
+            task += (f"\nYou have written no card for {quiet} minutes of this call. If the user is mostly listening "
+                     "(a presentation, an update, others discussing), help them follow and take part: write one card if the recent "
+                     "lines hold a point that matters for their work, a decision or announcement, a term they may not know, "
+                     "or a good question they could ask. Still zero for small talk or logistics.")
     elif kind == "ASK":
         aid = re.search(r"\bid=(\w+)", line).group(1)
         past = re.search(r"\bsession=(\w+)", line.split(" :: ", 1)[0])
@@ -523,6 +529,29 @@ class Claude:
             self.proc.terminate(); self.proc.wait(timeout=5)
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
+
+
+def quiet_minutes():
+    """Minutes since the last advice card of the current call (or since it started), 0 if unknown."""
+    sid = current_session()
+    if not sid:
+        return 0
+    last = None
+    try:
+        data = json.loads((ROOT / "sessions.json").read_text())
+        st = next((x.get("started") for x in data.get("sessions", []) if x.get("id") == sid), None)
+        last = datetime.datetime.fromisoformat(st) if st else None
+        with open(ROOT / "cards.jsonl", encoding="utf-8") as f:
+            for raw in f:
+                if sid in raw:
+                    c = json.loads(raw)
+                    if c.get("session") == sid and c.get("kind") in ("answer", "suggest", "action", "decision", "risk", "term") and c.get("ts"):
+                        last = max(last, datetime.datetime.fromisoformat(c["ts"])) if last else datetime.datetime.fromisoformat(c["ts"])
+    except (OSError, ValueError, TypeError):
+        return 0
+    if not last:
+        return 0
+    return int((datetime.datetime.now(datetime.timezone.utc) - last).total_seconds() // 60)
 
 
 def current_session():

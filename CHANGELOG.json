@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.4",
+  "date": "2026-12-16",
+  "features": [],
+  "fixes": [
+   "Live advice stayed silent through talks and presentations you only listen to. After 5 minutes without a card, Claude now looks for a point that matters for your work, an announcement, a term or a good question to ask"
+  ],
+  "short": [
+   "Advice during talks you listen to"
+  ]
+ },
+ {
   "version": "2.23.3",
   "date": "2026-12-16",
   "features": [
