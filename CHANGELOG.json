@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.5",
+  "date": "2026-12-16",
+  "features": [],
+  "fixes": [
+   "Popped-out windows over full-screen Zoom: model choices (advice, brief questions) didn't open. They now open as a menu inside the window"
+  ],
+  "short": [
+   "Model menus work over full-screen Zoom"
+  ]
+ },
+ {
   "version": "2.23.4",
   "date": "2026-12-16",
   "features": [],

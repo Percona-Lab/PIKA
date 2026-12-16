@@ -478,7 +478,7 @@
   .pop-btn span { display: none; }
   .pop-btn { padding: 6px; }
   .link-state.ok { display: none; }            /* Claude attached: nothing to say. Problems still show in words. */
-  .advisor .controls #model { order: 1; } .advisor .controls .switch { order: 0; }
+  .advisor .controls #model, .advisor .controls .ip-sel { order: 1; } .advisor .controls .switch { order: 0; }
   .advisor .controls #u-chip { order: 2; }
   .advisor .controls #adv-menu { order: 3; margin-left: auto; }
   .ask-more { flex-basis: 100%; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: var(--text-caption); }
@@ -604,7 +604,7 @@
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
-  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(#adv-menu):not(#u-chip) { display: none; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(.ip-sel):not(#adv-menu):not(#u-chip) { display: none; }
   body.pop-advice #u-chip[hidden] { display: none; }
   body.pop-advice #model { max-width: 160px; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
@@ -1082,6 +1082,13 @@ body.running.tx-off:not(.pop) .talk { display: block; }
 .talk-foot #tx-show { margin-left: auto; }
 body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hair2); }
 @media (prefers-reduced-motion: reduce) { .talk-row.on .talk-bars i { animation: none; height: 24px; } }
+.ip-hidden { display: none !important; }
+.ip-sel { text-align: left; cursor: pointer; }
+.ip-menu { position: fixed; z-index: 200; display: flex; flex-direction: column; padding: 4px; background: var(--p-card);
+  border: 1px solid var(--p-hair2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.ip-opt { background: none; border: 0; color: var(--p-tx); font: inherit; font-size: 13px; text-align: left; padding: 7px 12px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.ip-opt:hover, .ip-opt:focus-visible { background: var(--p-tint, rgba(101,61,244,.18)); outline: none; }
+.ip-opt.on { color: var(--p-purt); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -4074,6 +4081,53 @@ es.onmessage = (m) => { try { apply(JSON.parse(m.data)); } catch (e) {} };
     if (t) t.textContent = n ? n + (n === 1 ? " line so far" : " lines so far") : "";
     const st = document.getElementById("talk-st"); if (st) st.textContent = document.body.classList.contains("paused-on") ? "Paused" : "Listening";
   }, 300);
+})();
+</script>
+<script>
+/* Pop-out windows float over full-screen Zoom without taking focus. A native <select> opens a macOS menu that
+   can't show over another app's full screen, so in pop-outs each select becomes a menu drawn inside the page.
+   The real select stays (hidden) and gets the change event, so nothing else changes. */
+(function () {
+  if (!document.body.classList.contains("pop")) return;
+  let open = null;
+  const close = () => { if (open) { open.remove(); open = null; } };
+  document.addEventListener("click", (e) => { if (open && !open.contains(e.target)) close(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  window.addEventListener("blur", close);
+  function enhance(sel) {
+    if (sel.dataset.inpage) return; sel.dataset.inpage = "1";
+    const b = document.createElement("button"); b.type = "button";
+    b.className = sel.className + " ip-sel"; b.title = sel.title; b.setAttribute("aria-label", sel.getAttribute("aria-label") || "");
+    b.setAttribute("aria-haspopup", "listbox");
+    const sync = () => { const o = sel.options[sel.selectedIndex]; b.textContent = o ? o.textContent : ""; b.disabled = sel.disabled; b.hidden = sel.hidden; };
+    sel.after(b); sel.classList.add("ip-hidden"); sync();
+    sel.addEventListener("change", sync);
+    new MutationObserver(sync).observe(sel, {attributes: true, childList: true, subtree: true});
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");   // code that sets .value updates the button too
+    Object.defineProperty(sel, "value", {get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); }});
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (open && open._for === sel) { close(); return; }
+      close();
+      const m = document.createElement("div"); m.className = "ip-menu"; m.setAttribute("role", "listbox"); m._for = sel;
+      for (const o of sel.options) {
+        const it = document.createElement("button"); it.type = "button"; it.className = "ip-opt" + (o.selected ? " on" : "");
+        it.setAttribute("role", "option"); it.textContent = o.textContent; it.disabled = o.disabled;
+        it.addEventListener("click", () => { close(); if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event("change", {bubbles: true})); } b.focus(); });
+        m.append(it);
+      }
+      document.body.append(m);
+      const r = b.getBoundingClientRect(), h = m.offsetHeight, w = Math.max(r.width, m.offsetWidth);
+      m.style.minWidth = r.width + "px";
+      m.style.left = Math.max(4, Math.min(r.left, innerWidth - w - 4)) + "px";
+      m.style.top = (r.bottom + 4 + h > innerHeight && r.top - 4 - h > 0 ? r.top - 4 - h : r.bottom + 4) + "px";
+      open = m; (m.querySelector(".on") || m.firstChild)?.focus();
+    });
+  }
+  const scan = (root) => root.querySelectorAll && root.querySelectorAll("select").forEach(enhance);
+  scan(document);
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.tagName === "SELECT") enhance(n); else scan(n); } })
+    .observe(document.body, {childList: true, subtree: true});
 })();
 </script>
 <script src="/ui/percona-goat.js"></script>
