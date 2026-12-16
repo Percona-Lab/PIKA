@@ -1,5 +1,21 @@
 [
  {
+  "version": "2.23.3",
+  "date": "2026-12-16",
+  "features": [
+   "Briefs say which Claude wrote them (Written by Opus; change it in Settings, under Write briefs with)",
+   "Questions about a brief: choose which Claude answers (Opus, Sonnet or Haiku) beside Ask. At first it's the one that wrote the brief, then your last choice"
+  ],
+  "fixes": [
+   "Questions about a brief used the live-advice model and its at-a-glance bullets. Now a question gets a plain answer, and a list only when you ask for several things",
+   "The Feedback button no longer shows in small windows (brief, words, advice)"
+  ],
+  "short": [
+   "Pick who answers brief questions",
+   "Plain answers about briefs"
+  ]
+ },
+ {
   "version": "2.23.2",
   "date": "2026-12-15",
   "features": [

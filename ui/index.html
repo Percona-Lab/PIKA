@@ -763,6 +763,7 @@
                background: transparent; color: var(--p-tx); font: inherit; font-size: 13px; }
 .cards .t-msg { font-size: 12px; color: var(--p-badt); }
 .select.select-sm { height: 30px; padding-top: 0; padding-bottom: 0; font-size: 12px; }
+.t-model { flex: 0 0 auto; width: auto; }
 .brief-model-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .sess-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .tk-badge { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px;
@@ -1062,7 +1063,7 @@ body.pop .hdr-tasks { display: none; }
   transition: opacity .12s, transform .12s, border-color .12s; }
 .fb-fab:hover, .fb-fab:focus-visible { opacity: 1; transform: translateY(-1px); border-color: var(--p-pur); }
 .fb-fab svg { width: 14px; height: 14px; }
-body.running .fb-fab { display: none; }
+body.running .fb-fab, body.pop .fb-fab { display: none !important; }
 @media print { .fb-fab { display: none; } }
 /* Live transcript is optional: hidden by default, a "who's talking" card instead (not in the words pop-out). */
 body.tx-off:not(.pop) .live, body.tx-off:not(.pop) .lines-card { display: none; }
@@ -1787,7 +1788,8 @@ function addCard(c, pending, fresh) {
   t.textContent = c.title || "";
   const w = document.createElement("span");
   w.className = "when";
-  w.textContent = (c.model ? c.model + " · " : "") + ago(c.ts);
+  w.textContent = (c.model ? (c.kind === "brief" ? "Written by " + ({opus: "Opus", sonnet: "Sonnet", haiku: "Haiku"}[c.model] || c.model) : c.model) + " · " : "") + ago(c.ts);
+  if (c.kind === "brief") w.title = "Which Claude wrote this brief. Change it in Settings, under Write briefs with.";
   if (pending) { w.textContent = ""; const e = document.createElement("span"); e.className = "elapsed";
     e.dataset.t = String(Date.parse(c.ts) || Date.now()); e.textContent = "0s"; w.append(e); }
   s.append(k, t, w);
@@ -2540,14 +2542,21 @@ function threadStart(li, d, c) {
   const go = clm(el("button", "btn btn-primary btn-sm t-go", "Send")); go.type = "button"; go.hidden = true;
   const msg = el("span", "t-msg");
   open.addEventListener("click", () => { open.hidden = true; inp.hidden = go.hidden = false; inp.focus(); });
+  let pick = null;
   if (c.kind === "brief") {                              // a brief: the question box is always there
     inp.placeholder = "Ask about this brief: who is…? what did we agree…?"; inp.setAttribute("aria-label", "Ask about this brief");
     open.hidden = true; inp.hidden = go.hidden = false; go.textContent = "Ask"; clm(go);
+    // which Claude answers questions about this brief: the user's pick, remembered; at first the one that wrote it
+    pick = document.createElement("select"); pick.className = "select select-sm t-model";
+    pick.setAttribute("aria-label", "Model that answers"); pick.title = "Which Claude answers your questions about this brief. Opus is the most thorough and uses the most of your limits.";
+    for (const [v, t] of [["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]]) { const o = document.createElement("option"); o.value = v; o.textContent = t; pick.append(o); }
+    pick.value = localStorage.getItem("pika-brief-ask-model") || ({opus: 1, sonnet: 1, haiku: 1}[c.model] ? c.model : "sonnet");
+    pick.addEventListener("change", () => localStorage.setItem("pika-brief-ask-model", pick.value));
   }
   const send = async () => {
     const text = inp.value.trim(); if (!text) return;
     go.disabled = true; msg.textContent = "";
-    const r = await post("/ask", {text, parent: c.ask, scope: askScope});
+    const r = await post("/ask", Object.assign({text, parent: c.ask, scope: askScope}, pick ? {model: pick.value} : {}));
     go.disabled = false;
     if (!r || !r.ok) { msg.textContent = "Couldn't send. Try again."; return; }
     inp.value = ""; if (c.kind !== "brief") { inp.hidden = go.hidden = true; open.hidden = false; }
@@ -2555,7 +2564,7 @@ function threadStart(li, d, c) {
   go.addEventListener("click", send);
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); }
                                            if (e.key === "Escape") { inp.hidden = go.hidden = true; open.hidden = false; } });
-  row.append(open, inp, go, msg);
+  row.append(open, inp); if (pick) row.append(pick); row.append(go, msg);
   d.append(th, row);
 }
 function threadAdd(host, c, pending, fresh) {

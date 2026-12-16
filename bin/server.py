@@ -1561,6 +1561,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, b"empty", "text/plain")
             ask = {"id": secrets.token_hex(3), "text": text,
                    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+            if body.get("model") in ("haiku", "sonnet", "opus"):
+                ask["model"] = body["model"]           # chosen for this question (questions about a brief)
             if body.get("scope") == "full":
                 ask["scope"] = "full"                  # read the whole meeting, not only recent lines
             parent = str(body.get("parent") or "")[:20]
