@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.9",
+  "date": "2026-12-17",
+  "features": [],
+  "fixes": [
+   "Ask about the screen: when the share is full screen on another desktop, macOS doesn't let PIKA see it. PIKA now says so and how to fix it, instead of answering from the participant gallery."
+  ],
+  "short": [
+   "Clear message when the share is on another desktop"
+  ]
+ },
+ {
   "version": "2.23.8",
   "date": "2026-12-17",
   "features": [],

@@ -685,9 +685,16 @@ def zoom_shot(aid):
         res = json.loads(r.stdout or "{}")
     except (OSError, ValueError, subprocess.TimeoutExpired):
         res = {}
+    if res.get("ok") and res.get("hidden"):      # the share is full screen on a desktop that isn't showing
+        for p in SHOTS.glob(f"{aid}*.png"):
+            p.unlink(missing_ok=True)
+        res = {"error": "hidden"}
     if res.get("ok"):
         return True, ""
     return False, {"no-zoom-window": "No Zoom meeting window is open on screen.",
+                   "hidden": "The share is full screen on another desktop, and macOS only lets PIKA see a desktop that's showing. "
+                             "Switch to Zoom's full-screen view and ask again. To avoid this, in Zoom's settings under Share Screen, "
+                             "stop shared screens opening in full screen.",
                    "denied": "PIKA needs Screen Recording permission to see the share. Open Set up PIKA."
                    }.get(res.get("error"), "Couldn't take the picture of Zoom's window.")
 BG_APP = Path.home() / "Applications/PIKA.app/Contents/Helpers/PIKA Background.app"

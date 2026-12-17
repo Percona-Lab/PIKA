@@ -2848,7 +2848,7 @@ $("ask-shot").addEventListener("click", async () => {
     else {
       let t = "Couldn't take the picture of Zoom's window.";
       try { t = (await r.json()).error || t; } catch (e) {}
-      msg.textContent = t; msg.hidden = false; setTimeout(() => { msg.hidden = true; }, 8000);
+      msg.textContent = t; msg.hidden = false; setTimeout(() => { msg.hidden = true; }, t.length > 120 ? 20000 : 8000);
     }
   } finally { b.disabled = false; b.classList.remove("busy"); }
 });
