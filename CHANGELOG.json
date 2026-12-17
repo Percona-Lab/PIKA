@@ -1,5 +1,19 @@
 [
  {
+  "version": "2.23.6",
+  "date": "2026-12-17",
+  "features": [
+   "Connectors are now a button in the advice row (next to the model), not hidden in the ⋯ menu"
+  ],
+  "fixes": [
+   "Mac notifications work in the PIKA app: it posts them through macOS (the first time, macOS asks to allow PIKA). Before, the switch said your browser blocked them"
+  ],
+  "short": [
+   "Mac notifications in the PIKA app",
+   "Connectors easy to find"
+  ]
+ },
+ {
   "version": "2.23.5",
   "date": "2026-12-16",
   "features": [],

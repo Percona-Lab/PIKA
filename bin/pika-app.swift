@@ -6,6 +6,7 @@
 // app; the server and capture run as its children, so the grants are PIKA's.
 import AppKit
 import CryptoKit
+import UserNotifications
 import WebKit
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -281,7 +282,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
     }
 }
 
-final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
+final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate,
                      WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var web: WKWebView!
@@ -302,8 +303,9 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         buildMenu()
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "pika")
+        UNUserNotificationCenter.current().delegate = self
         cfg.userContentController.addUserScript(WKUserScript(   // the page offers what this app can do
-            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true, notify: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -420,6 +422,11 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if body["signin"] != nil { updates.signin() }
         if body["getUpdate"] != nil { updates.download() }
         if let v = body["popout"] as? String, ["words", "advice", "brief", "tasks"].contains(v) { popOut(v) }
+        if let n = body["notify"] as? [String: Any] { notify(n) }
+        if body["notifyPermission"] != nil {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in self.notifyState() }
+        }
+        if body["notifyStatus"] != nil { notifyState() }
         if let cur = body["chooseArchive"] { chooseArchive(current: cur as? String ?? "") }
         if body["openUpdatePage"] != nil { NSWorkspace.shared.open(chaosPage) }
         if body["showDownload"] != nil, let file = body["showDownload"] as? String {
@@ -427,6 +434,43 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
                 .appendingPathComponent((file as NSString).lastPathComponent)
             if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
+    }
+
+    // Mac notifications for the page (a web view has no browser notifications of its own).
+    func notify(_ n: [String: Any]) {
+        let c = UNMutableNotificationContent()
+        c.title = String((n["title"] as? String ?? "PIKA").prefix(200))
+        c.body = String((n["body"] as? String ?? "").prefix(600))
+        c.sound = .default
+        let tag = String((n["tag"] as? String ?? "").prefix(80))
+        c.userInfo = ["tag": tag]
+        let id = tag.isEmpty ? UUID().uuidString : tag
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+    }
+    func notifyState() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let st: String
+            switch s.authorizationStatus {
+            case .authorized, .provisional: st = "granted"
+            case .denied: st = "denied"
+            default: st = "default"
+            }
+            DispatchQueue.main.async { self.toPage(["state": st], "pikaNotifyPerm") }
+        }
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])                     // the page only sends one when you aren't looking at PIKA
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        let tag = r.notification.request.content.userInfo["tag"] as? String ?? ""
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            self.window.makeKeyAndOrderFront(nil)
+            self.toPage(["tag": tag], "pikaNotifyClick")
+        }
+        done()
     }
 
     func toPage(_ r: [String: Any], _ fn: String = "pikaUpdate") {

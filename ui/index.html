@@ -604,7 +604,7 @@
   body.pop-words .sec-h { margin-bottom: 6px; }
   body.pop-advice main.wrap { display: none; }
   body.pop-advice .advisor { position: static; height: 100vh; top: 0; border: 0; display: flex !important; }
-  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(.ip-sel):not(#adv-menu):not(#u-chip) { display: none; }
+  body.pop-advice .advisor .controls > :not(.sizer):not(.switch):not(#model):not(.ip-sel):not(#srcs):not(#adv-menu):not(#u-chip) { display: none; }
   body.pop-advice #u-chip[hidden] { display: none; }
   body.pop-advice #model { max-width: 160px; }
   body.pop-advice #adv-hide, body.pop-advice #adv-wide { display: none; }
@@ -1089,6 +1089,8 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
 .ip-opt { background: none; border: 0; color: var(--p-tx); font: inherit; font-size: 13px; text-align: left; padding: 7px 12px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
 .ip-opt:hover, .ip-opt:focus-visible { background: var(--p-tint, rgba(101,61,244,.18)); outline: none; }
 .ip-opt.on { color: var(--p-purt); font-weight: 600; }
+.advisor .controls #srcs { order: 1; }
+.srcs-ic { width: 14px; height: 14px; flex: 0 0 auto; color: var(--p-purt); }
 </style>
 </head>
 <body>
@@ -1289,11 +1291,8 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
         <option value="sonnet">Sonnet: balanced</option>
         <option value="opus">Opus: deepest (uses limits fast)</option>
       </select>
-      <details class="menu" id="adv-menu">
-        <summary class="ib ib-sm" aria-label="Advice options" title="Advice options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
-        <div class="menu-pop menu-wide" role="menu">
       <details class="srcs" id="srcs">
-        <summary class="select" id="srcs-sum" title="Which connectors Claude may read from for advice">Connectors: all</summary>
+        <summary class="select" title="Which of your connectors (Slack, Drive, Jira…) Claude may read for advice in this meeting"><svg class="srcs-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0V8zM12 17v4"/></svg><span id="srcs-sum">Connectors: all</span></summary>
         <div class="srcs-pop floatpop" id="srcs-pop" role="group" aria-label="Connectors for advice">
           <p>Claude reads the ticked ones for advice in this meeting. It never writes to them.</p>
           <div class="all"><button type="button" id="srcs-all">All</button><button type="button" id="srcs-none">None</button></div>
@@ -1302,6 +1301,9 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
             <button type="button" class="btn btn-ghost btn-sm" id="srcs-save">Save as default for all meetings</button></div>
         </div>
       </details>
+      <details class="menu" id="adv-menu">
+        <summary class="ib ib-sm" aria-label="Advice options" title="Advice options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+        <div class="menu-pop menu-wide" role="menu">
           <button type="button" class="mi" id="notify" aria-pressed="false" aria-label="Mac notifications for new advice" title="Mac notifications for new advice: off. Click to turn on."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Mac notifications<small class="mi-cap" id="notify-msg">Alerts you to new advice when PIKA isn't in front</small></span></button>
           <div class="mi-row"><span>Text size</span><span class="sizer"><button type="button" id="txt-down" aria-label="Smaller advice text" title="Smaller advice text">A&minus;</button> <button type="button" id="txt-up" aria-label="Larger advice text" title="Larger advice text">A+</button></span></div>
           <button type="button" class="mi" id="brief-next" data-cl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Brief me on my next meeting<small class="mi-cap" id="brief-next-msg" hidden></small></span></button>
@@ -1444,6 +1446,28 @@ $("ow-off").addEventListener("click", () => { $("adv-on").checked = false; opusW
 $("ow-sonnet").addEventListener("click", () => { $("model").value = "sonnet"; opusWarn(); post("/advisor", {model: "sonnet"}); });
 
 /* ---- new advice: Mac notifications while you look elsewhere, and a title that says so ---- */
+// In the PIKA app the window has no browser notifications: the app posts them through macOS instead.
+const APP_NOTIFY = !!(window.PIKA_APP && PIKA_APP.notify && window.webkit && webkit.messageHandlers && webkit.messageHandlers.pika);
+if (APP_NOTIFY) {
+  let perm = "default", waiting = [];
+  const shown = new Map();
+  const N = function (title, opts) {
+    opts = opts || {};
+    this.tag = String(opts.tag || Math.random().toString(36).slice(2)); this.onclick = null; this.close = () => {};
+    shown.set(this.tag, this); if (shown.size > 50) shown.delete(shown.keys().next().value);
+    webkit.messageHandlers.pika.postMessage({notify: {title: String(title), body: String(opts.body || ""), tag: this.tag}});
+  };
+  Object.defineProperty(N, "permission", {get: () => perm});
+  N.requestPermission = () => new Promise((res) => { waiting.push(res); webkit.messageHandlers.pika.postMessage({notifyPermission: true}); });
+  window.pikaNotifyPerm = (r) => {
+    perm = r.state; waiting.splice(0).forEach((f) => f(perm));
+    try { notifyOn = localStorage.getItem("pika-notify") === "1" && perm === "granted"; } catch (e) {}
+    renderNotify();
+  };
+  window.pikaNotifyClick = (r) => { const n = shown.get(r.tag); if (n && n.onclick) n.onclick(); };
+  window.Notification = N;
+  webkit.messageHandlers.pika.postMessage({notifyStatus: true});
+}
 let notifyOn = false, unseen = 0;
 try { notifyOn = localStorage.getItem("pika-notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (e) {}
 function renderNotify() {
@@ -1461,7 +1485,9 @@ $("notify").addEventListener("click", async () => {
   if (!("Notification" in window)) return notifyProblem("This browser can't show notifications. Open PIKA in Chrome or Safari.");
   if (!notifyOn && Notification.permission !== "granted") {
     const r = await Notification.requestPermission();
-    if (r !== "granted") return notifyProblem(Notification.permission === "denied"
+    if (r !== "granted") return notifyProblem(APP_NOTIFY
+      ? "macOS has notifications off for PIKA. Turn them on in System Settings > Notifications > PIKA, then try again."
+      : Notification.permission === "denied"
       ? "Your browser blocked them. Click the icon left of the address bar (or Chrome's ⋮ > App info in the PIKA app), allow Notifications, then try again."
       : "Your browser didn't ask. Allow notifications for pika.localhost in its site settings, then try again.");
   }
@@ -1470,7 +1496,7 @@ $("notify").addEventListener("click", async () => {
   renderNotify();
   if (notifyOn) {
     try { new Notification("PIKA notifications are on", {body: "New advice will show here when PIKA isn't in front.", icon: "/ui/icons/icon-192.png"}); } catch (e) {}
-    $("notify-msg").textContent = "On. No test alert? Check System Settings > Notifications for your browser.";
+    $("notify-msg").textContent = "On. No test alert? Check System Settings > Notifications > " + (APP_NOTIFY ? "PIKA." : "your browser.");
   }
 });
 renderNotify();
@@ -1596,7 +1622,7 @@ for (const el of [$("u-chip"), $("usage")]) {
   el.addEventListener("mouseleave", () => { clearTimeout(usageHoverT); if (!usagePinned) usageHoverT = setTimeout(() => toggleUsage(false), 300); });
 }
 $("srcs").addEventListener("toggle", () => {
-  if ($("srcs").open) { toggleUsage(false); placePop($("srcs-pop"), $("srcs-sum")); }
+  if ($("srcs").open) { toggleUsage(false); placePop($("srcs-pop"), $("srcs").querySelector("summary")); }
 });
 document.addEventListener("click", (e) => {
   if (!$("usage").hidden && !$("usage").contains(e.target)) toggleUsage(false);
@@ -1604,7 +1630,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleUsage(false); });
 for (const ev of ["resize", "scroll"]) addEventListener(ev, () => {
   if (!$("usage").hidden) placePop($("usage"), usageAt || $("u-chip"));
-  if ($("srcs").open) placePop($("srcs-pop"), $("srcs-sum"));
+  if ($("srcs").open) placePop($("srcs-pop"), $("srcs").querySelector("summary"));
 }, true);
 
 /* ---- token use of live advice: this meeting, today, all time ---- */
