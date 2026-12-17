@@ -856,6 +856,7 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-star svg { width: 18px; height: 18px; }
 .ta-row:hover .ta-star, .ta-star:focus-visible, .ta-star.on { opacity: 1; }
 .ta-star.on { color: var(--p-act); }
+.ta-star-card { opacity: 1; }
 .ta-star.on svg { fill: currentColor; }
 .ta-row.star { background: color-mix(in srgb, var(--p-act) 9%, transparent); box-shadow: inset 3px 0 0 var(--p-act); }
 .ta-rowcall { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-left: auto; padding: 1px 8px; border: 1px solid var(--p-hair); border-radius: 4px;
@@ -1091,6 +1092,37 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
 .ip-opt.on { color: var(--p-purt); font-weight: 600; }
 .advisor .controls #srcs { order: 1; }
 .srcs-ic { width: 14px; height: 14px; flex: 0 0 auto; color: var(--p-purt); }
+/* date picker */
+.ta-date { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ta-date svg { width: 14px; height: 14px; }
+.ta-date.set { color: var(--p-tx); border-color: var(--p-purt); }
+.dp { position: fixed; z-index: 300; width: 268px; padding: 10px; background: var(--p-card); border: 1px solid var(--p-hair2);
+  border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,.4); font-size: 13px; color: var(--p-tx); }
+.dp-in { width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px; border: 1px solid var(--p-hair2); border-radius: 4px;
+  background: var(--p-field, transparent); color: var(--p-tx); font: inherit; }
+.dp-in:focus { outline: none; border-color: var(--p-purt); }
+.dp-hint { min-height: 16px; margin: 4px 2px 2px; font-size: 11px; color: var(--p-purt); }
+.dp-hint.bad { color: var(--p-mu); }
+.dp-q { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
+.dp-qb { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 7px 8px; border: 0; border-radius: 4px;
+  background: var(--p-alt); color: var(--p-tx); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.dp-qb em { font-style: normal; color: var(--p-mu); font-size: 11px; }
+.dp-qb:hover, .dp-qb:focus-visible { background: var(--p-tint, rgba(101,61,244,.18)); outline: none; }
+.dp-qb.on { box-shadow: inset 0 0 0 1px var(--p-purt); }
+.dp-h { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 4px; }
+.dp-h b { font-weight: 600; font-size: 13px; }
+.dp-nav { width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; color: var(--p-tx); font-size: 18px; cursor: pointer; }
+.dp-nav:hover { background: var(--p-alt); }
+.dp-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.dp-w { font-size: 10px; color: var(--p-mu); padding: 4px 0; text-transform: uppercase; }
+.dp-d { height: 32px; border: 0; border-radius: 4px; background: none; color: var(--p-tx); font: inherit; font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.dp-d:hover, .dp-d:focus-visible { background: var(--p-alt); outline: none; }
+.dp-d.f:focus-visible { box-shadow: inset 0 0 0 1px var(--p-purt); }
+.dp-d.past { color: var(--p-mu); }
+.dp-d.t { color: var(--p-purt); font-weight: 700; }
+.dp-d.on { background: var(--p-pur); color: #fff; }
+.dp-f { display: flex; justify-content: flex-end; margin-top: 6px; min-height: 4px; }
+.dp-clear { font-size: 12px; }
 </style>
 </head>
 <body>
@@ -2117,8 +2149,8 @@ function tkDraw() {
     const star = open.filter((t) => t.star).sort(tkByRank("srank"));
     group("Starred", star, "starred", "srank", {call: true}); shown += star.length;
     const rest = open.filter((t) => !t.star);
-    const late = rest.filter((t) => t.overdue).sort(byDue), now = rest.filter((t) => t.today && !t.overdue);
-    group(late.length ? "Overdue" : "", late, "late"); group(late.length && now.length ? "Today" : "", now);
+    const late = rest.filter((t) => t.overdue).sort(byDue), now = rest.filter((t) => t.today && !t.overdue).sort(tkByRank("trank"));
+    group(late.length ? "Overdue" : "", late, "late"); group(late.length && now.length ? "Today" : "", now, "", TK.rows.some((t) => "trank" in t) ? "trank" : null);   // needs the server that saves a Today order
     shown += late.length + now.length;
     const fresh = rest.filter((t) => !t.due && Date.now() - (tkDate(t.ts) || 0) < 86400000 * 2);
     const own = fresh.filter((t) => !t.session), by = new Map(), info = tkCalls(vis);
@@ -2318,17 +2350,123 @@ function tkCallEvent(sid) {                           // a question about a call
   if (TK.call === sid && TK.tab === "chat") { PAST.refresh && PAST.sid === sid && PAST.refresh(); return; }
   const main = $("ta-main"), y = main.scrollTop; tkDraw(); main.scrollTop = y;
 }
+
+/* ---- date picker: quick choices, type a date in words, or click a day. Drawn in the page (works in pop-outs too). ---- */
+const DP_ICON = '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>';
+const dpISO = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const dpDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const dpAdd = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function dpToday() { return dpDay(TK.today || dpISO(new Date())); }
+const DP_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DP_MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function dpParse(text) {                              // "fri", "next tue", "dec 23", "23 dec", "12/23", "in 3 days", "2w", "tomorrow"
+  const t = text.trim().toLowerCase().replace(/[,.]/g, " ").replace(/\s+/g, " "), now = dpToday();
+  if (!t) return null;
+  if (/^(tod|today|now)$/.test(t)) return now;
+  if (/^(tom|tmr|tomorrow)/.test(t)) return dpAdd(now, 1);
+  if (/^(this )?weekend$/.test(t)) return dpAdd(now, (6 - now.getDay() + 7) % 7 || 7);
+  if (/^next week$/.test(t)) return dpAdd(now, ((8 - now.getDay()) % 7) || 7);
+  if (/^next month$/.test(t)) return new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  let m = t.match(/^(?:in )?(\d+) ?(d|day|days|w|wk|week|weeks|m|mo|month|months)$/);
+  if (m) { const n = +m[1], u = m[2][0]; return u === "d" ? dpAdd(now, n) : u === "w" ? dpAdd(now, 7 * n) : new Date(now.getFullYear(), now.getMonth() + n, now.getDate()); }
+  m = t.match(/^(next )?([a-z]{3})[a-z]*$/);
+  if (m && DP_DAYS.includes(m[2])) {                  // "fri": the next Friday; "next tue": Tuesday of next week
+    if (m[1]) return dpAdd(dpAdd(now, ((8 - now.getDay()) % 7) || 7), (DP_DAYS.indexOf(m[2]) + 6) % 7);
+    return dpAdd(now, (DP_DAYS.indexOf(m[2]) - now.getDay() + 7) % 7 || 7); }
+  const year = (mo, d) => { let x = new Date(now.getFullYear(), mo, d); if (x < now) x = new Date(now.getFullYear() + 1, mo, d); return x; };
+  m = t.match(/^([a-z]{3})[a-z]* (\d{1,2})(?: (\d{4}))?$/) || null;
+  if (m && DP_MON.includes(m[1])) return m[3] ? new Date(+m[3], DP_MON.indexOf(m[1]), +m[2]) : year(DP_MON.indexOf(m[1]), +m[2]);
+  m = t.match(/^(\d{1,2}) ([a-z]{3})[a-z]*(?: (\d{4}))?$/);
+  if (m && DP_MON.includes(m[2])) return m[3] ? new Date(+m[3], DP_MON.indexOf(m[2]), +m[1]) : year(DP_MON.indexOf(m[2]), +m[1]);
+  m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  m = t.match(/^(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?$/);
+  if (m) { const us = new Intl.DateTimeFormat().formatToParts(new Date(2000, 10, 22))[0].type === "month";
+    const mo = (us ? +m[1] : +m[2]) - 1, d = us ? +m[2] : +m[1];
+    if (mo < 0 || mo > 11 || d < 1 || d > 31) return null;
+    return m[3] ? new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, d) : year(mo, d); }
+  if (/^\d{1,2}$/.test(t)) { const d = +t; let x = new Date(now.getFullYear(), now.getMonth(), d); if (x < now) x = new Date(now.getFullYear(), now.getMonth() + 1, d); return x; }
+  return null;
+}
+let dpOpen = null;
+function dpClose() { if (dpOpen) { const o = dpOpen; dpOpen = null; o.pop.remove(); o.anchor.setAttribute("aria-expanded", "false"); } }
+document.addEventListener("mousedown", (e) => { if (dpOpen && !dpOpen.pop.contains(e.target) && !dpOpen.anchor.contains(e.target)) dpClose(); }, true);
+function datePick(anchor, value, onPick) {           // value: "YYYY-MM-DD" or ""; onPick(newValue or null)
+  if (dpOpen && dpOpen.anchor === anchor) { dpClose(); return; }
+  dpClose();
+  const now = dpToday(); let sel = value ? dpDay(value) : null, focus = sel || now, month = new Date(focus.getFullYear(), focus.getMonth(), 1);
+  const pop = el("div", "dp"); pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Choose a date");
+  const pick = (d) => { dpClose(); onPick(d ? dpISO(d) : null); anchor.focus && anchor.focus(); };
+  const inp = el("input", "dp-in"); inp.type = "text"; inp.placeholder = "Type: fri, dec 23, in 3 days…"; inp.setAttribute("aria-label", "Type a date");
+  const hint = el("div", "dp-hint");
+  inp.addEventListener("input", () => { const d = dpParse(inp.value); hint.textContent = inp.value.trim() ? (d ? "↵ " + d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined}) : "Not a date I know") : "";
+    hint.classList.toggle("bad", !!inp.value.trim() && !d); if (d) { focus = d; month = new Date(d.getFullYear(), d.getMonth(), 1); draw(); } });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const d = dpParse(inp.value); if (d) pick(d); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dpClose(); anchor.focus && anchor.focus(); }
+    if (e.key === "ArrowDown" && !inp.value) { e.preventDefault(); grid.querySelector(".dp-d.f")?.focus(); } });
+  const quick = el("div", "dp-q");
+  const sat = dpAdd(now, (6 - now.getDay() + 7) % 7 || 7), mon = dpAdd(now, ((8 - now.getDay()) % 7) || 7);
+  for (const [label, d, sub] of [["Today", now], ["Tomorrow", dpAdd(now, 1)], ["This weekend", sat], ["Next week", mon]]) {
+    const b = el("button", "dp-qb"); b.type = "button";
+    b.append(el("span", null, label), el("em", null, d.toLocaleDateString([], {weekday: "short", ...(label === "Today" || label === "Tomorrow" ? {} : {month: "short", day: "numeric"})})));
+    if (sel && dpISO(sel) === dpISO(d)) b.classList.add("on");
+    b.addEventListener("click", () => pick(d)); quick.append(b);
+  }
+  const head = el("div", "dp-h"), title = el("b"), prev = el("button", "dp-nav", "‹"), next = el("button", "dp-nav", "›");
+  prev.type = next.type = "button"; prev.setAttribute("aria-label", "Previous month"); next.setAttribute("aria-label", "Next month");
+  prev.addEventListener("click", () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); draw(); });
+  next.addEventListener("click", () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); draw(); });
+  head.append(prev, title, next);
+  const grid = el("div", "dp-g"); grid.setAttribute("role", "grid");
+  const mondayFirst = !/^en-US|^en-CA|^ja|^ko|^zh/.test(navigator.language || "");
+  function draw() {
+    title.textContent = month.toLocaleDateString([], {month: "long", year: "numeric"});
+    grid.replaceChildren();
+    const names = mondayFirst ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
+    for (const n of names) grid.append(el("span", "dp-w", new Date(2024, 0, 7 + n).toLocaleDateString([], {weekday: "narrow"})));
+    const lead = (month.getDay() - (mondayFirst ? 1 : 0) + 7) % 7;
+    for (let i = 0; i < lead; i++) grid.append(el("span"));
+    const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    for (let d = 1; d <= days; d++) {
+      const day = new Date(month.getFullYear(), month.getMonth(), d), iso = dpISO(day);
+      const b = el("button", "dp-d" + (iso === dpISO(now) ? " t" : "") + (sel && iso === dpISO(sel) ? " on" : "") + (day < now ? " past" : "") + (iso === dpISO(focus) ? " f" : ""), String(d));
+      b.type = "button"; b.tabIndex = iso === dpISO(focus) ? 0 : -1; b.setAttribute("aria-label", day.toLocaleDateString([], {dateStyle: "full"}));
+      b.addEventListener("click", () => pick(day));
+      b.addEventListener("keydown", (e) => {
+        const mv = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7}[e.key];
+        if (mv) { e.preventDefault(); focus = dpAdd(day, mv); if (focus.getMonth() !== month.getMonth() || focus.getFullYear() !== month.getFullYear()) month = new Date(focus.getFullYear(), focus.getMonth(), 1); draw(); grid.querySelector(".dp-d.f")?.focus(); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(day); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dpClose(); anchor.focus && anchor.focus(); }
+      });
+      grid.append(b);
+    }
+  }
+  draw();
+  const foot = el("div", "dp-f");
+  if (value) { const clr = el("button", "linkish dp-clear", "Remove date"); clr.type = "button"; clr.addEventListener("click", () => pick(null)); foot.append(clr); }
+  pop.append(inp, hint, quick, head, grid, foot);
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  pop.style.top = (r.bottom + 6 + h <= innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - 6 - h)) + "px";
+  anchor.setAttribute("aria-expanded", "true");
+  dpOpen = {pop, anchor};
+  inp.focus();
+}
 function tkAdd() {
   const f = el("form", "ta-add"); f.autocomplete = "off";
   const plus = el("span", "ta-plus", "+");
   const i = el("input", "ta-in"); i.type = "text"; i.maxLength = 200; i.placeholder = "New task"; i.setAttribute("aria-label", "New task");
-  const d = el("input", "ta-date"); d.type = "date"; d.setAttribute("aria-label", "Due date");
+  const d = el("button", "ta-date"); d.type = "button"; d.setAttribute("aria-haspopup", "dialog"); d.value = "";
+  const showD = () => { d.innerHTML = TK_ICON(DP_ICON); d.append(el("span", null, d.value ? tkDueText(d.value) : "Date")); d.classList.toggle("set", !!d.value);
+    d.title = d.value ? "Due " + dpDay(d.value).toLocaleDateString([], {dateStyle: "full"}) + ". Click to change" : "Add a due date"; };
   if (TK.view === "today" && !TK.call) d.value = TK.today;
+  showD();
+  d.addEventListener("click", () => datePick(d, d.value, (v) => { d.value = v || ""; showD(); i.focus(); }));
   const go = el("button", "btn btn-primary btn-sm", "Add"); go.type = "submit";
   f.append(plus, i, d, go);
   f.addEventListener("submit", async (e) => { e.preventDefault(); const title = i.value.trim(); if (!title) return;
     go.disabled = true; const r = await post("/tasks/add", {title, due: d.value || null}); go.disabled = false;
-    if (r && r.ok) { TK.rows.unshift(await r.json()); i.value = ""; tkBadge(); tkDraw(); $("ta-main").querySelector(".ta-in").focus(); } });
+    if (r && r.ok) { TK.rows.unshift(await r.json()); i.value = ""; d.value = TK.view === "today" && !TK.call ? TK.today : ""; showD(); tkBadge(); tkDraw(); $("ta-main").querySelector(".ta-in").focus(); } });
   return f;
 }
 const TK_URL = /\bhttps?:\/\/[^\s<>"')\]]+/g;
@@ -2459,7 +2597,7 @@ function tkSortable(ul, key) {                        // press a task and drag i
       const ids = [...ul.querySelectorAll(":scope > .ta-row")].map((x) => x.dataset.id);
       if (ids.join() === before.join()) return;
       ids.forEach((id, i) => { const t = TK.rows.find((x) => x.id === id); if (t) t[key] = i; });
-      await post("/tasks/order", {ids, list: key === "srank" ? "star" : ""});
+      await post("/tasks/order", {ids, list: key === "srank" ? "star" : key === "trank" ? "today" : ""});
     };
     document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
   });
@@ -2525,12 +2663,13 @@ function tkRow(t, opt) {
   };
   drawLinks(); row.append(links);
   const foot = el("div", "ta-ofoot");
-  const due = el("label", "ta-chip ta-duechip" + (t.overdue ? " late" : t.today ? " now" : ""));
+  const due = el("button", "ta-chip ta-duechip" + (t.overdue ? " late" : t.today ? " now" : "")); due.type = "button"; due.setAttribute("aria-haspopup", "dialog");
   due.innerHTML = TK_ICON('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>');
   due.append(el("span", null, t.due ? tkDueText(t.due) : "Add date"));
-  const di = el("input"); di.type = "date"; di.value = t.due || ""; di.setAttribute("aria-label", "Due date");
-  di.addEventListener("change", async () => { row._save(); await taskSet(t, {due: di.value || null}); tkDraw(); });
-  due.append(di); foot.append(due);
+  due.title = t.due ? "Due " + dpDay(t.due).toLocaleDateString([], {dateStyle: "full"}) + ". Click to change" : "Add a due date";
+  due.addEventListener("click", (e) => { e.stopPropagation();
+    datePick(due, t.due || "", async (v) => { row._save(); await taskSet(t, {due: v}); tkDraw(); }); });
+  foot.append(due);
   if (t.session) {
     const c = el("button", "ta-chip ta-callchip"); c.type = "button"; c.title = "This call's tasks";
     c.innerHTML = TK_ICON('<path d="M4 6h16v10H8l-4 4z"/>'); c.append(el("span", null, t.call || "Untitled call"));
@@ -2542,6 +2681,13 @@ function tkRow(t, opt) {
   if (t.mine === false) foot.append(el("span", "ta-chip", "someone else's"));
   const made = tkDate(t.ts);
   if (made) foot.append(el("span", "ta-when", (t.own ? "Added " : "Noted ") + made.toLocaleDateString([], {month: "short", day: "numeric"})));
+  if (!t.done) {                                      // star it here too, without closing the card
+    const st = el("button", "ta-star ta-star-card" + (t.star ? " on" : "")); st.type = "button";
+    st.innerHTML = TK_ICON(TK_STAR); st.setAttribute("aria-pressed", String(!!t.star));
+    st.setAttribute("aria-label", t.star ? "Unstar" : "Star as urgent"); st.title = t.star ? "Starred: urgent. Click to unstar" : "Star as urgent";
+    st.addEventListener("click", async (e) => { e.stopPropagation(); if (row._save) await row._save(); await taskSet(t, {star: !t.star}); tkDraw(); });
+    foot.append(st);
+  }
   const del = el("button", "ta-iconbtn"); del.type = "button"; del.title = "Move to Trash"; del.setAttribute("aria-label", "Move to Trash");
   del.innerHTML = TK_ICON('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>');
   del.addEventListener("click", () => { TK.editing = ""; tkRemove(t); });
@@ -2554,7 +2700,7 @@ document.addEventListener("keydown", (e) => { if (POP === "tasks" && e.key === "
 document.addEventListener("mousedown", (e) => {
   if (POP !== "tasks" || !TK.editing) return;
   const r = $("ta-main").querySelector(".ta-row.open");
-  if (r && !r.contains(e.target) && !e.target.closest(".ta-row")) { r._save && r._save(); tkOpen(""); }
+  if (r && !r.contains(e.target) && !e.target.closest(".ta-row, .dp")) { r._save && r._save(); tkOpen(""); }
 });
 if (POP === "tasks") {
   document.title = "PIKA · Tasks & calls";

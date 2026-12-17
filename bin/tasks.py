@@ -85,7 +85,7 @@ def all_tasks(removed=False):
             "notes": e["notes"] if "notes" in e else c.get("body", ""), "ts": c.get("ts"),
             "session": sid, "call": names.get(sid, ""), "due": e["due"] if "due" in e else c.get("due"),
             "done": e.get("done"), "mine": c.get("mine"), "own": False, "after": bool(c.get("after")), "removed": e.get("deleted"),
-            "star": bool(e.get("star")), "rank": e.get("rank"), "srank": e.get("srank"),
+            "star": bool(e.get("star")), "rank": e.get("rank"), "srank": e.get("srank"), "trank": e.get("trank"),
         }, now))
     for o in st["own"]:
         if bool(o.get("deleted")) != removed:
@@ -94,7 +94,7 @@ def all_tasks(removed=False):
             "id": o["id"], "title": o.get("title", ""), "notes": o.get("notes", ""), "ts": o.get("ts"),
             "session": o.get("session", ""), "call": names.get(o.get("session", ""), ""), "due": o.get("due"),
             "done": o.get("done"), "mine": True, "own": True, "after": False, "removed": o.get("deleted"),
-            "star": bool(o.get("star")), "rank": o.get("rank"), "srank": o.get("srank"),
+            "star": bool(o.get("star")), "rank": o.get("rank"), "srank": o.get("srank"), "trank": o.get("trank"),
         }, now))
     for t in out:                                   # Claude's tidy-up suggestion, while the task is still open
         sg = None if t["done"] or removed else _suggest_of(st, t["id"])
@@ -179,7 +179,7 @@ def update(tid, done=None, due=..., title=None, notes=None, deleted=None, star=N
 
 
 def reorder(ids, key="rank"):
-    """The user dragged tasks into this order: a call's tasks ("rank") or Starred ("srank"). Returns how many moved."""
+    """The user dragged tasks into this order: a call's tasks ("rank"), Starred ("srank") or Today ("trank"). Returns how many moved."""
     ids = [str(i)[:20] for i in ids][:300]
     with LOCK:
         st = _state()
@@ -190,7 +190,7 @@ def reorder(ids, key="rank"):
                 continue
             own = next((o for o in st["own"] if o["id"] == tid), None)
             e = own if own is not None else st.setdefault(tid, {})
-            e["srank" if key == "srank" else "rank"] = i
+            e[key if key in ("srank", "trank") else "rank"] = i
             n += 1
         _save(st)
     return n

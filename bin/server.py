@@ -1641,7 +1641,7 @@ class Handler(BaseHTTPRequestHandler):
             ids = body.get("ids")
             if not isinstance(ids, list):
                 return self._send(400, b"ids must be a list", "text/plain")
-            n = tasks.reorder(ids, "srank" if body.get("list") == "star" else "rank")
+            n = tasks.reorder(ids, {"star": "srank", "today": "trank"}.get(body.get("list"), "rank"))
             SUP.broadcast({"type": "tasks"})
             return self._send(200, json.dumps({"ok": True, "moved": n}).encode(), "application/json")
         if u.path == "/tasks/add":                 # {"title", "due"?, "notes"?}
