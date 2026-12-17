@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.8",
+  "date": "2026-12-17",
+  "features": [],
+  "fixes": [
+   "Ask about the screen now finds a share shown full screen (including on a second display or in another Space). Before, it could take a picture of the participant gallery instead."
+  ],
+  "short": [
+   "Ask about the screen finds full-screen shares"
+  ]
+ },
+ {
   "version": "2.23.7",
   "date": "2026-12-17",
   "features": [

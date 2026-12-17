@@ -118,7 +118,7 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -framework CoreAudio -framework 
 swiftc -O -target "$(uname -m)-apple-macos13.0" -framework ScreenCaptureKit \
   -o "$HOME_DIR/bin/pika-access" "$HOME_DIR/bin/pika-access.swift" 2>/dev/null \
   || rm -f "$HOME_DIR/bin/pika-access"
-# One picture of Zoom's window when the user clicks Ask about the screen. Optional.
+# Pictures of Zoom's windows when the user clicks Ask about the screen. Optional.
 swiftc -O -target "$(uname -m)-apple-macos14.0" -framework ScreenCaptureKit \
   -o "$HOME_DIR/bin/zoom-shot" "$HOME_DIR/bin/zoom-shot.swift" 2>/dev/null \
   || rm -f "$HOME_DIR/bin/zoom-shot"
