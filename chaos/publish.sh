@@ -30,7 +30,13 @@ req() { curl -sS -m 60 -o "$BODY" -w '%{http_code}' -H @"$HDR" "$@"; }
 if [ "$SLUG" = "pika" ]; then
   V="$(tr -d '[:space:]' < "$HERE/../VERSION")"
   if gh release view "v$V" -R Percona-Lab/PIKA >/dev/null 2>&1; then
-    gh release upload "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" --clobber -R Percona-Lab/PIKA >/dev/null
+    # Already released: leave its files alone. Replacing a file resets its GitHub download count (the stats page's
+    # numbers) and changes the checksum installed copies expect. REUPLOAD=1 replaces them on purpose.
+    if [ "${REUPLOAD:-}" = "1" ]; then
+      gh release upload "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" --clobber -R Percona-Lab/PIKA >/dev/null
+    else
+      echo "release v$V exists: files left as they are (REUPLOAD=1 to replace them)"
+    fi
   else
     gh release create "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" -R Percona-Lab/PIKA \
       --title "PIKA $V" --notes "$(jq -r '.changelog[0] | ((.features // []) + (.fixes // [])) | map("- " + .) | join("\n")' "$HERE/build/latest.json")" >/dev/null
