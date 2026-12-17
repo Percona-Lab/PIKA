@@ -29,17 +29,17 @@ req() { curl -sS -m 60 -o "$BODY" -w '%{http_code}' -H @"$HDR" "$@"; }
 # The public release first: installed copies update from it (anonymous download, no sign-in).
 if [ "$SLUG" = "pika" ]; then
   V="$(tr -d '[:space:]' < "$HERE/../VERSION")"
-  if gh release view "v$V" -R Percona-Lab/pika >/dev/null 2>&1; then
-    gh release upload "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" --clobber -R Percona-Lab/pika >/dev/null
+  if gh release view "v$V" -R Percona-Lab/PIKA >/dev/null 2>&1; then
+    gh release upload "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" --clobber -R Percona-Lab/PIKA >/dev/null
   else
-    gh release create "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" -R Percona-Lab/pika \
+    gh release create "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" -R Percona-Lab/PIKA \
       --title "PIKA $V" --notes "$(jq -r '.changelog[0] | ((.features // []) + (.fixes // [])) | map("- " + .) | join("\n")' "$HERE/build/latest.json")" >/dev/null
   fi
-  echo "release: https://github.com/Percona-Lab/pika/releases/tag/v$V"
+  echo "release: https://github.com/Percona-Lab/PIKA/releases/tag/v$V"
   # The move from pika-releases: copies on 2.21.0 look there, so the version that moves them is posted there too.
   if [ "$V" = "2.21.1" ] && ! gh release view "v$V" -R Percona-Lab/pika-releases >/dev/null 2>&1; then
     gh release create "v$V" "$HERE/build/pika.tar.gz" "$HERE/build/latest.json" -R Percona-Lab/pika-releases \
-      --title "PIKA $V" --notes "PIKA's releases have moved to https://github.com/Percona-Lab/pika/releases. This version moves installed copies there." >/dev/null
+      --title "PIKA $V" --notes "PIKA's releases have moved to https://github.com/Percona-Lab/PIKA/releases. This version moves installed copies there." >/dev/null
     echo "bridge: posted v$V to pika-releases"
   fi
 fi

@@ -85,9 +85,9 @@ a{color:var(--purt)}
 </main>
 <script>
 var RELEASES = {{RELEASES_JSON}};
-// Releases live in Percona-Lab/pika; 2.21.0 and the move to 2.21.1 were also posted to the old pika-releases repo.
+// Releases live in Percona-Lab/PIKA; 2.21.0 and the move to 2.21.1 were also posted to the old pika-releases repo.
 // Counts for the same version in both are added together.
-var GH = ["Percona-Lab/pika", "Percona-Lab/pika-releases"].map(function(r){
+var GH = ["Percona-Lab/PIKA", "Percona-Lab/pika-releases"].map(function(r){
   return fetch("https://api.github.com/repos/" + r + "/releases?per_page=100", {cache: "no-store"})
     .then(function(x){ if(!x.ok) throw x.status; return x.json(); });
 });
