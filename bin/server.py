@@ -1582,8 +1582,9 @@ class Handler(BaseHTTPRequestHandler):
                             ask[k] = prev[k]
             if body.get("screen"):                     # one still picture of Zoom's window, for this question only
                 ok, err = zoom_shot(ask["id"])
-                if not ok:
-                    return self._send(409, json.dumps({"error": err}).encode(), "application/json")
+                if not ok:                         # hidden: the page counts down so the user can switch to the share
+                    out = {"error": err, "hidden": err.startswith("The share is full screen on another desktop")}
+                    return self._send(409, json.dumps(out).encode(), "application/json")
                 ask["shot"] = 1
             past = str(body.get("session") or "")[:40]
             if past:                                   # asked from History, about that session

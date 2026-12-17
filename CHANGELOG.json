@@ -4,10 +4,10 @@
   "date": "2026-12-17",
   "features": [],
   "fixes": [
-   "Ask about the screen: when the share is full screen on another desktop, macOS doesn't let PIKA see it. PIKA now says so and how to fix it, instead of answering from the participant gallery."
+   "Ask about the screen: when the share is full screen on another desktop (where macOS doesn't let PIKA see it), PIKA counts down 5 seconds so you can switch to it, then takes the picture. If it still can't see the share, it says so and how to fix it, instead of answering from the participant gallery."
   ],
   "short": [
-   "Clear message when the share is on another desktop"
+   "A countdown to switch to a share on another desktop"
   ]
  },
  {

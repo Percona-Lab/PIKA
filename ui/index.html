@@ -492,6 +492,7 @@
   .chat-hint kbd { font: inherit; font-weight: 600; padding: 0 5px; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 4px; }
   .chat-hint .linkbtn { flex: none; }
   .ask-msg { flex-basis: 100%; margin: 0; font-size: var(--text-caption); color: var(--p-warnt, #e0a100); }
+  .ask-msg .ask-cancel { font-size: inherit; margin-left: 4px; }
   .ask-scope { display: inline-flex; border: 1px solid var(--p-hair2, var(--p-hair)); border-radius: 999px; padding: 2px; flex: none; }
   .ask-scope button { border: 0; background: transparent; color: var(--p-mu); font: inherit; font-size: var(--text-caption);
     padding: 4px 12px; border-radius: 999px; cursor: pointer; }
@@ -2839,19 +2840,33 @@ async function ask(text, scope) {
 }
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask($("ask-text").value); });
 $("ask-sum").addEventListener("click", () => ask("Summarize the meeting so far in a few bullets, then list action items with owners.", "full"));
-$("ask-shot").addEventListener("click", async () => {
+let shotCount = null;                               // the countdown while the user switches to the share's desktop
+$("ask-shot").addEventListener("click", () => {
+  if (shotCount) { shotCount.cancel(); return; }    // clicking again during the countdown cancels it
+  shoot(false);
+});
+async function shoot(retry) {
   const b = $("ask-shot"), msg = $("ask-msg");
   b.disabled = true; b.classList.add("busy"); msg.hidden = true;
+  let hidden = false, t = "Couldn't take the picture of Zoom's window.";
   try {
     const r = await post("/ask", {text: $("ask-text").value.trim(), scope: askScope, screen: true});
-    if (r.ok) $("ask-text").value = "";
-    else {
-      let t = "Couldn't take the picture of Zoom's window.";
-      try { t = (await r.json()).error || t; } catch (e) {}
-      msg.textContent = t; msg.hidden = false; setTimeout(() => { msg.hidden = true; }, t.length > 120 ? 20000 : 8000);
-    }
+    if (r.ok) { $("ask-text").value = ""; return; }
+    try { const j = await r.json(); t = j.error || t; hidden = !!j.hidden; } catch (e) {}
   } finally { b.disabled = false; b.classList.remove("busy"); }
-});
+  if (hidden && !retry) { countdown(); return; }   // the share is on a desktop that isn't showing: give time to switch
+  msg.replaceChildren(t); msg.hidden = false; setTimeout(() => { msg.hidden = true; }, t.length > 120 ? 20000 : 8000);
+}
+function countdown() {
+  const msg = $("ask-msg"); let n = 5, timer = 0;
+  const txt = el("span"), stop = el("button", "linkish ask-cancel", "Cancel"); stop.type = "button";
+  const draw = () => { txt.textContent = "The share is on another desktop. Switch to it: taking the picture in " + n + "… "; };
+  const end = () => { clearInterval(timer); shotCount = null; msg.hidden = true; $("ask-shot").classList.remove("counting"); };
+  shotCount = {cancel: end};
+  stop.addEventListener("click", end);
+  draw(); msg.replaceChildren(txt, stop); msg.hidden = false; $("ask-shot").classList.add("counting");
+  timer = setInterval(() => { n -= 1; if (n > 0) { draw(); return; } end(); shoot(true); }, 1000);
+}
 
 /* ---- transcript ---- */
 async function copyText(textPromise, b, label) {
