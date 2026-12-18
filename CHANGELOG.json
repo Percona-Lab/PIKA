@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.23.10",
+  "date": "2026-12-18",
+  "features": [
+   "Meeting notifications in the PIKA app have buttons: Join opens the meeting link straight away, and Get brief opens PIKA and writes the brief."
+  ],
+  "fixes": [],
+  "short": [
+   "Join and Get brief buttons on meeting notifications"
+  ]
+ },
+ {
   "version": "2.23.9",
   "date": "2026-12-17",
   "features": [],

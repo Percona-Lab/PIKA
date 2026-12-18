@@ -437,13 +437,33 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     }
 
     // Mac notifications for the page (a web view has no browser notifications of its own).
+    var notifyCats = Set<UNNotificationCategory>()   // notification button sets registered so far
     func notify(_ n: [String: Any]) {
         let c = UNMutableNotificationContent()
         c.title = String((n["title"] as? String ?? "PIKA").prefix(200))
         c.body = String((n["body"] as? String ?? "").prefix(600))
         c.sound = .default
         let tag = String((n["tag"] as? String ?? "").prefix(80))
-        c.userInfo = ["tag": tag]
+        var info: [String: Any] = ["tag": tag]
+        // Buttons (up to 2): {"id","title"}. "join" opens the meeting link right away; any other button
+        // opens PIKA and tells the page which one was pressed.
+        let acts = (n["actions"] as? [[String: Any]] ?? []).prefix(2).compactMap { a -> (String, String)? in
+            guard let i = a["id"] as? String, let t = a["title"] as? String, !i.isEmpty, !t.isEmpty else { return nil }
+            return (String(i.prefix(20)), String(t.prefix(30)))
+        }
+        if let u = n["url"] as? String, u.hasPrefix("https://"), u.count < 2000 { info["url"] = u }
+        if !acts.isEmpty {
+            let cat = "pika." + acts.map { $0.0 }.joined(separator: ".")
+            if !notifyCats.contains(where: { $0.identifier == cat }) {
+                let buttons = acts.map { a in
+                    UNNotificationAction(identifier: a.0, title: a.1, options: a.0 == "join" ? [] : [.foreground])
+                }
+                notifyCats.insert(UNNotificationCategory(identifier: cat, actions: buttons, intentIdentifiers: [], options: []))
+                UNUserNotificationCenter.current().setNotificationCategories(notifyCats)
+            }
+            c.categoryIdentifier = cat
+        }
+        c.userInfo = info
         let id = tag.isEmpty ? UUID().uuidString : tag
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
@@ -464,11 +484,22 @@ final class PIKAApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        let tag = r.notification.request.content.userInfo["tag"] as? String ?? ""
+        let info = r.notification.request.content.userInfo
+        let tag = info["tag"] as? String ?? ""
+        let action = r.actionIdentifier
+        if action == UNNotificationDismissActionIdentifier { done(); return }
+        if action == "join" {                         // Join: straight to the meeting, PIKA stays where it is
+            if let s = info["url"] as? String, s.hasPrefix("https://"), let u = URL(string: s) {
+                DispatchQueue.main.async { NSWorkspace.shared.open(u) }
+            }
+            done(); return
+        }
         DispatchQueue.main.async {
             NSApp.activate(ignoringOtherApps: true)
             self.window.makeKeyAndOrderFront(nil)
-            self.toPage(["tag": tag], "pikaNotifyClick")
+            var msg: [String: Any] = ["tag": tag]
+            if action != UNNotificationDefaultActionIdentifier { msg["action"] = action }
+            self.toPage(msg, "pikaNotifyClick")
         }
         done()
     }

@@ -1488,7 +1488,9 @@ if (APP_NOTIFY) {
     opts = opts || {};
     this.tag = String(opts.tag || Math.random().toString(36).slice(2)); this.onclick = null; this.close = () => {};
     shown.set(this.tag, this); if (shown.size > 50) shown.delete(shown.keys().next().value);
-    webkit.messageHandlers.pika.postMessage({notify: {title: String(title), body: String(opts.body || ""), tag: this.tag}});
+    this.onaction = null;                               // PIKA app only: buttons on the Mac notification
+    webkit.messageHandlers.pika.postMessage({notify: {title: String(title), body: String(opts.body || ""), tag: this.tag,
+      actions: (opts.actions || []).map((a) => ({id: String(a.action), title: String(a.title)})), url: opts.url ? String(opts.url) : ""}});
   };
   Object.defineProperty(N, "permission", {get: () => perm});
   N.requestPermission = () => new Promise((res) => { waiting.push(res); webkit.messageHandlers.pika.postMessage({notifyPermission: true}); });
@@ -1497,7 +1499,8 @@ if (APP_NOTIFY) {
     try { notifyOn = localStorage.getItem("pika-notify") === "1" && perm === "granted"; } catch (e) {}
     renderNotify();
   };
-  window.pikaNotifyClick = (r) => { const n = shown.get(r.tag); if (n && n.onclick) n.onclick(); };
+  window.pikaNotifyClick = (r) => { const n = shown.get(r.tag); if (!n) return;
+    if (r.action && n.onaction) n.onaction(r.action); else if (n.onclick) n.onclick(); };
   window.Notification = N;
   webkit.messageHandlers.pika.postMessage({notifyStatus: true});
 }
@@ -3840,10 +3843,13 @@ function setBrief(b) {
   }
   if (b.new && o && !POP && "Notification" in window && Notification.permission === "granted") {
     try {
+      const acts = [...(o.video ? [{action: "join", title: "Join"}] : []), {action: "brief", title: "Get brief"}];
       const n = new Notification("Meeting at " + clock(o.start) + ": " + (o.title || "on your calendar"),
-                                 {body: "Click for a brief from Claude: who's coming and what to raise.", tag: "brief-" + o.id,
-                                  icon: "/ui/icons/icon-192.png", requireInteraction: true});
+                                 {body: (o.video ? "Join, or get" : "Click for") + " a brief from Claude: who's coming and what to raise.",
+                                  tag: "brief-" + o.id, icon: "/ui/icons/icon-192.png", requireInteraction: true,
+                                  actions: acts, url: o.video || ""});
       n.onclick = () => { window.focus(); n.close(); getBrief(o.id); };
+      n.onaction = (a) => { if (a === "brief") { window.focus(); getBrief(o.id); } };   // Join is opened by the app itself
     } catch (e) {}
   }
   // Settings
