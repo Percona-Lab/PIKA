@@ -1,10 +1,20 @@
 # PIKA
 
-**P**rivate, **I**n-the-moment **K**nowledge **A**ssistant.
+**P**erconian's **I**nstantaneous **K**nowledge **A**ssistant.
 
 Calls, in-person conversations and dictation become text on your Mac, and Claude
 puts advice on screen beside them while you talk. Speech-to-text runs locally
 with sherpa-onnx; no audio is ever saved and nothing leaves the Mac.
+
+## Why a pika?
+
+Climb above the tree line and you'll often hear a pika before you see one. It's a
+small, round-eared cousin of the rabbit that lives in rock fields high in the
+mountains. Pikas keep watch from the boulders and whistle a warning when something
+matters, and they spend the summer gathering hay into piles to see them through
+the winter. PIKA does the same for your calls: it listens, speaks up when it's
+useful, and keeps what you gather on your own Mac. It shares the mountains with
+the Percona G.O.A.T.
 
 **Internal use only.** PIKA is built for Percona's own internal calls and meetings.
 Do not use it on customer, partner or other external calls.
