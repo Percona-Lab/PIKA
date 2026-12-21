@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.25.1",
+  "date": "2026-12-21",
+  "features": [],
+  "fixes": [
+   "Groundwork: PIKA can check attendee domains against the AI opt-out list on Percona's data catalog gateway. Off until the gateway's check is live; when on, any doubt (an error, a timeout, a denial) means PIKA doesn't transcribe and sends nothing about that meeting to Claude."
+  ],
+  "short": [
+   "Opt-out check through the data gateway (off for now)"
+  ]
+ },
+ {
   "version": "2.25.0",
   "date": "2026-12-21",
   "features": [

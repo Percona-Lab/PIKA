@@ -855,10 +855,11 @@ def gate_customer(refresh=False):
 
 
 def gate_optout(refresh=False):
-    """A call under way with a customer who opted out of AI on the invite, or None."""
+    """A call under way with a customer who opted out of AI on the invite, or None. Without
+    refresh it runs inside the capture lock: cached calendar and cached gateway verdicts only."""
     try:
         cal = calendar() if refresh else CAL
-        return retention.optout_now(cal.get("events") or []) if cal.get("access") == "granted" else None
+        return retention.optout_now(cal.get("events") or [], cached_only=not refresh) if cal.get("access") == "granted" else None
     except Exception:                                # noqa: BLE001
         return None
 
@@ -872,10 +873,15 @@ def gate_hold_at_start():
 
 
 def gate_view():
+    import optout_gateway
     o = retention.optout()
+    gw = None
+    if optout_gateway.enabled():
+        st = optout_gateway.STATUS
+        gw = {"ok": st["ok"], "error": st["error"], "t": st["t"]}
     return {"state": GATE["state"], "title": GATE["title"], "why": GATE["why"],
             "days": retention.conf()["customer_days"],
-            "optout": {"n": len(o["domains"]), "updated": o["updated"]} if o else None}
+            "optout": {"n": len(o["domains"]) if o else 0, "updated": o["updated"] if o else None, "gateway": gw} if (o or gw) else None}
 
 
 def gate_tick(sup):
@@ -893,7 +899,7 @@ def gate_tick(sup):
     cur = sessions.load().get("current")
     if cur:
         retention.mark_customer(cur)                 # its transcript gets Clari's retention
-    if gate_optout():                                # opted out of AI: never, Clari or not
+    if gate_optout(refresh=True):                    # opted out of AI: never, Clari or not
         if cur:
             retention.mark_optout(cur)
         if not paused:

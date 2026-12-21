@@ -128,26 +128,39 @@ def domains_in(text):
     return {re.sub(r"^www\.", "", m.group(1).lower()) for m in DOMAIN.finditer(str(text)) if not m.group(1)[0].isdigit()}
 
 
-def opted_out(e, ds=None):
-    """Does this event have anyone from an opted-out customer on the invite? Subdomains count."""
+def _me(e):
+    return next((str(p.get("email") or "") for p in e.get("attendees") or [] if p.get("me") and p.get("email")), "")
+
+
+def opted_out(e, ds=None, cached_only=False):
+    """Is anyone from an opted-out customer on the invite? The local list (subdomains count) and,
+    when it's switched on, the data catalog gateway, which fails closed: an error is a yes.
+    cached_only: no network (inside the capture lock); no verdict yet counts as a yes."""
+    ext = external(e)
+    if not ext:
+        return False
     if ds is None:
         o = optout()
         ds = o["domains"] if o else []
-    if not ds:
-        return False
-    for em in external(e):
+    for em in ext:
         dom = em.rsplit("@", 1)[1]
         if any(dom == d or dom.endswith("." + d) for d in ds):
             return True
+    try:
+        import optout_gateway
+        if optout_gateway.enabled():
+            return optout_gateway.check([em.rsplit("@", 1)[1] for em in ext], _me(e), cached_only=cached_only)["blocked"]
+    except Exception:                       # noqa: BLE001  - can't check means don't transcribe
+        return True
     return False
 
 
-def optout_now(events, now=None):
+def optout_now(events, now=None, cached_only=False):
     """An event under way now with an opted-out customer on it, or None."""
     o = optout()
     ds = o["domains"] if o else []
-    for e in events_now(events, now) if ds else []:
-        if opted_out(e, ds):
+    for e in events_now(events, now):
+        if opted_out(e, ds, cached_only=cached_only):
             return e
     return None
 

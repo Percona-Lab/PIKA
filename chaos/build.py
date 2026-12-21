@@ -10,7 +10,7 @@ files = [("install.sh", H / "chaos/pkg/install.sh"), ("README.md", H / "chaos/pk
          ("skill/SKILL.md", H / "skill/SKILL.md"),
          ("VERSION", H / "VERSION"), ("CHANGELOG.json", H / "CHANGELOG.json"),
          ("LICENSE", H / "LICENSE"), ("NOTICE", H / "NOTICE")]
-for n in ("capture.py", "server.py", "sessions.py", "archive.py", "retention.py", "zoom_import.py", "advise-feed.py", "advisor.py", "connectors.py", "usage.py", "search.py", "mcp_server.py", "names.py", "register_mcp.py", "vocabulary.py", "updater.py", "card.py", "tasks.py", "embed.swift", "system-audio.swift", "meeting-watch.swift", "zoom-speakers.swift", "pika-access.swift", "zoom-shot.swift", "pika-calendar.swift",
+for n in ("capture.py", "server.py", "sessions.py", "archive.py", "retention.py", "optout_gateway.py", "zoom_import.py", "advise-feed.py", "advisor.py", "connectors.py", "usage.py", "search.py", "mcp_server.py", "names.py", "register_mcp.py", "vocabulary.py", "updater.py", "card.py", "tasks.py", "embed.swift", "system-audio.swift", "meeting-watch.swift", "zoom-speakers.swift", "pika-access.swift", "zoom-shot.swift", "pika-calendar.swift",
           "pika-app.swift", "install-app.sh"):
     files.append((f"bin/{n}", H / "bin" / n))
 import subprocess

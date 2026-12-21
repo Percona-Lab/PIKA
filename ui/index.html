@@ -2948,9 +2948,12 @@ function gateText() {
 }
 function optoutDraw(o) {
   if (!$("optout-cap")) return;
-  $("optout-cap").textContent = o ? "AI opt-out list: " + o.n + " customer domains, updated " + fmtDay(o.updated) + ". PIKA never transcribes their calls."
-                                  : "AI opt-out list: not set up yet, so PIKA can't skip customers who opted out of AI.";
-  $("optout-cap").classList.toggle("warn", !o);
+  const gw = o && o.gateway;
+  $("optout-cap").textContent = gw ? (gw.ok === false ? "AI opt-out check: can't reach the data gateway (" + gw.error + "), so PIKA won't transcribe customer calls until it can."
+                                                     : "AI opt-out check: on, through the data gateway. PIKA never transcribes calls with customers who opted out.")
+    : o && o.n ? "AI opt-out list: " + o.n + " customer domains, updated " + fmtDay(o.updated) + ". PIKA never transcribes their calls."
+    : "AI opt-out list: not set up yet, so PIKA can't skip customers who opted out of AI.";
+  $("optout-cap").classList.toggle("warn", !o || (gw && gw.ok === false) || (!gw && !o.n));
 }
 function retDraw(c) {
   if (c && c.gate && "optout" in c.gate) optoutDraw(c.gate.optout);
