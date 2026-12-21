@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.24.3",
+  "date": "2026-12-21",
+  "features": [
+   "Live advice knows your PACK memory, if you use PACK. Every advice run gets the index of your memory (titles and one-line descriptions), and asks, briefs and task reading can open and search entries. Read only: PIKA never changes your memory."
+  ],
+  "fixes": [],
+  "short": [
+   "Advice reads your PACK memory"
+  ]
+ },
+ {
   "version": "2.24.2",
   "date": "2026-12-21",
   "features": [

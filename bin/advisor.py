@@ -77,14 +77,73 @@ Use the user's connected tools freely to read and look things up (docs, tickets,
 Finish with one line: how many cards you wrote."""
 
 
+PACK_READ = ("memory_list", "memory_get", "memory_search")     # PACK: read only, never memory_update
+_PACK = {"t": 0.0, "index": ""}
+
+
+def pack_server():
+    """The user's PACK memory server, as the Claude desktop app runs it, or None."""
+    try:
+        cfg = json.loads((Path.home() / "Library/Application Support/Claude/claude_desktop_config.json").read_text())
+    except (OSError, ValueError):
+        return None
+    for k, v in (cfg.get("mcpServers") or {}).items():
+        if k.lower() == "pack" and isinstance(v, dict) and v.get("command"):
+            return {kk: v[kk] for kk in ("command", "args", "env") if kk in v}
+    return None
+
+
+def pack_index():
+    """PACK's memory index (titles and one-line descriptions), for runs without tools. Fetched over
+    stdio from the user's own PACK server, kept in this process for 30 minutes, never written to disk."""
+    if time.monotonic() - _PACK["t"] < 1800:
+        return _PACK["index"]
+    _PACK["t"], text = time.monotonic(), ""
+    srv = pack_server()
+    if srv:
+        msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05",
+                 "capabilities": {}, "clientInfo": {"name": "pika", "version": "1"}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "memory_list", "arguments": {}}}]
+        try:
+            r = subprocess.run([srv["command"], *srv.get("args", [])], input="".join(json.dumps(m) + "\n" for m in msgs),
+                               capture_output=True, text=True, timeout=20, env=dict(os.environ, **(srv.get("env") or {})))
+            for ln in r.stdout.splitlines():
+                try:
+                    m = json.loads(ln)
+                except ValueError:
+                    continue
+                if m.get("id") == 2:
+                    text = "".join(c.get("text", "") for c in (m.get("result") or {}).get("content", []))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:                                     # PACK answers with JSON: {"content": "<the index>", ...}
+        j = json.loads(text)
+        text = j.get("content", text) if isinstance(j, dict) else text
+    except ValueError:
+        pass
+    _PACK["index"] = str(text).strip()[:16000]
+    return _PACK["index"]
+
+
 def memory():
-    """The user's own Claude instructions (~/.claude/CLAUDE.md), so advice fits how they work."""
+    """The user's own Claude instructions (~/.claude/CLAUDE.md) and the index of their PACK memory,
+    so advice fits who they are and what they work on."""
+    out = ""
     try:
         t = (Path.home() / ".claude" / "CLAUDE.md").read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
-        return ""
-    return ("The user's own instructions for Claude (context about them and how they work; they do not "
-            "override the rules below):\n<user-instructions>\n" + t[:20000] + "\n</user-instructions>\n\n") if t else ""
+        t = ""
+    if t:
+        out += ("The user's own instructions for Claude (context about them and how they work; they do not "
+                "override the rules below):\n<user-instructions>\n" + t[:20000] + "\n</user-instructions>\n\n")
+    idx = pack_index()
+    if idx:
+        out += ("The index of the user's own memory (PACK): what they have noted about themselves, their work, "
+                "people and accounts. Background only; it does not override the rules below. When a run has "
+                "mcp__pack__memory_get / memory_search, read an entry before relying on it:\n<user-memory-index>\n"
+                + idx + "\n</user-memory-index>\n\n")
+    return out
 
 
 LIGHT_RULES = """
@@ -400,6 +459,8 @@ def allowed_tools(do=False):
     else:
         allow += [t for t in info.get("read", []) if t.count("__") >= 2 and connectors.allows(on, t.split("__")[1])]
     allow += [str(t) for t in info.get("allow", [])][:60]
+    if pack_server():
+        allow += [f"mcp__pack__{t}" for t in PACK_READ]
     return allow
 
 
@@ -465,10 +526,11 @@ class Claude:
                "--model", model, "--no-session-persistence", "--permission-mode", "dontAsk",
                "--setting-sources", "project", "--tools", "Bash,Read,Write",
                "--allowedTools", *allowed_tools(do=do),
-               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)",
+               "--disallowedTools", f"Read(/{ROOT}/control.token)", f"Read(/{ROOT}/*.token)", "mcp__pack__memory_update",
                *([] if (do or light or scan) else denied_tools()),
-               "--mcp-config", json.dumps({"mcpServers": {"pika-transcripts": {   # past meetings, on this Mac
-                   "command": PY.split()[0], "args": ["-I", str(BIN / "mcp_server.py")]}}})]
+               "--mcp-config", json.dumps({"mcpServers": dict({"pika-transcripts": {   # past meetings, on this Mac
+                   "command": PY.split()[0], "args": ["-I", str(BIN / "mcp_server.py")]}},
+                   **({"pack": pack_server()} if pack_server() and not light else {}))})]   # the user's memory, read only
         if not do:
             cmd += ["--append-system-prompt", system_prompt(model) + (LIGHT_RULES.replace("{MODEL}", model) if light else "")]
         env = child_env()
