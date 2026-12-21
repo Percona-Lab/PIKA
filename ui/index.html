@@ -883,6 +883,7 @@ body.ta-dragging, body.ta-dragging * { cursor: grabbing !important; user-select:
 .ta-snip { font-size: 13px; color: var(--p-mu); }
 .ta-opts { margin-top: auto; padding: 16px 6px 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--p-hair); }
 .ta-sw { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.ta-hidden { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: var(--p-mu); }
 .ta-sw small { display: block; font-size: 11px; color: var(--p-mu); margin-top: 2px; line-height: 1.35; }
 .ta-main { overflow-y: auto; padding: 28px 36px 60px; }
 .ta-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -1921,7 +1922,7 @@ function addCard(c, pending, fresh) {
 
 
 /* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
-const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-mine") === "1", rows: [], today: "", mode: null,
+const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-others") !== "1",   // others' tasks hidden unless shown rows: [], today: "", mode: null,
             scans: {}, scanning: [], candidates: [], trash: [], tidy: {}, editing: "", loaded: false,
             sessions: [], tab: "summary", open: new Set(JSON.parse(localStorage.getItem("pika-tk-open") || "[]")), detail: {}};
 const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
@@ -2004,10 +2005,15 @@ function tkNav() {
   sel.addEventListener("change", () => tkSetMode(sel.value));
   mode.append(sel); opts.append(mode);
   const l = el("label", "ta-sw"); const c = document.createElement("input");
-  c.type = "checkbox"; c.className = "toggle toggle-sm"; c.checked = TK.mineOnly;
-  c.addEventListener("change", () => { TK.mineOnly = c.checked; localStorage.setItem("pika-tk-mine", c.checked ? "1" : "0"); tkBadge(); tkDraw(); });
-  const t = el("span", null, "Only mine"); t.append(el("small", null, "Hide items noted as someone else's")); l.append(c, t); opts.append(l);
+  c.type = "checkbox"; c.className = "toggle toggle-sm"; c.checked = !TK.mineOnly; c.id = "tk-others";
+  c.addEventListener("change", () => tkShowOthers(c.checked));
+  const t = el("span", null, "Show others' tasks"); t.append(el("small", null, "Action items Claude noted for someone else on the call")); l.append(c, t); opts.append(l);
   side.append(opts);
+}
+function tkShowOthers(on) {
+  TK.mineOnly = !on; localStorage.setItem("pika-tk-others", on ? "1" : "0");
+  if ($("tk-others")) $("tk-others").checked = on;
+  tkBadge(); tkDraw();
 }
 let tkTimer = 0;
 function tkPoll() {                                   // while Claude reads calls, check back until it's done
@@ -2122,6 +2128,10 @@ function tkDraw() {
       f.addEventListener("click", () => { f.disabled = true; tkScan(TK.call); });
       head.append(f);
     } }
+  { const hid = TK.mineOnly && !["trash", "review", "calls"].includes(TK.view) ? TK.rows.filter((t) => t.mine === false && (!TK.call || t.session === TK.call) &&
+      (TK.call ? true : TK.view === "logbook" ? t.done : !t.done && (TK.view === "today" ? t.today : TK.view === "upcoming" ? t.due && !t.today : true))).length : 0;
+    if (hid) { const h = el("p", "ta-hidden", hid + (hid === 1 ? " task" : " tasks") + " for others hidden. ");
+      const b = el("button", "linkbtn", "Show"); b.type = "button"; b.addEventListener("click", () => tkShowOthers(true)); h.append(b); head.append(h); } }
   if (!TK.call && ["today", "upcoming", "anytime", "review"].includes(TK.view)) {   // Find tasks and Tidy up, where you look first
     const tools = el("div", "ta-tools"); tools.append(tkScanBox(), tkTidyBox()); head.append(tools); }
   main.replaceChildren(head);

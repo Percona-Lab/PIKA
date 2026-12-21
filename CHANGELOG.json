@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.24.2",
+  "date": "2026-12-21",
+  "features": [
+   "Others' tasks are hidden by default. Each list says how many are hidden, with a Show link, and \"Show others' tasks\" in the Tasks sidebar brings them back."
+  ],
+  "fixes": [],
+  "short": [
+   "Others' tasks hidden by default"
+  ]
+ },
+ {
   "version": "2.24.1",
   "date": "2026-12-21",
   "features": [
