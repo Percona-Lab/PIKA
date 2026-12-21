@@ -556,6 +556,7 @@
              text-decoration: underline; text-underline-offset: 3px; }
   .sb-arch .err { color: var(--p-badt); }
   .ret-row { display: flex; align-items: center; gap: 6px; font-size: var(--text-caption); color: var(--p-mu); }
+  #optout-cap.warn { color: var(--p-warnt); }
   .ret-n { width: 64px; height: 28px; padding: 0 6px; font-size: var(--text-caption); }
   .zoom-box { background: var(--p-well); border: 1px solid var(--p-hair); border-radius: 8px; padding: 14px 16px;
               margin-bottom: var(--spacing-6); display: flex; flex-direction: column; gap: 8px; }
@@ -1204,6 +1205,7 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
           <div class="menu-row ret-row" title="A customer call has someone outside your company on the invite. PIKA listens only while Clari's notetaker is on the call, and deletes the transcript after this many days. Set it to match Clari's retention."><span>Customer calls: delete after</span><input class="input ret-n" type="number" min="1" max="3650" id="ret-cust" aria-label="Days to keep customer-call transcripts"><span>days</span></div>
           <div class="menu-row ret-row" title="Internal calls: delete transcripts after this many days, to match Zoom's retention. 0 keeps them."><span>Internal calls: delete after</span><input class="input ret-n" type="number" min="0" max="3650" id="ret-int" aria-label="Days to keep internal-call transcripts (0 keeps them)"><span>days</span></div>
           <p class="menu-cap" id="ret-cap">Notes, advice and tasks are always kept. Only the word-for-word transcript goes.</p>
+          <p class="menu-cap" id="optout-cap" title="Customers who opted out of Percona's AI policy are never transcribed, even with Clari on the call. The check runs on this Mac; the list is never sent to Claude.">AI opt-out list: checking</p>
           <div class="menu-sep"></div>
           <button class="mi" id="vocab-btn" type="button" aria-label="Words PIKA should know" title="Words PIKA should know: your team's names and acronyms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M6 21h13v-3"/><path d="M9 7h6M9 10.5h4"/></svg><span>Words PIKA should know</span></button>
           <button class="mi" id="ver-setup" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg><span>Permissions</span></button>
@@ -2935,6 +2937,7 @@ function setRunning(on) {
 let paused = false;
 let GATE = {state: "", why: "", title: "", days: 30};   // customer calls follow Clari (server: retention.py)
 function gateText() {
+  if (GATE.state === "blocked") return "Customer call: a customer on this call opted out of AI, so PIKA won't transcribe it.";
   if (GATE.state === "waiting") {
     if (GATE.why === "no-names") return "Customer call: paused. PIKA can't see Zoom's participant list, so it can't check that Clari is on the call.";
     if (GATE.why === "left") return "Customer call: Clari left the call, so PIKA paused. It listens again if Clari comes back.";
@@ -2943,7 +2946,14 @@ function gateText() {
   if (GATE.state === "ok") return "Customer call: Clari is on, so PIKA is listening. The transcript is deleted after " + GATE.days + " days.";
   return "";
 }
+function optoutDraw(o) {
+  if (!$("optout-cap")) return;
+  $("optout-cap").textContent = o ? "AI opt-out list: " + o.n + " customer domains, updated " + fmtDay(o.updated) + ". PIKA never transcribes their calls."
+                                  : "AI opt-out list: not set up yet, so PIKA can't skip customers who opted out of AI.";
+  $("optout-cap").classList.toggle("warn", !o);
+}
 function retDraw(c) {
+  if (c && c.gate && "optout" in c.gate) optoutDraw(c.gate.optout);
   if (!c || !$("ret-cust")) return;
   if (document.activeElement !== $("ret-cust")) $("ret-cust").value = c.customer_days;
   if (document.activeElement !== $("ret-int")) $("ret-int").value = c.internal_days;
@@ -2957,7 +2967,7 @@ if ($("ret-cust")) {
       if (r && r.ok) retDraw(await r.json());
     });
 }
-function setGate(g) { GATE = Object.assign({state: "", why: "", title: "", days: 30}, g || {}); setPaused(paused); }
+function setGate(g) { GATE = Object.assign({state: "", why: "", title: "", days: 30}, g || {}); if ("optout" in GATE) optoutDraw(GATE.optout); setPaused(paused); }
 function setPaused(p) {
   paused = !!p;
   document.body.classList.toggle("paused-on", paused);
@@ -2968,8 +2978,8 @@ function setPaused(p) {
   if (paused) { m.textContent = gateText() || "Paused: nothing is being transcribed"; m.className = "meta paused"; }
   else if (GATE.state === "ok") { m.textContent = gateText(); m.className = "meta gate-ok"; }
   else if (m.classList.contains("paused") || m.classList.contains("gate-ok")) { m.textContent = ""; m.className = "meta"; }
-  b.disabled = paused && GATE.state === "waiting";   // Clari decides on a customer call
-  b.title = b.disabled ? "This is a customer call: PIKA listens only while Clari's notetaker is on it" : "";
+  b.disabled = paused && (GATE.state === "waiting" || GATE.state === "blocked");   // Clari (or the opt-out) decides
+  b.title = !b.disabled ? "" : GATE.state === "blocked" ? "A customer on this call opted out of AI" : "This is a customer call: PIKA listens only while Clari's notetaker is on it";
   for (const s of ["me", "them"]) if (paused) $("p-" + s).textContent = "";
 }
 $("pause").addEventListener("click", async () => {

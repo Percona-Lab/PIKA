@@ -5,6 +5,10 @@ On one, PIKA collects only while Clari's notetaker is on the Zoom call: Clari an
 handles consent, so PIKA listens exactly when Clari does (paused before it joins, and again if it
 is removed). Customer-call transcripts are deleted after Clari's retention period.
 
+AI opt-out: customers who opted out of Percona's AI policy are never transcribed, Clari or not.
+Their email domains are in ai-optout.json (0600), filled from the company's list. The check runs
+on this Mac only: the list and any match are never sent to Claude, logged, or shown by name.
+
 Internal calls keep their transcripts unless an internal period is set (to match Zoom's retention).
 
 What expires is the raw record: PIKA's transcript lines (speech and chat) and the imported Zoom
@@ -24,6 +28,7 @@ import sessions  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 CONF = ROOT / "retention.json"
+OPTOUT = ROOT / "ai-optout.json"      # {"domains": [...], "updated": iso, "source": "..."}
 LINES = ROOT / "lines.jsonl"
 UTC = datetime.timezone.utc
 
@@ -89,6 +94,62 @@ def events_now(events, now=None, early_min=10):
         if st and en and st - datetime.timedelta(minutes=early_min) <= now < en:
             out.append(e)
     return out
+
+
+# ---- AI opt-out ----
+
+DOMAIN = re.compile(r"(?im)(?:@|^|[\s,;\"'<(/])((?:[a-z0-9-]+\.)+[a-z]{2,})(?=$|[\s,;\"'>)/:])")
+
+
+def optout():
+    """The AI opt-out list: {"domains", "updated", "source"}, or None when it isn't set up."""
+    try:
+        d = json.loads(OPTOUT.read_text())
+        ds = [str(x).lower() for x in d.get("domains") or [] if x]
+        return {"domains": ds, "updated": d.get("updated"), "source": d.get("source", "")} if ds else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def optout_set(domains, source=""):
+    """Replace the list. Returns how many domains it holds. The company's own domains never count."""
+    own = [d.lower() for d in conf()["domains"]]
+    ds = sorted({d.strip().lower().lstrip("@").rstrip(".") for d in domains if d and str(d).strip()})
+    ds = [d for d in ds if re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", d) and not any(d == o or d.endswith("." + o) for o in own)]
+    fd = os.open(OPTOUT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps({"domains": ds, "source": str(source)[:200],
+                            "updated": sessions.iso(datetime.datetime.now(UTC))}))
+    return len(ds)
+
+
+def domains_in(text):
+    """Every email or web domain in a text or CSV export (email addresses and bare domains)."""
+    return {re.sub(r"^www\.", "", m.group(1).lower()) for m in DOMAIN.finditer(str(text)) if not m.group(1)[0].isdigit()}
+
+
+def opted_out(e, ds=None):
+    """Does this event have anyone from an opted-out customer on the invite? Subdomains count."""
+    if ds is None:
+        o = optout()
+        ds = o["domains"] if o else []
+    if not ds:
+        return False
+    for em in external(e):
+        dom = em.rsplit("@", 1)[1]
+        if any(dom == d or dom.endswith("." + d) for d in ds):
+            return True
+    return False
+
+
+def optout_now(events, now=None):
+    """An event under way now with an opted-out customer on it, or None."""
+    o = optout()
+    ds = o["domains"] if o else []
+    for e in events_now(events, now) if ds else []:
+        if opted_out(e, ds):
+            return e
+    return None
 
 
 def customer_now(events, now=None, domains=None):
@@ -262,6 +323,23 @@ def due(now=None, data=None):
     return out
 
 
+def mark_optout(sid):
+    """Note on the session that a customer on it opted out of AI: nothing from it goes to Claude
+    afterwards either (no Zoom transcript import, no task reading)."""
+    with sessions.LOCK:
+        data = sessions.load()
+        for s in data["sessions"]:
+            if s["id"] == sid and not s.get("optout"):
+                s["optout"] = True
+                sessions._write(data)
+                return True
+    return False
+
+
+def session_optout(sid):
+    return any(s["id"] == sid and s.get("optout") for s in sessions.load()["sessions"])
+
+
 def mark_customer(sid, title=""):
     """Note on the session that it's a customer call (its transcript gets Clari's period)."""
     with sessions.LOCK:
@@ -274,8 +352,22 @@ def mark_customer(sid, title=""):
     return False
 
 
+def _optout_cli(argv):
+    """retention.py optout-import FILE [--source NAME]: read domains and emails from a text or CSV
+    export of the AI opt-out list. Prints only the count, never the names."""
+    if not argv:
+        o = optout()
+        print(f"AI opt-out list: {len(o['domains'])} domains, updated {o['updated']}" if o else "AI opt-out list: not set up")
+        return
+    src = argv[argv.index("--source") + 1] if "--source" in argv else Path(argv[0]).name
+    n = optout_set(domains_in(Path(argv[0]).read_text(encoding="utf-8", errors="replace")), src)
+    print(f"AI opt-out list: {n} domains saved to {OPTOUT}")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "due":
+    if len(sys.argv) > 1 and sys.argv[1] in ("optout", "optout-import"):
+        _optout_cli(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "due":
         for sid, why in due():
             print(sid, why)
     else:

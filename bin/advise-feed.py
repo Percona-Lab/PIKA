@@ -108,6 +108,14 @@ def one_line(s):
     return " ".join(str(s).split())
 
 
+def optout(sid):
+    """Did a customer on this session opt out of AI? Then nothing of it goes to Claude."""
+    try:
+        return any(s.get("id") == sid and s.get("optout") for s in json.loads((ROOT / "sessions.json").read_text())["sessions"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def emit(s):
     sys.stdout.write(s + "\n")
     sys.stdout.flush()
@@ -158,7 +166,7 @@ while True:
     if running and not listening_since:
         listening_since, listening_t0 = utc_now(), now
     elif not running and listening_since:
-        if now - listening_t0 >= MIN_CALL:
+        if now - listening_t0 >= MIN_CALL and not optout(current_session()):
             emit(f"ZOOM session={current_session()} start={listening_since} end={utc_now()} auto")
         listening_since = None
 
@@ -169,6 +177,8 @@ while True:
 
     for q in asks.read():
         if q.get("kind") == "zoom":
+            if optout(q.get("session")):           # a customer on it opted out of AI
+                continue
             emit(f"ZOOM session={one_line(q.get('session', '?'))} start={one_line(q.get('start', ''))} "
                  f"end={one_line(q.get('end', ''))}")
             continue
@@ -177,6 +187,8 @@ while True:
             emit(f"TIDY id={one_line(q.get('id', '?'))} model={tm}")
             continue
         if q.get("kind") == "tasks":
+            if optout(q.get("session")):
+                continue
             emit(f"TASKS id={one_line(q.get('id', '?'))} session={one_line(q.get('session', '?'))}")
             continue
         if q.get("kind") == "brief":

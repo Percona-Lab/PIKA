@@ -1,5 +1,17 @@
 [
  {
+  "version": "2.25.0",
+  "date": "2026-12-21",
+  "features": [
+   "AI opt-out: when anyone from a customer who opted out of Percona's AI policy is on the invite, PIKA doesn't transcribe the call, even with Clari on, and Resume stays off. It also skips the Zoom transcript import, task reading and briefs for those meetings. The check runs on your Mac; the list and any match are never sent to Claude.",
+   "Settings shows whether the AI opt-out list is set up and how current it is."
+  ],
+  "fixes": [],
+  "short": [
+   "Customers who opted out of AI are never transcribed"
+  ]
+ },
+ {
   "version": "2.24.6",
   "date": "2026-12-21",
   "features": [],

@@ -854,15 +854,28 @@ def gate_customer(refresh=False):
         return None
 
 
+def gate_optout(refresh=False):
+    """A call under way with a customer who opted out of AI on the invite, or None."""
+    try:
+        cal = calendar() if refresh else CAL
+        return retention.optout_now(cal.get("events") or []) if cal.get("access") == "granted" else None
+    except Exception:                                # noqa: BLE001
+        return None
+
+
 def gate_hold_at_start():
-    """Start capture paused? A customer call is on and Clari's notetaker isn't seen yet.
-    Uses the cached calendar only: this runs inside the capture lock."""
-    return bool(MEETING.get("on") and gate_customer() and retention.clari_present(names._last_people[0]) is not True)
+    """Start capture paused? A customer call is on and Clari's notetaker isn't seen yet, or a
+    customer on the invite opted out of AI. Uses the cached calendar only: this runs inside the capture lock."""
+    if not MEETING.get("on"):
+        return False
+    return bool(gate_optout() or (gate_customer() and retention.clari_present(names._last_people[0]) is not True))
 
 
 def gate_view():
+    o = retention.optout()
     return {"state": GATE["state"], "title": GATE["title"], "why": GATE["why"],
-            "days": retention.conf()["customer_days"]}
+            "days": retention.conf()["customer_days"],
+            "optout": {"n": len(o["domains"]), "updated": o["updated"]} if o else None}
 
 
 def gate_tick(sup):
@@ -880,6 +893,17 @@ def gate_tick(sup):
     cur = sessions.load().get("current")
     if cur:
         retention.mark_customer(cur)                 # its transcript gets Clari's retention
+    if gate_optout():                                # opted out of AI: never, Clari or not
+        if cur:
+            retention.mark_optout(cur)
+        if not paused:
+            sup.pause(True)
+        if GATE["state"] != "blocked" or not GATE["held"]:
+            GATE.update(state="blocked", title="", why="", held=True, absent_since=None)
+            sup.broadcast(dict(gate_view(), type="gate"))
+        return
+    if GATE["state"] == "blocked":                   # the opted-out guest's event ended: decide afresh
+        GATE["state"] = ""
     present = retention.clari_present(names._last_people[0])
     why = ""
     if present:
@@ -1271,7 +1295,7 @@ def watch_calendar(sup):
                 for e in calendar()["events"]:
                     st = sessions.parse(e.get("start"))
                     if (st and -OFFER_LATE <= (st - now).total_seconds() <= OFFER_LEAD
-                            and is_meeting(e) and e["id"] not in seen):
+                            and is_meeting(e) and e["id"] not in seen and not retention.opted_out(e)):
                         _mark_seen(e["id"])
                         OFFER["event"] = e
                         sup.broadcast({"type": "brief", **brief_state(), "new": True})
@@ -1829,6 +1853,8 @@ class Handler(BaseHTTPRequestHandler):
                  next((x for x in calendar(refresh=True)["events"] if x.get("id") == eid), None) if eid else next_meeting())
             if not e:
                 return self._send(404, json.dumps({"error": "No upcoming meeting found in your calendar."}).encode(), "application/json")
+            if retention.opted_out(e):                 # the invite goes to Claude for a brief: not for these
+                return self._send(409, json.dumps({"error": "A customer on this meeting opted out of AI, so PIKA won't write a brief for it."}).encode(), "application/json")
             return self._send(200, json.dumps(request_brief(e)).encode(), "application/json")
         if u.path == "/brief/dismiss":
             OFFER["event"] = None
@@ -1990,6 +2016,10 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=reindex, daemon=True).start()   # build or drop vectors
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
         if u.path == "/pause":
+            if not body.get("on") and GATE["state"] in ("blocked", "waiting"):
+                msg = ("A customer on this call opted out of AI: PIKA won't transcribe it." if GATE["state"] == "blocked"
+                       else "Customer call: PIKA listens only while Clari's notetaker is on it.")
+                return self._send(409, json.dumps({"error": msg}).encode(), "application/json")
             if not SUP.pause(bool(body.get("on"))):
                 return self._send(409, b"not listening", "text/plain")
             return self._send(200, b'{"ok": true}', "application/json")
