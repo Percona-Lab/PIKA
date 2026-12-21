@@ -180,6 +180,69 @@ def purge(sid, why=""):
     return gone + (1 if had_zoom else 0)
 
 
+def _rewrite_jsonl(path, fn):
+    """Rewrite a JSONL file in place: fn(record) returns the record to keep (maybe changed) or None."""
+    try:
+        with open(path, "r+", encoding="utf-8") as f:
+            out, changed = [], 0
+            for ln in f.readlines():
+                try:
+                    r = json.loads(ln)
+                except ValueError:
+                    out.append(ln); continue
+                k = fn(dict(r))
+                if k is None or k != r:
+                    changed += 1
+                if k is not None:
+                    out.append(ln if k == r else json.dumps(k, ensure_ascii=False) + "\n")
+            if changed:
+                f.seek(0); f.writelines(out); f.truncate()
+            return changed
+    except FileNotFoundError:
+        return 0
+
+
+def delete_call(sid, everything=False):
+    """The user deletes a call. Always: PIKA's lines, the Zoom copy, the archive file, and the quotes
+    cards carry from the call. everything=True: also its cards, questions and tasks (the call is gone).
+    Returns counts."""
+    _, _, cards, asks = sessions.contents(sid)
+    card_ids = {c.get("id") for c in cards if c.get("id")}
+    ask_ids = {a.get("id") for a in asks if a.get("id")}
+    gone = purge(sid, "deleted by you")
+    if not everything:
+        def strip(c):
+            if c.get("id") in card_ids and c.get("ref"):
+                c.pop("ref", None)
+            return c
+        _rewrite_jsonl(sessions.CARDS, strip)
+        return {"transcript": gone, "cards": 0, "tasks": 0}
+    ncards = _rewrite_jsonl(sessions.CARDS, lambda c: None if c.get("id") in card_ids else c)
+    _rewrite_jsonl(sessions.ASKS, lambda a: None if a.get("id") in ask_ids else a)
+    ntasks = 0
+    try:
+        import tasks
+        with tasks.LOCK:
+            st = tasks._state()
+            for cid in card_ids:
+                st.pop(cid, None)
+            st.get("suggest", {}) and [st["suggest"].pop(cid, None) for cid in card_ids]
+            before = len(st["own"])
+            st["own"] = [o for o in st["own"] if o.get("session") != sid]
+            ntasks = before - len(st["own"]) + sum(1 for c in cards if c.get("kind") == "action")
+            tasks._save(st)
+    except Exception:                       # noqa: BLE001
+        pass
+    with sessions.LOCK:
+        data = sessions.load()
+        for x in data["sessions"]:
+            if x["id"] == sid:
+                x["deleted"] = x["expired"]
+                x["name"] = ""
+        sessions._write(data)
+    return {"transcript": gone, "cards": ncards, "tasks": ntasks}
+
+
 def due(now=None, data=None):
     """Sessions whose raw transcript is past its period: [(sid, why)]. The newest session never."""
     now = now or datetime.datetime.now(UTC)

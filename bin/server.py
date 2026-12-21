@@ -1897,6 +1897,27 @@ class Handler(BaseHTTPRequestHandler):
             SUP.next_name = sessions.clean_name(body.get("name", ""))
             SUP.broadcast({"type": "next-name", "name": SUP.next_name})
             return self._send(200, b'{"ok":true}', "application/json")
+        if u.path == "/sessions/delete":
+            sid, everything = str(body.get("id", "")), bool(body.get("everything"))
+            with SUP.lock:
+                live = SUP.proc is not None and SUP.proc.poll() is None
+                data = sessions.load()
+                if not any(x["id"] == sid for x in data["sessions"]):
+                    return self._send(404, b"no such session", "text/plain")
+                if live and sid == data["current"]:
+                    return self._send(409, json.dumps({"error": "Stop listening before you delete this call."}).encode(), "application/json")
+                n = retention.delete_call(sid, everything)
+            reindex()
+            try:
+                import search
+                import sqlite3
+                c = sqlite3.connect(search.DB); c.execute("VACUUM"); c.close()
+            except Exception:                            # noqa: BLE001
+                pass
+            archive.sync()
+            print(f"[pika] deleted call {sid} ({'everything' if everything else 'transcript'})", file=sys.stderr, flush=True)
+            SUP.broadcast({"type": "deleted", "session": sid, "everything": everything})
+            return self._send(200, json.dumps(dict(n, ok=True)).encode(), "application/json")
         if u.path == "/sessions/rename":
             entry = sessions.rename(str(body.get("id", "")), body.get("name", ""))
             if not entry:

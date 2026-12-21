@@ -653,6 +653,13 @@
   .det-name { margin: 0 0 4px; }
   .det-meta { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 var(--spacing-4); }
   .det-actions { display: flex; gap: var(--spacing-3); flex-wrap: wrap; margin-bottom: var(--spacing-6); }
+  .det-del { color: var(--p-badt); }
+  .det-del-all { background: var(--p-badt); color: var(--p-bg); border-color: transparent; }
+  .det-delbox { border: 1px solid var(--p-badt); border-radius: 8px; padding: 12px 14px 4px; margin-bottom: var(--spacing-6); font-size: var(--text-caption); }
+  .det-delbox p { margin: 0 0 10px; }
+  .det-delbox .det-actions { margin-bottom: 8px; }
+  .det-delbox .det-delnote { color: var(--p-mu); }
+  .det-gone { font-size: var(--text-caption); color: var(--p-mu); margin: 0 0 var(--spacing-4); }
   .det-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--p-mu);
            margin: var(--spacing-6) 0 var(--spacing-3); }
   .det-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -3435,8 +3442,34 @@ async function openSession(id) {
   const dl = el("a", "btn btn-ghost btn-sm", "Download transcript");
   dl.href = "/transcript?download=1&session=" + encodeURIComponent(id);
   dl.style.textDecoration = "none";
-  acts.append(copy, dl);
+  const del = el("button", "btn btn-ghost btn-sm det-del", "Delete call");
+  del.type = "button";
+  acts.append(copy, dl, del);
   frag.append(acts);
+  if (sess.expired) frag.append(el("p", "det-gone", "The transcript was deleted " + fmtDay(sess.expired) +
+    (sess.expired_why ? " (" + sess.expired_why + ")" : "") + ". Notes, advice and tasks are kept."));
+  const delBox = el("div", "det-delbox"); delBox.hidden = true;
+  delBox.append(el("p", null, "Delete this call? This can't be undone."));
+  const delRow = el("div", "det-actions");
+  const mk = (label, everything, cls) => {
+    const b = el("button", "btn btn-sm " + cls, label); b.type = "button";
+    b.addEventListener("click", async () => {
+      delRow.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      const r = await post("/sessions/delete", {id, everything});
+      if (r && r.ok) { everything ? openHistory() : openSession(id); if (everything || TK.rows) loadTasks().then(tkDraw).catch(() => {}); return; }
+      let msg = "Couldn't delete this call.";
+      try { msg = (await r.json()).error || msg; } catch (e) { /* plain text */ }
+      delBox.querySelector("p").textContent = msg;
+      delRow.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+    });
+    return b;
+  };
+  const cancel = el("button", "btn btn-ghost btn-sm", "Cancel"); cancel.type = "button";
+  cancel.addEventListener("click", () => { delBox.hidden = true; del.disabled = false; });
+  delRow.append(mk("Delete transcript, keep tasks", false, "btn-ghost det-del"), mk("Delete everything, tasks too", true, "det-del-all"), cancel);
+  delBox.append(delRow, el("p", "det-delnote", "Either way, PIKA's transcript, the Zoom copy, and its file in your archive folder go. \"Everything\" also removes the advice, notes, questions and tasks from this call."));
+  del.addEventListener("click", () => { delBox.hidden = false; del.disabled = true; });
+  frag.append(delBox);
   frag.append(askPastBox(sess, kept, detAsks || []));
   frag.append(zoomBox(sess, zoom, zoomAsked));
   if (cards.length) {
@@ -3582,6 +3615,12 @@ function apply(ev) {
     return;
   }
   if (ev.type === "next-name") { nextName = ev.name || ""; renderHeader(); return; }
+  if (ev.type === "deleted" || ev.type === "expired") {
+    if (!$("drawer").hidden && drawerView === "list") openHistory();
+    else if (!$("drawer").hidden && ev.type === "deleted" && drawerView === ev.session && !ev.everything) openSession(ev.session);
+    if (TK.rows) loadTasks().then(tkDraw).catch(() => {});
+    return;
+  }
   if (ev.type === "session-renamed") {
     const ts = TK.sessions && TK.sessions.find((x) => x.id === ev.id);
     if (ts) { ts.name = ev.name; if (POP === "tasks" && !(document.activeElement || {}).classList?.contains("ta-hname")) tkDraw(); }

@@ -1,5 +1,18 @@
 [
  {
+  "version": "2.24.1",
+  "date": "2026-12-21",
+  "features": [
+   "Delete a call from History. Choose \"Delete transcript, keep tasks\" (the transcript, the Zoom copy and the archive file go; advice and tasks stay, without quotes from the call) or \"Delete everything, tasks too\". Useful when a customer asks for a recording to be removed."
+  ],
+  "fixes": [
+   "A call whose transcript expired says so in History."
+  ],
+  "short": [
+   "Delete a call from History"
+  ]
+ },
+ {
   "version": "2.24.0",
   "date": "2026-12-21",
   "features": [
