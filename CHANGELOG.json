@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.24.5",
+  "date": "2026-12-21",
+  "features": [],
+  "fixes": [
+   "Fixed a slip in 2.24.2 that left the task list's starting state incomplete, which could break the Tasks badge or list before tasks first loaded."
+  ],
+  "short": [
+   "Tasks fix"
+  ]
+ },
+ {
   "version": "2.24.4",
   "date": "2026-12-21",
   "features": [],

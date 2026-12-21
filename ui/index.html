@@ -1922,7 +1922,8 @@ function addCard(c, pending, fresh) {
 
 
 /* ---- Tasks: a to-do list fed by your calls, in its own window (?view=tasks) ---- */
-const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-others") !== "1",   // others' tasks hidden unless shown rows: [], today: "", mode: null,
+// mineOnly: others' tasks are hidden unless shown
+const TK = {view: "today", call: "", mineOnly: localStorage.getItem("pika-tk-others") !== "1", rows: [], today: "", mode: null,
             scans: {}, scanning: [], candidates: [], trash: [], tidy: {}, editing: "", loaded: false,
             sessions: [], tab: "summary", open: new Set(JSON.parse(localStorage.getItem("pika-tk-open") || "[]")), detail: {}};
 const tkDate = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
