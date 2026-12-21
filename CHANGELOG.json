@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.24.4",
+  "date": "2026-12-21",
+  "features": [],
+  "fixes": [
+   "Live advice costs about half as much on a talkative call. Questions heard on the call used to load every connector (about 450k tokens each, most ending with no card). They now go through the quick run, which answers what it knows and hands only real look-ups to a run with your connectors."
+  ],
+  "short": [
+   "Live advice uses about half the limits"
+  ]
+ },
+ {
   "version": "2.24.3",
   "date": "2026-12-21",
   "features": [
