@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.24.6",
+  "date": "2026-12-21",
+  "features": [],
+  "fixes": [
+   "Claude Code kept copies of whole transcripts it read for PIKA (its saved tool output) and never removed them, so they outlived expiry and Delete call. PIKA now deletes them when each advice run ends, sweeps any older ones at start, and removes leftovers from runs that crashed."
+  ],
+  "short": [
+   "No transcript copies left behind by Claude Code"
+  ]
+ },
+ {
   "version": "2.24.5",
   "date": "2026-12-21",
   "features": [],

@@ -516,6 +516,36 @@ def child_env():
             if not k.startswith(("CLAUDE_CODE", "CLAUDECODE", "ANTHROPIC_", "MCP_", "ENABLE_CLAUDEAI"))} | {"PIKA_ADVISOR": "1"}
 
 
+def cc_dir():
+    """Where Claude Code keeps files for runs started in WORK. It saves large tool output there
+    (whole transcripts, when a run reads a call) even with --no-session-persistence."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(WORK))
+
+
+def scrub_cc(sid=None, older=None):
+    """Delete Claude Code's leftovers for PIKA's runs: one run's folder (sid), folders untouched for
+    `older` seconds, or everything. Transcript copies must not outlive PIKA's own expiry and deletion."""
+    import shutil
+    d = cc_dir()
+    if not d.name.endswith("-advisor-work") or not d.is_dir():
+        return 0
+    n = 0
+    for x in list(d.iterdir()):
+        try:
+            if sid is None and older is None:
+                go = True                                    # everything (no run is alive)
+            elif sid and x.name in (sid, f"{sid}.jsonl"):
+                go = True                                    # the run that just ended
+            else:
+                go = older is not None and time.time() - x.stat().st_mtime >= older   # a crashed run's
+            if go:
+                shutil.rmtree(x) if x.is_dir() else x.unlink()
+                n += 1
+        except OSError:
+            pass
+    return n
+
+
 class Claude:
     """One streaming Claude Code process. Streaming mode (what the Agent SDK uses)
     loads the user's claude.ai connectors; plain `claude -p` does not."""
@@ -545,6 +575,7 @@ class Claude:
         self.cost = 0.0                          # the run's cumulative cost so far
         self.born = time.monotonic()
         self.events = queue.Queue()
+        self.sid = ""                            # Claude Code's id for this run: its leftovers are deleted on close
         self.proc = subprocess.Popen(cmd, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, env=env)
         threading.Thread(target=self._read, daemon=True).start()
@@ -552,7 +583,10 @@ class Claude:
     def _read(self):
         for raw in self.proc.stdout:
             try:
-                self.events.put(json.loads(raw))
+                ev = json.loads(raw)
+                if not self.sid and isinstance(ev, dict) and ev.get("session_id"):
+                    self.sid = str(ev["session_id"])
+                self.events.put(ev)
             except ValueError:
                 self.events.put({"type": "text", "text": raw.strip()})
         self.events.put({"type": "eof"})
@@ -599,6 +633,13 @@ class Claude:
             self.proc.terminate(); self.proc.wait(timeout=5)
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
+            try:
+                self.proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        if self.sid:
+            scrub_cc(self.sid)                   # the transcript copies this run left behind
+        scrub_cc(older=12 * 3600)
 
 
 def quiet_minutes():
@@ -865,6 +906,7 @@ def state():
 
 def main():
     WORK.mkdir(mode=0o700, exist_ok=True)
+    scrub_cc()                                   # nothing is running yet: leftovers from before go
     probe()
     runner = Runner()
     feed = subprocess.Popen([PY, "-I", "-u", str(BIN / "advise-feed.py"), "--heartbeat", str(ROOT / "advisor-auto-feed.heartbeat")],
