@@ -839,8 +839,14 @@ def meeting_ended(sup):
 
 
 # ---- customer calls follow Clari (see retention.py) ----
-GATE = {"state": "", "title": "", "why": "", "held": False, "absent_since": None}
+# The calendar is a hint, not a lock: when it suggests a customer call and Clari isn't on, PIKA
+# stays paused and asks. Clari on the call always makes it a customer call. The person's answer
+# holds for this meeting only (MEETING["since"]) and is noted locally, without names.
+GATE = {"state": "", "title": "", "why": "", "held": False, "absent_since": None, "choice": None, "since": None}
 CLARI_GONE_GRACE = 20          # seconds Clari may vanish from the participant list before PIKA pauses
+CHOICES = ("customer", "internal", "consented")
+GATE_CHOICES = ROOT / "gate-choices.jsonl"      # what the person answered, when (no names): their record
+LISTENING = ("", "ok", "consented")
 
 
 def gate_customer(refresh=False):
@@ -864,12 +870,40 @@ def gate_optout(refresh=False):
         return None
 
 
+def gate_decide(hint_customer, hint_optout, clari, choice, left=False):
+    """(state, why) for the current call. Listening states: "" (internal or unknown), "ok" (Clari
+    on), "consented" (outside guests, not a customer, the person confirmed everyone agreed).
+    Paused: "ask" (calendar suggests a customer call, no answer yet), "waiting" (customer call,
+    Clari not on), "blocked" (an opted-out customer on the invite: only "not that call" undoes it)."""
+    if hint_optout and choice != "internal":
+        return "blocked", ""
+    if clari:
+        return "ok", ""
+    if choice == "internal":
+        return "", ""
+    if choice == "consented":
+        return "consented", ""
+    if choice == "customer":
+        return "waiting", ("no-names" if clari is None else "left" if left else "")
+    if hint_customer:
+        return "ask", ""
+    return "", ""
+
+
+def gate_choice():
+    """The person's answer for this meeting, or None (a new meeting starts with none)."""
+    return GATE["choice"] if GATE["since"] and GATE["since"] == MEETING.get("since") else None
+
+
 def gate_hold_at_start():
-    """Start capture paused? A customer call is on and Clari's notetaker isn't seen yet, or a
-    customer on the invite opted out of AI. Uses the cached calendar only: this runs inside the capture lock."""
+    """Start capture paused? Runs inside the capture lock: cached calendar and verdicts only."""
     if not MEETING.get("on"):
         return False
-    return bool(gate_optout() or (gate_customer() and retention.clari_present(names._last_people[0]) is not True))
+    state, _ = gate_decide(bool(gate_customer()), bool(gate_optout()),
+                           retention.clari_present(names._last_people[0]), gate_choice())
+    if state not in LISTENING:
+        GATE["held"] = True                           # PIKA's pause, so an answer or Clari can lift it
+    return state not in LISTENING
 
 
 def gate_view():
@@ -879,63 +913,73 @@ def gate_view():
     if optout_gateway.enabled():
         st = optout_gateway.STATUS
         gw = {"ok": st["ok"], "error": st["error"], "t": st["t"]}
-    return {"state": GATE["state"], "title": GATE["title"], "why": GATE["why"],
+    st = GATE["state"]
+    choices = {"ask": ["customer", "internal", "consented"], "waiting": ["internal", "consented"],
+               "blocked": ["internal"], "": ["customer"] if MEETING.get("on") else [], "consented": ["customer"]}.get(st, [])
+    return {"state": st, "title": GATE["title"], "why": GATE["why"], "choices": choices,
             "days": retention.conf()["customer_days"],
             "optout": {"n": len(o["domains"]) if o else 0, "updated": o["updated"] if o else None, "gateway": gw} if (o or gw) else None}
+
+
+def gate_set(sup, choice):
+    """The person answered for this meeting."""
+    if choice not in CHOICES or not MEETING.get("on"):
+        return False
+    if choice == "consented" and gate_optout():
+        return False                                  # never for a meeting with an opted-out customer on it
+    GATE.update(choice=choice, since=MEETING.get("since"))
+    append_private(GATE_CHOICES, {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                                  "session": sessions.load().get("current"), "meeting_since": MEETING.get("since"), "choice": choice})
+    gate_tick(sup)
+    return True
 
 
 def gate_tick(sup):
     with sup.lock:
         running = sup.proc is not None and sup.proc.poll() is None
         paused = sup.paused
-    e = gate_customer(refresh=True) if (running and MEETING.get("on")) else None
-    if not e:
-        if GATE["state"] or GATE["held"]:
-            if GATE["held"] and running and paused:  # not a customer call (any more): give the pause back
+    if not (running and MEETING.get("on")):
+        if GATE["state"] or GATE["held"] or GATE.get("live"):
+            if GATE["held"] and running and paused:   # no call any more: give the pause back
                 sup.pause(False)
-            GATE.update(state="", title="", why="", held=False, absent_since=None)
+            GATE.update(state="", title="", why="", held=False, absent_since=None, live=False)
             sup.broadcast(dict(gate_view(), type="gate"))
         return
-    cur = sessions.load().get("current")
-    if cur:
-        retention.mark_customer(cur)                 # its transcript gets Clari's retention
-    if gate_optout(refresh=True):                    # opted out of AI: never, Clari or not
-        if cur:
-            retention.mark_optout(cur)
-        if not paused:
-            sup.pause(True)
-        if GATE["state"] != "blocked" or not GATE["held"]:
-            GATE.update(state="blocked", title="", why="", held=True, absent_since=None)
-            sup.broadcast(dict(gate_view(), type="gate"))
-        return
-    if GATE["state"] == "blocked":                   # the opted-out guest's event ended: decide afresh
-        GATE["state"] = ""
+    if GATE["since"] != MEETING.get("since"):         # a new meeting: ask afresh, nothing carried over
+        GATE.update(choice=None, since=MEETING.get("since"), state="", why="", absent_since=None)
+    e = gate_customer(refresh=True)
+    optout_e = gate_optout(refresh=True)
     present = retention.clari_present(names._last_people[0])
-    why = ""
-    if present:
+    if present and GATE["choice"] is None:
+        GATE["choice"] = "customer"                    # Clari is on: a customer call, so if it leaves, PIKA pauses
+    left = False
+    if not present and GATE["state"] == "ok":          # Clari was on: allow a moment for the list to settle
+        GATE["absent_since"] = GATE["absent_since"] or time.monotonic()
+        if time.monotonic() - GATE["absent_since"] < CLARI_GONE_GRACE:
+            return
+        left = True
+    elif present:
         GATE["absent_since"] = None
-        state = "ok"
-        if paused and GATE["held"]:                  # Clari joined: listen (never undo the person's own pause)
+    if not present and GATE["why"] == "left":
+        left = True
+    state, why = gate_decide(bool(e), bool(optout_e), present, GATE["choice"], left)
+    cur = sessions.load().get("current")
+    if cur and state in ("ok", "waiting", "consented"):
+        retention.mark_customer(cur)                   # outside guests: the transcript gets the customer period
+    if cur and state == "blocked":
+        retention.mark_optout(cur)
+    if state in LISTENING:
+        if paused and GATE["held"]:                    # never undo the person's own pause
             sup.pause(False)
-            GATE["held"] = False
+        GATE["held"] = False
     else:
-        if GATE["state"] == "ok":                    # Clari was on: allow a moment for the list to settle
-            GATE["absent_since"] = GATE["absent_since"] or time.monotonic()
-            if time.monotonic() - GATE["absent_since"] < CLARI_GONE_GRACE:
-                return
-            why = "left"
-        elif GATE["why"] == "left":
-            why = "left"
-        if present is None:
-            why = "no-names"                         # no participant list: Zoom names off, or not Zoom
-        state = "waiting"
         if not paused:
             sup.pause(True)
         GATE["held"] = True
-    title = str(e.get("title") or "")[:120]
-    if (state, why, title) != (GATE["state"], GATE["why"], GATE["title"]):
-        GATE.update(state=state, why=why, title=title)
-        print(f"[pika] customer call: {state}{' (' + why + ')' if why else ''}", file=sys.stderr, flush=True)
+    title = "" if state == "blocked" else str((e or {}).get("title") or "")[:120]
+    if (state, why, title, True) != (GATE["state"], GATE["why"], GATE["title"], GATE.get("live")):
+        GATE.update(state=state, why=why, title=title, live=True)
+        print(f"[pika] call check: {state or 'internal'}{' (' + why + ')' if why else ''}", file=sys.stderr, flush=True)
         sup.broadcast(dict(gate_view(), type="gate"))
 
 
@@ -2021,8 +2065,12 @@ class Handler(BaseHTTPRequestHandler):
             search.set_semantic(bool(body.get("semantic")))
             threading.Thread(target=reindex, daemon=True).start()   # build or drop vectors
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
+        if u.path == "/gate":                      # {"choice": "customer" | "internal" | "consented"}
+            if not gate_set(SUP, str(body.get("choice") or "")):
+                return self._send(409, json.dumps({"error": "That choice isn't available for this call."}).encode(), "application/json")
+            return self._send(200, json.dumps(gate_view()).encode(), "application/json")
         if u.path == "/pause":
-            if not body.get("on") and GATE["state"] in ("blocked", "waiting"):
+            if not body.get("on") and GATE["state"] in ("blocked", "waiting", "ask"):
                 msg = ("A customer on this call opted out of AI: PIKA won't transcribe it." if GATE["state"] == "blocked"
                        else "Customer call: PIKA listens only while Clari's notetaker is on it.")
                 return self._send(409, json.dumps({"error": msg}).encode(), "application/json")

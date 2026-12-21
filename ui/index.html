@@ -177,6 +177,10 @@
   #pause[hidden] { display: none; }
   #pause[aria-pressed="true"] { border-color: var(--p-yellow); color: var(--p-yellow); }
   .meta.paused { color: var(--p-yellow); font-weight: 600; }
+  .gate-ch { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .gate-ch button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--p-hair2, #555); background: transparent; color: inherit; cursor: pointer; }
+  .gate-ch button:hover { border-color: var(--p-yellow); }
+  .gate-ch button.quiet { border-color: transparent; opacity: .7; padding: 3px 6px; }
   .meta .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--p-purt); text-decoration: underline; cursor: pointer; }
   .btn:disabled { background: var(--p-hair2); color: var(--p-mu); cursor: not-allowed; }
   .btn-sm { padding: 8px 18px; font-size: var(--text-caption); }
@@ -1265,6 +1269,7 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
     <button class="btn btn-primary" id="go">Start listening</button>
     <button class="btn btn-ghost" id="pause" type="button" hidden aria-pressed="false" title="Stop transcribing for now; the session stays open">Pause</button>
     <span class="meta" id="session"></span>
+    <span class="gate-ch" id="gate-ch" hidden></span>
     <span class="spacer"></span>
     <details class="menu" id="tx-menu">
       <summary class="ib ib-sm" aria-label="Transcript options" title="Transcript"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
@@ -2937,7 +2942,9 @@ function setRunning(on) {
 let paused = false;
 let GATE = {state: "", why: "", title: "", days: 30};   // customer calls follow Clari (server: retention.py)
 function gateText() {
-  if (GATE.state === "blocked") return "Customer call: a customer on this call opted out of AI, so PIKA won't transcribe it.";
+  if (GATE.state === "blocked") return "A customer on this meeting's invite opted out of AI, so PIKA won't transcribe it.";
+  if (GATE.state === "ask") return "Your calendar shows outside guests" + (GATE.title ? " (" + GATE.title + ")" : "") + ". PIKA is paused until you say what this call is.";
+  if (GATE.state === "consented") return "Outside guests, not a customer: you confirmed everyone agreed. PIKA is listening; the transcript is deleted after " + GATE.days + " days.";
   if (GATE.state === "waiting") {
     if (GATE.why === "no-names") return "Customer call: paused. PIKA can't see Zoom's participant list, so it can't check that Clari is on the call.";
     if (GATE.why === "left") return "Customer call: Clari left the call, so PIKA paused. It listens again if Clari comes back.";
@@ -2970,7 +2977,28 @@ if ($("ret-cust")) {
       if (r && r.ok) retDraw(await r.json());
     });
 }
-function setGate(g) { GATE = Object.assign({state: "", why: "", title: "", days: 30}, g || {}); if ("optout" in GATE) optoutDraw(GATE.optout); setPaused(paused); }
+const GATE_LABEL = {customer: "Customer call", internal: "Only Percona here", consented: "Not a customer: everyone agreed"};
+function gateChoices() {
+  const box = $("gate-ch"); box.textContent = "";
+  const ch = GATE.choices || [];
+  for (const c of ch) {
+    const b = document.createElement("button");
+    b.textContent = GATE.state === "" ? "Customer call?" : GATE.state === "blocked" ? "Not that meeting: only Percona here" : GATE_LABEL[c];
+    if (GATE.state === "" || GATE.state === "consented") b.className = "quiet";
+    b.title = {customer: "Treat this as a customer call: PIKA listens only while Clari's notetaker is on it",
+               internal: "Only people from Percona are on this call",
+               consented: "Partners, vendors, candidates: everyone on the call agreed to be transcribed. PIKA keeps a note of your answer."}[c];
+    b.addEventListener("click", async () => {
+      if (c === "consented" && !confirm("Everyone on this call agreed to be transcribed, and no customer is on it?")) return;
+      if (c === "internal" && GATE.state !== "" && !confirm("Only people from Percona are on this call?")) return;
+      const r = await post("/gate", {choice: c});
+      if (r && r.ok) setGate(await r.json());
+    });
+    box.appendChild(b);
+  }
+  box.hidden = !ch.length;
+}
+function setGate(g) { GATE = Object.assign({state: "", why: "", title: "", days: 30, choices: []}, g || {}); if ("optout" in GATE) optoutDraw(GATE.optout); setPaused(paused); gateChoices(); }
 function setPaused(p) {
   paused = !!p;
   document.body.classList.toggle("paused-on", paused);
@@ -2979,10 +3007,11 @@ function setPaused(p) {
   b.setAttribute("aria-pressed", String(paused));
   const m = $("session");
   if (paused) { m.textContent = gateText() || "Paused: nothing is being transcribed"; m.className = "meta paused"; }
-  else if (GATE.state === "ok") { m.textContent = gateText(); m.className = "meta gate-ok"; }
+  else if (GATE.state === "ok" || GATE.state === "consented") { m.textContent = gateText(); m.className = "meta gate-ok"; }
   else if (m.classList.contains("paused") || m.classList.contains("gate-ok")) { m.textContent = ""; m.className = "meta"; }
-  b.disabled = paused && (GATE.state === "waiting" || GATE.state === "blocked");   // Clari (or the opt-out) decides
-  b.title = !b.disabled ? "" : GATE.state === "blocked" ? "A customer on this call opted out of AI" : "This is a customer call: PIKA listens only while Clari's notetaker is on it";
+  b.disabled = paused && ["waiting", "blocked", "ask"].includes(GATE.state);   // answer, Clari or the opt-out decides
+  b.title = !b.disabled ? "" : GATE.state === "blocked" ? "A customer on this meeting's invite opted out of AI"
+          : GATE.state === "ask" ? "Say what this call is first" : "This is a customer call: PIKA listens only while Clari's notetaker is on it";
   for (const s of ["me", "them"]) if (paused) $("p-" + s).textContent = "";
 }
 $("pause").addEventListener("click", async () => {

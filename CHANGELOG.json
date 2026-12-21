@@ -1,5 +1,18 @@
 [
  {
+  "version": "2.25.2",
+  "date": "2026-12-21",
+  "features": [
+   "When your calendar shows outside guests and Clari isn't on, PIKA pauses and asks: Customer call, Only Percona here, or Not a customer (everyone agreed). No more locked calls when a meeting ends early or you talk to a partner."
+  ],
+  "fixes": [
+   "Clari on the call always counts as a customer call, even with no calendar event, and your answer resets with each new Zoom meeting."
+  ],
+  "short": [
+   "Asks what the call is instead of locking it"
+  ]
+ },
+ {
   "version": "2.25.1",
   "date": "2026-12-21",
   "features": [],
