@@ -36,6 +36,7 @@ import names  # noqa: E402
 import updater  # noqa: E402
 import usage  # noqa: E402
 import archive  # noqa: E402
+import retention  # noqa: E402
 
 ROOT = Path.home() / ".pika"
 UI = ROOT / "ui"
@@ -495,6 +496,7 @@ class Supervisor:
                 "type": "snapshot",
                 "running": running,
                 "paused": running and self.paused,
+                "gate": gate_view(),
                 "resumable": resume,
                 "sources": list(self.sources),
                 "status": dict(self.status),
@@ -594,6 +596,9 @@ class Supervisor:
             if "them" not in wanted:
                 cmd.append("--no-system-audio")
             cmd += self.extra
+            if gate_hold_at_start():                 # customer call, Clari not seen yet: hear nothing until it is
+                cmd.append("--paused")
+                GATE["held"] = True
             self.status = {s: {"state": "starting", "detail": ""} for s in wanted}
             self.broadcast({"type": "status", "event": "starting",
                             "sources": wanted})
@@ -831,6 +836,114 @@ def meeting_ended(sup):
         sup.auto = False
         sup.set_sources([])
     print("[pika] call ended: stopped listening", file=sys.stderr, flush=True)
+
+
+# ---- customer calls follow Clari (see retention.py) ----
+GATE = {"state": "", "title": "", "why": "", "held": False, "absent_since": None}
+CLARI_GONE_GRACE = 20          # seconds Clari may vanish from the participant list before PIKA pauses
+
+
+def gate_customer(refresh=False):
+    """The customer event under way now (outside guests on the invite), or None."""
+    try:
+        cal = calendar() if refresh else CAL
+        if cal.get("access") != "granted":
+            return None
+        return retention.customer_now(cal.get("events") or [])
+    except Exception:                                # noqa: BLE001
+        return None
+
+
+def gate_hold_at_start():
+    """Start capture paused? A customer call is on and Clari's notetaker isn't seen yet.
+    Uses the cached calendar only: this runs inside the capture lock."""
+    return bool(MEETING.get("on") and gate_customer() and retention.clari_present(names._last_people[0]) is not True)
+
+
+def gate_view():
+    return {"state": GATE["state"], "title": GATE["title"], "why": GATE["why"],
+            "days": retention.conf()["customer_days"]}
+
+
+def gate_tick(sup):
+    with sup.lock:
+        running = sup.proc is not None and sup.proc.poll() is None
+        paused = sup.paused
+    e = gate_customer(refresh=True) if (running and MEETING.get("on")) else None
+    if not e:
+        if GATE["state"] or GATE["held"]:
+            if GATE["held"] and running and paused:  # not a customer call (any more): give the pause back
+                sup.pause(False)
+            GATE.update(state="", title="", why="", held=False, absent_since=None)
+            sup.broadcast(dict(gate_view(), type="gate"))
+        return
+    cur = sessions.load().get("current")
+    if cur:
+        retention.mark_customer(cur)                 # its transcript gets Clari's retention
+    present = retention.clari_present(names._last_people[0])
+    why = ""
+    if present:
+        GATE["absent_since"] = None
+        state = "ok"
+        if paused and GATE["held"]:                  # Clari joined: listen (never undo the person's own pause)
+            sup.pause(False)
+            GATE["held"] = False
+    else:
+        if GATE["state"] == "ok":                    # Clari was on: allow a moment for the list to settle
+            GATE["absent_since"] = GATE["absent_since"] or time.monotonic()
+            if time.monotonic() - GATE["absent_since"] < CLARI_GONE_GRACE:
+                return
+            why = "left"
+        elif GATE["why"] == "left":
+            why = "left"
+        if present is None:
+            why = "no-names"                         # no participant list: Zoom names off, or not Zoom
+        state = "waiting"
+        if not paused:
+            sup.pause(True)
+        GATE["held"] = True
+    title = str(e.get("title") or "")[:120]
+    if (state, why, title) != (GATE["state"], GATE["why"], GATE["title"]):
+        GATE.update(state=state, why=why, title=title)
+        print(f"[pika] customer call: {state}{' (' + why + ')' if why else ''}", file=sys.stderr, flush=True)
+        sup.broadcast(dict(gate_view(), type="gate"))
+
+
+def watch_gate(sup):
+    while True:
+        time.sleep(2)
+        try:
+            gate_tick(sup)
+        except Exception as e:                       # never let this stop
+            print(f"[pika] customer-call check: {e}", file=sys.stderr, flush=True)
+
+
+def keep_expiring(sup):
+    """Delete raw transcripts past their period (customer calls: Clari's; internal: Zoom's, if set).
+    Only while nothing is being captured, and holding the capture lock so a Start waits for it."""
+    time.sleep(90)
+    while True:
+        try:
+            done = []
+            with sup.lock:
+                if not (sup.proc is not None and sup.proc.poll() is None):
+                    for sid, why in retention.due():
+                        retention.purge(sid, why)
+                        done.append(sid)
+                        print(f"[pika] retention: deleted the transcript of {sid} ({why}); notes kept", file=sys.stderr, flush=True)
+            if done:
+                reindex()
+                try:                                 # deleted text shouldn't linger in the search file's free pages
+                    import search
+                    import sqlite3
+                    c = sqlite3.connect(search.DB); c.execute("VACUUM"); c.close()
+                except Exception:                    # noqa: BLE001
+                    pass
+                archive.sync()
+                sup.broadcast({"type": "expired", "sessions": done})
+        except Exception as e:                       # never let this stop
+            print(f"[pika] retention: {e}", file=sys.stderr, flush=True)
+        time.sleep(600)
 
 
 def watch_meetings(sup):
@@ -1437,6 +1550,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, md.encode(), "text/markdown; charset=utf-8",
                               [("Content-Disposition", f'attachment; filename="{name}"')]
                               if "download" in q else [])
+        if u.path == "/retention":
+            return self._send(200, json.dumps(dict(retention.conf(), gate=gate_view())).encode(), "application/json")
         if u.path == "/archive":
             d = archive.folder()
             return self._send(200, json.dumps({"dir": str(d) if d else ""}).encode(), "application/json")
@@ -1595,6 +1710,10 @@ class Handler(BaseHTTPRequestHandler):
             append_private(ASKS, ask)
             SUP.broadcast(dict(ask, type="ask", linked=advisor_linked()))
             return self._send(200, json.dumps(ask).encode(), "application/json")
+        if u.path == "/retention":                 # {"customer_days", "internal_days", "domains"}
+            c = retention.set_conf(**{k: body[k] for k in ("customer_days", "internal_days", "domains") if k in body})
+            SUP.broadcast(dict(c, type="retention"))
+            return self._send(200, json.dumps(c).encode(), "application/json")
         if u.path == "/archive":
             ok, msg = archive.set_folder(body.get("dir", ""))
             if not ok:
@@ -1964,6 +2083,8 @@ def main():
     threading.Thread(target=follow_lookups, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_archive, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_meetings, args=(SUP,), daemon=True).start()
+    threading.Thread(target=watch_gate, args=(SUP,), daemon=True).start()
+    threading.Thread(target=keep_expiring, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_speakers, args=(SUP,), daemon=True).start()
     threading.Thread(target=watch_calendar, args=(SUP,), daemon=True).start()
     threading.Thread(target=keep_advisor, daemon=True).start()

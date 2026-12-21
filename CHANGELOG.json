@@ -1,5 +1,18 @@
 [
  {
+  "version": "2.24.0",
+  "date": "2026-12-21",
+  "features": [
+   "Customer calls follow Clari. When the calendar invite has someone outside Percona, PIKA starts paused and listens only while Clari's notetaker is on the Zoom call. If Clari leaves, PIKA pauses again.",
+   "Transcripts expire: customer-call transcripts are deleted after Clari's retention (Settings, Keeping transcripts; 30 days to start). Internal calls can expire too, to match Zoom's retention (off to start). Notes, advice and tasks are always kept."
+  ],
+  "fixes": [],
+  "short": [
+   "Customer calls follow Clari's consent",
+   "Transcripts expire on a schedule"
+  ]
+ },
+ {
   "version": "2.23.10",
   "date": "2026-12-18",
   "features": [

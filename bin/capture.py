@@ -788,6 +788,8 @@ def main():
     ap.add_argument("--no-file", action="store_true", help="do not write the JSONL file")
     ap.add_argument("--stdout", action="store_true", help="also print finished lines to stdout")
     ap.add_argument("--raw-case", action="store_true", help="keep the model's ALL CAPS output")
+    ap.add_argument("--paused", action="store_true",
+                    help="start paused: audio is dropped unheard until resumed (a customer call waiting for Clari)")
     ap.add_argument("--events", action="store_true",
                     help="emit JSON events on stdout (used by the control page)")
     ap.add_argument("--mic-device", default=None)
@@ -819,6 +821,8 @@ def main():
     ap.add_argument("--force", action="store_true",
                     help="start even if another capture.py appears to be running")
     args = ap.parse_args()
+    if args.paused:
+        PAUSED.set()                   # before any audio is read
 
     if args.list_devices:
         print(sd.query_devices())
@@ -917,6 +921,9 @@ def main():
     log(f"listening session={session} sources={live} pid={os.getpid()} - Ctrl-C to stop.")
     event({"type": "status", "event": "listening", "session": session,
            "sources": [w.name_ for w in workers], "pid": os.getpid()})
+    if PAUSED.is_set():                # started paused: say so after "listening" (which means unpaused)
+        log("paused: audio is dropped until resumed")
+        event({"type": "status", "event": "paused"})
     try:
         while not stop.is_set():
             try:
