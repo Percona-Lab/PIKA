@@ -599,6 +599,14 @@
   body.pop .hdr, body.pop .drawer, body.pop .session-bar, body.pop .inputs, body.pop .actions, body.pop .note,
   body.pop .ver, body.pop .goat-ground, body.pop .pop-btn, body.pop .advisor .wedge { display: none !important; }
   body.pop { --hdr-h: 0px; min-width: 0; }
+  /* A Percona gradient frame so a small pop-out is easy to spot among other windows */
+  @property --pop-a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  body.pop::after { content: ""; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; padding: 4px;
+    background: conic-gradient(from var(--pop-a), #653df4, #a98bff, #f6fe54, #653df4 55%, #3b1fb3, #653df4);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; animation: pop-spin 10s linear infinite; }
+  @keyframes pop-spin { to { --pop-a: 360deg; } }
+  @media (prefers-reduced-motion: reduce) { body.pop::after { animation: none; } }
   body.pop .layout { display: block; }
   body.pop-words .advisor { display: none !important; }
   body.pop-words main.wrap { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 10px; max-width: none; margin: 0; }
