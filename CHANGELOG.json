@@ -1,5 +1,18 @@
 [
  {
+  "version": "2.25.6",
+  "date": "2026-12-22",
+  "features": [
+   "In the PIKA app, the purple and yellow frame goes round the whole pop-out window, title bar included, so a folded window is easy to spot."
+  ],
+  "fixes": [
+   "Double-clicking a pop-out's title bar folds and unfolds it."
+  ],
+  "short": [
+   "Folded pop-outs keep their gradient frame"
+  ]
+ },
+ {
   "version": "2.25.5",
   "date": "2026-12-22",
   "features": [

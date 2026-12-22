@@ -607,6 +607,7 @@
     -webkit-mask-composite: xor; mask-composite: exclude; animation: pop-spin 10s linear infinite; }
   @keyframes pop-spin { to { --pop-a: 360deg; } }
   @media (prefers-reduced-motion: reduce) { body.pop::after { animation: none; } }
+  body.pop.pop-native::after { display: none; }   /* the PIKA app draws the frame round the whole window */
   body.pop .layout { display: block; }
   body.pop-words .advisor { display: none !important; }
   body.pop-words main.wrap { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 10px; max-width: none; margin: 0; }
@@ -1430,7 +1431,8 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const POP = (({words: 1, advice: 1, brief: 1, tasks: 1})[new URLSearchParams(location.search).get("view")] && new URLSearchParams(location.search).get("view")) || "";
 if (POP) document.body.classList.add("pop", "pop-" + POP);
-if (POP === "brief") document.body.classList.add("pop-advice");      // the advice panel, showing only the brief
+if (POP === "brief") document.body.classList.add("pop-advice");
+if (POP && window.PIKA_APP && window.PIKA_APP.frame) document.body.classList.add("pop-native");      // the advice panel, showing only the brief
 const $ = (id) => document.getElementById(id);
 // Everything that runs Claude (and so uses the person's Claude limits) carries the Claude mark.
 function clm(b) {

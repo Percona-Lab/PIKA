@@ -193,6 +193,46 @@ final class FoldPanel: NSPanel {
     }
 }
 
+// A Percona purple and yellow frame around the whole pop-out, title bar included, so it is easy to
+// find even folded up to its bar. Drawn over everything and lets every click through.
+final class GradientFrame: NSView {
+    let grad = CAGradientLayer()
+    let edge = CAShapeLayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        autoresizingMask = [.width, .height]
+        let c = { (r: Int, g: Int, b: Int) in NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1).cgColor }
+        let purple = c(0x65, 0x3d, 0xf4), lilac = c(0xa9, 0x8b, 0xff), yellow = c(0xf6, 0xfe, 0x54), deep = c(0x3b, 0x1f, 0xb3)
+        grad.type = .axial                                  // diagonal: reads the same on a folded bar and a tall window
+        grad.startPoint = CGPoint(x: 0, y: 0)
+        grad.endPoint = CGPoint(x: 1, y: 1)
+        let a = [purple, lilac, yellow, lilac, purple, deep]
+        grad.colors = a
+        edge.fillColor = nil
+        edge.strokeColor = NSColor.black.cgColor
+        edge.lineWidth = 8                                  // half of it falls outside the window: 4 points show
+        grad.mask = edge
+        layer?.addSublayer(grad)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {   // the colours drift round, slowly
+            let anim = CAKeyframeAnimation(keyPath: "colors")
+            anim.values = (0..<a.count).map { i in Array(a[i...] + a[..<i]) } + [a]
+            anim.duration = 10
+            anim.repeatCount = .infinity
+            grad.add(anim, forKey: "drift")
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        grad.frame = bounds
+        edge.path = CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil)
+        CATransaction.commit()
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
     let view: String
     let panel: FoldPanel
@@ -205,7 +245,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(handler, name: "pika")
         cfg.userContentController.addUserScript(WKUserScript(
-            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "window.PIKA_APP = {popout: true, brief: true, tasks: true, frame: true};", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
         let tasks = view == "tasks"           // Tasks is an ordinary app window (not floating); it folds like the others
@@ -239,6 +279,10 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
             b.action = #selector(fold(_:))
         }
         panel.onTitleDoubleClick = { [weak self] in self?.fold(nil) }   // so does a double-click on the title bar
+        if let frameView = panel.contentView?.superview {                // the frame goes round the title bar too
+            let g = GradientFrame(frame: frameView.bounds)
+            frameView.addSubview(g, positioned: .above, relativeTo: nil)
+        }
         load()
         if tasks { NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
