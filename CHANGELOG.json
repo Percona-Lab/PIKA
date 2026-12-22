@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.25.5",
+  "date": "2026-12-22",
+  "features": [
+   "Double-click a pop-out's title bar to fold it up to the bar, and again to open it (same as the yellow button)."
+  ],
+  "fixes": [],
+  "short": [
+   "Double-click a pop-out's title bar to fold it"
+  ]
+ },
+ {
   "version": "2.25.4",
   "date": "2026-12-22",
   "features": [

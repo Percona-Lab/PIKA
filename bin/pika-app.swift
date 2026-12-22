@@ -181,9 +181,21 @@ final class Updates: NSObject {
 // ---------------------------------------------------------------- pop-outs
 // Live words or advice in a small window that floats above other apps (a full-screen
 // Zoom included), on every desktop. Move and resize it anywhere; PIKA remembers where.
+// A pop-out panel whose title bar folds and unfolds it on a double-click (instead of macOS's zoom or Dock).
+final class FoldPanel: NSPanel {
+    var onTitleDoubleClick: (() -> Void)?
+    override func sendEvent(_ e: NSEvent) {
+        if e.type == .leftMouseDown, e.clickCount == 2, let fold = onTitleDoubleClick,
+           e.locationInWindow.y >= contentLayoutRect.maxY {
+            fold(); return
+        }
+        super.sendEvent(e)
+    }
+}
+
 final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
     let view: String
-    let panel: NSPanel
+    let panel: FoldPanel
     let web: WKWebView
     var onClose: (() -> Void)?
     var unfolded: NSRect?            // set while folded up to its title bar
@@ -197,7 +209,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
         web = WKWebView(frame: .zero, configuration: cfg)
         web.underPageBackgroundColor = carbon
         let tasks = view == "tasks"           // Tasks is an ordinary app window (not floating); it folds like the others
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: tasks ? 860 : 440,
+        panel = FoldPanel(contentRect: NSRect(x: 0, y: 0, width: tasks ? 860 : 440,
                                             height: tasks ? 680 : view == "advice" ? 620 : view == "brief" ? 560 : 520),
                         styleMask: tasks ? [.titled, .closable, .miniaturizable, .resizable]
                                          : [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
@@ -226,6 +238,7 @@ final class PopOut: NSObject, WKNavigationDelegate, NSWindowDelegate {
             b.target = self
             b.action = #selector(fold(_:))
         }
+        panel.onTitleDoubleClick = { [weak self] in self?.fold(nil) }   // so does a double-click on the title bar
         load()
         if tasks { NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
