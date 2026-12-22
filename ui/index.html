@@ -177,6 +177,7 @@
   #pause[hidden] { display: none; }
   #pause[aria-pressed="true"] { border-color: var(--p-yellow); color: var(--p-yellow); }
   .meta.paused { color: var(--p-yellow); font-weight: 600; }
+  .ret-never { color: var(--p-yellow); font-weight: 600; white-space: nowrap; }
   .gate-ch { display: inline-flex; gap: 6px; flex-wrap: wrap; }
   .gate-ch button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--p-hair2, #555); background: transparent; color: inherit; cursor: pointer; }
   .gate-ch button:hover { border-color: var(--p-yellow); }
@@ -1207,7 +1208,7 @@ body.paused-on .talk-row .talk-bars i { animation: none; background: var(--p-hai
           <div class="menu-row"><span class="sb-arch" id="arch"></span></div>
           <p class="menu-sec">Keeping transcripts</p>
           <div class="menu-row ret-row" title="A customer call has someone outside your company on the invite. PIKA listens only while Clari's notetaker is on the call, and deletes the transcript after this many days. Set it to match Clari's retention."><span>Customer calls: delete after</span><input class="input ret-n" type="number" min="1" max="3650" id="ret-cust" aria-label="Days to keep customer-call transcripts"><span>days</span></div>
-          <div class="menu-row ret-row" title="Internal calls: delete transcripts after this many days, to match Zoom's retention. 0 keeps them."><span>Internal calls: delete after</span><input class="input ret-n" type="number" min="0" max="3650" id="ret-int" aria-label="Days to keep internal-call transcripts (0 keeps them)"><span>days</span></div>
+          <div class="menu-row ret-row" title="Internal calls: delete transcripts after this many days, to match Zoom's retention. 0 keeps them."><span>Internal calls: delete after</span><input class="input ret-n" type="number" min="0" max="3650" id="ret-int" aria-label="Days to keep internal-call transcripts (0 keeps them)"><span id="ret-int-u">days</span></div>
           <p class="menu-cap" id="ret-cap">Notes, advice and tasks are always kept. Only the word-for-word transcript goes.</p>
           <p class="menu-cap" id="optout-cap" title="Customers who opted out of Percona's AI policy are never transcribed, even with Clari on the call. The check runs on this Mac; the list is never sent to Claude.">AI opt-out list: checking</p>
           <div class="menu-sep"></div>
@@ -2962,14 +2963,21 @@ function optoutDraw(o) {
     : "AI opt-out list: not set up yet, so PIKA can't skip customers who opted out of AI.";
   $("optout-cap").classList.toggle("warn", !o || (gw && gw.ok === false) || (!gw && !o.n));
 }
+function retIntUnit() {   // 0 keeps internal transcripts: say so where the number is
+  const z = !(parseInt($("ret-int").value, 10) > 0);
+  $("ret-int-u").textContent = z ? "never deleted" : "days (0 = never)";
+  $("ret-int-u").classList.toggle("ret-never", z);
+}
 function retDraw(c) {
   if (c && c.gate && "optout" in c.gate) optoutDraw(c.gate.optout);
   if (!c || !$("ret-cust")) return;
   if (document.activeElement !== $("ret-cust")) $("ret-cust").value = c.customer_days;
   if (document.activeElement !== $("ret-int")) $("ret-int").value = c.internal_days;
+  retIntUnit();
 }
 if ($("ret-cust")) {
   fetch("/retention", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then(retDraw).catch(() => {});
+  $("ret-int").addEventListener("input", retIntUnit);
   for (const [id, key] of [["ret-cust", "customer_days"], ["ret-int", "internal_days"]])
     $(id).addEventListener("change", async () => {
       const n = Math.max(key === "customer_days" ? 1 : 0, Math.min(3650, parseInt($(id).value, 10) || 0));
