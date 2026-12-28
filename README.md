@@ -4,7 +4,9 @@
 
 Calls, in-person conversations and dictation become text on your Mac, and Claude
 puts advice on screen beside them while you talk. Speech-to-text runs locally
-with sherpa-onnx; no audio is ever saved and nothing leaves the Mac.
+with sherpa-onnx, and no audio is ever saved or leaves the Mac. When live advice is
+on, the call's text goes to Claude, along with invite details for briefs and a picture
+of the Zoom window if you ask about the screen.
 
 ## Why a pika?
 
@@ -17,7 +19,17 @@ useful, and keeps what you gather on your own Mac. It shares the mountains with
 the Percona G.O.A.T.
 
 **Internal use only.** PIKA is built for Percona's own internal calls and meetings.
-Do not use it on customer, partner or other external calls.
+Do not use it on customer, partner or other external calls. PIKA enforces this:
+
+- A call with anyone from outside Percona on the invite, or with Clari's notetaker on it,
+  is a customer call. PIKA stays off, writes no brief and fetches no Zoom transcript.
+- If PIKA can't tell who's on a detected call (no invite, no calendar access), it stays
+  paused until you say only Percona people are on it.
+- A customer who opted out of AI is always blocked. No button undoes that.
+- Claude answers only when signed in to a Percona Team or Enterprise workspace.
+
+`"customer_calls": true` in `~/.pika/retention.json` is for when customer calls are
+approved. It does nothing until an AI opt-out list or gateway is set up too.
 
 ## What is here
 

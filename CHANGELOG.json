@@ -1,5 +1,21 @@
 [
  {
+  "version": "2.26.0",
+  "date": "2026-12-28",
+  "features": [
+   "PIKA is for internal calls only, and now makes sure of it: it stays off when someone from outside Percona is on the invite or Clari's notetaker is on the call, writes no brief for those meetings and doesn't fetch their Zoom transcript.",
+   "When PIKA can't tell who's on a call (no invite, or no calendar access), it stays paused until you click Only Percona here.",
+   "Claude works only with a Percona Claude account. On a personal account, PIKA asks you to switch."
+  ],
+  "fixes": [
+   "Nothing undoes the block for a customer who opted out of AI any more.",
+   "A call that runs past its calendar slot keeps being treated as the call it was."
+  ],
+  "short": [
+   "Internal calls only, Percona Claude accounts only"
+  ]
+ },
+ {
   "version": "2.25.6",
   "date": "2026-12-22",
   "features": [
