@@ -39,6 +39,12 @@ ap.add_argument("--heartbeat", default=str(ROOT / "advisor.heartbeat"),
                 help="file touched every few seconds while this feed runs")
 args = ap.parse_args()
 
+if not os.environ.get("PIKA_FEED_CHECKED"):   # a Claude Code session runs this itself (the built-in advisor has already checked)
+    import claude_account  # noqa: E402
+    _why = claude_account.check()
+    if _why:
+        sys.exit("PIKA: " + _why)
+
 
 class Follower:
     """tail -F for one file: starts at the end, survives truncation and replacement."""
@@ -109,9 +115,9 @@ def one_line(s):
 
 
 def optout(sid):
-    """Did a customer on this session opt out of AI? Then nothing of it goes to Claude."""
+    """Did a customer on this session opt out of AI, or did PIKA stay off for it? Then nothing of it goes to Claude."""
     try:
-        return any(s.get("id") == sid and s.get("optout") for s in json.loads((ROOT / "sessions.json").read_text())["sessions"])
+        return any(s.get("id") == sid and (s.get("optout") or s.get("off")) for s in json.loads((ROOT / "sessions.json").read_text())["sessions"])
     except (OSError, ValueError, KeyError, TypeError):
         return False
 

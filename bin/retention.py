@@ -1,7 +1,12 @@
-"""Customer calls follow Clari; raw transcripts expire.
+"""Customer calls are off by default; raw transcripts expire.
 
-Customer call: a call whose calendar invite has someone outside the company's own email domains.
-On one, PIKA collects only while Clari's notetaker is on the Zoom call: Clari announces itself and
+Customer call: a call with anyone from outside the company's own email domains on the invite
+(customers, former customers, prospects, partners). A call PIKA can't identify counts as one until
+the person says only colleagues are on it. PIKA stays paused on customer calls, writes no brief for
+them and fetches no Zoom transcript of them, unless "customer_calls" is true in retention.json AND
+an AI opt-out check is set up (customers_allowed). It is not in Settings: it needs approval first.
+
+Once allowed, they follow Clari. On one, PIKA collects only while Clari's notetaker is on the Zoom call: Clari announces itself and
 handles consent, so PIKA listens exactly when Clari does (paused before it joins, and again if it
 is removed). Customer-call transcripts are deleted after Clari's retention period.
 
@@ -36,6 +41,8 @@ DEFAULTS = {
     "customer_days": 30,          # Clari's retention: set to match it
     "internal_days": 0,           # 0 = keep; set to match Zoom's retention
     "domains": ["percona.com"],   # the company's own email domains: anyone else makes it a customer call
+    "customer_calls": False,      # not in Settings: turn on only once customer calls are approved
+    "claude_org": r"\bpercona\b",  # names of the company's Claude workspaces (see claude_account.py)
     "clari": r"\bclari\b|copilot|notetaker|wingman",   # how Clari's notetaker shows in Zoom's participant list
 }
 RESOURCE = re.compile(r"(?i)@(resource\.calendar\.google\.com|group\.calendar\.google\.com|group\.v\.calendar\.google\.com)$")
@@ -70,6 +77,24 @@ def set_conf(**ch):
 
 
 # ---- customer calls ----
+
+def customers_allowed():
+    """May PIKA listen on customer calls at all? Needs the switch and a working opt-out source."""
+    if conf()["customer_calls"] is not True:
+        return False
+    try:
+        import optout_gateway
+        return bool(optout()) or optout_gateway.enabled()
+    except Exception:                       # noqa: BLE001
+        return False
+
+
+def off_limits(e):
+    """Why nothing about this event may go to Claude ("customer", "optout"), or ""."""
+    if external(e) and not customers_allowed():
+        return "customer"
+    return "optout" if opted_out(e) else ""
+
 
 def external(e, domains=None):
     """Attendees (by email) from outside the company's domains. Rooms and group calendars don't count."""
@@ -155,23 +180,13 @@ def opted_out(e, ds=None, cached_only=False):
     return False
 
 
-def optout_now(events, now=None, cached_only=False):
-    """An event under way now with an opted-out customer on it, or None."""
-    o = optout()
-    ds = o["domains"] if o else []
-    for e in events_now(events, now):
-        if opted_out(e, ds, cached_only=cached_only):
-            return e
-    return None
-
-
-def customer_now(events, now=None, domains=None):
-    """The customer event under way now, or None. When two events overlap and either has outside
-    guests, it counts as a customer call (the safe side)."""
-    for e in events_now(events, now):
-        if external(e, domains):
-            return e
-    return None
+def kind_of(e):
+    """"customer" (someone from outside), "internal" (colleagues only) or "" (the invite doesn't say:
+    nobody else on it, or a guest without an email address)."""
+    if external(e):
+        return "customer"
+    others = [p for p in e.get("attendees") or [] if not p.get("me") and not RESOURCE.search(str(p.get("email") or ""))]
+    return "internal" if others and all("@" in str(p.get("email") or "") for p in others) else ""
 
 
 def clari_present(people, pattern=None):
@@ -349,8 +364,24 @@ def mark_optout(sid):
     return False
 
 
+def mark_off(sid, on=True):
+    """Note on the session that PIKA stayed off for this call (customer or unidentified): nothing from
+    it goes to Claude afterwards either, such as its Zoom transcript. Cleared if it turns out internal."""
+    with sessions.LOCK:
+        data = sessions.load()
+        for s in data["sessions"]:
+            if s["id"] == sid and bool(s.get("off")) != on:
+                if on:
+                    s["off"] = True
+                else:
+                    s.pop("off", None)
+                sessions._write(data)
+                return True
+    return False
+
+
 def session_optout(sid):
-    return any(s["id"] == sid and s.get("optout") for s in sessions.load()["sessions"])
+    return any(s["id"] == sid and (s.get("optout") or s.get("off")) for s in sessions.load()["sessions"])
 
 
 def mark_customer(sid, title=""):

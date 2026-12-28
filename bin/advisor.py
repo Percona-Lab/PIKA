@@ -19,6 +19,7 @@ answers and this one stands aside, so no card is written twice.
 import datetime, json, os, queue, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_account  # noqa: E402
 import connectors  # noqa: E402
 import usage  # noqa: E402
 
@@ -821,8 +822,9 @@ class Runner:
 
 def probe():
     """First time after signing in: find the user's connectors (one tiny run)."""
-    if not signed_in():
-        write_status("signin", "Click Connect Claude to sign in."); return
+    why = account_problem()
+    if why:
+        account_status(why); return
     if tool_info().get("names"):                 # connectors already known: no need to spend a call
         write_status("ok"); return
     try:
@@ -839,15 +841,20 @@ def probe():
         write_status("error", out[-300:])
 
 
-def signed_in():
-    exe = claude_bin()
-    if not exe:
-        return False
+def account_problem():
+    """Why Claude can't be used here (signed out, or not a company account), or ""."""
+    return claude_account.check(claude_bin(), cwd=WORK, env=child_env())
+
+
+def account_status(why):
+    write_status("signin" if why == claude_account.SIGNED_OUT else "account", why)
+
+
+def call_held():
+    """PIKA is staying off the call under way (customer or unidentified): don't look it up either."""
     try:
-        r = subprocess.run([exe, "auth", "status", "--json"], capture_output=True, text=True, timeout=20,
-                           stdin=subprocess.DEVNULL, cwd=WORK)
-        return bool(json.loads(r.stdout).get("loggedIn"))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return not json.loads((ROOT / "gate.json").read_text()).get("listen")
+    except (OSError, ValueError, AttributeError):
         return False
 
 
@@ -910,15 +917,21 @@ def main():
     probe()
     runner = Runner()
     feed = subprocess.Popen([PY, "-I", "-u", str(BIN / "advise-feed.py"), "--heartbeat", str(ROOT / "advisor-auto-feed.heartbeat")],
-                            stdout=subprocess.PIPE, text=True, bufsize=1)
+                            stdout=subprocess.PIPE, text=True, bufsize=1, env=dict(os.environ, PIKA_FEED_CHECKED="1"))
 
     parent = os.getppid()
 
     def beat():
         last_probe, idle_since, titled = time.monotonic(), None, set()
+        checked = time.monotonic()
         while True:
             if os.getppid() != parent:          # PIKA's server stopped: stop too
                 feed.kill(); os._exit(0)
+            if state() in ("ok", "error") and time.monotonic() - checked > 120:   # signed in to another account since?
+                checked = time.monotonic()
+                why = account_problem()
+                if why:
+                    account_status(why); runner.close_all()
             if state() == "ok":
                 AUTO_HB.touch(mode=0o600); os.utime(AUTO_HB)
                 listening = (ROOT / "capture.pid").exists()
@@ -926,7 +939,7 @@ def main():
                         and not external_attached():
                     runner.warm(model_of("model=" + advice_model()))      # connectors ready before the first card
                 sess = current_entry()
-                if listening and sess and (sess["id"], sess.get("started")) not in titled and not external_attached() \
+                if listening and not call_held() and sess and (sess["id"], sess.get("started")) not in titled and not external_attached() \
                         and calendar_on() and (not sess.get("people")
                                                or sess.get("name", "").strip().lower() in GENERIC_CALLS):
                     titled.add((sess["id"], sess.get("started")))   # once per call (a reused empty session is a new call): its title and who's invited
@@ -937,10 +950,13 @@ def main():
                         runner.close_all(); idle_since = None
                 else:
                     idle_since = None
-            elif not runner.busy() and time.monotonic() - last_probe > (5 if state() == "connecting" else 60):
+            elif not runner.busy() and time.monotonic() - last_probe > {"connecting": 5, "account": 15}.get(state(), 60):
                 last_probe = time.monotonic()
-                if signed_in():                  # cheap, local; the probe costs a model call
+                why = account_problem()          # cheap, local; the probe costs a model call
+                if not why:
                     probe()
+                elif why != claude_account.SIGNED_OUT:
+                    account_status(why)
             time.sleep(3)
     threading.Thread(target=beat, daemon=True).start()
 

@@ -8,8 +8,13 @@ description: PIKA (Perconian's Instantaneous Knowledge Assistant) - local speech
 PIKA = Perconian's Instantaneous Knowledge Assistant. Calls, in-person talk or
 dictation become text on this Mac, and Claude puts advice on the page beside it.
 
-Speech-to-text runs entirely on this Mac. No audio is ever written to disk and
-nothing leaves the machine.
+Speech-to-text runs entirely on this Mac. No audio is ever written to disk or
+leaves the machine; the call's text goes to Claude when advice is on.
+
+**Internal calls only.** PIKA stays paused on calls with anyone from outside
+Percona, and on calls it can't identify until the user clicks **Only Percona
+here**. Never work around that: don't start capture another way, fetch the Zoom
+transcript or write a brief for such a call.
 
 **Loading this skill does not start recording.** Start capture only when the
 user asks you to listen, in that message. If you loaded this skill for any
@@ -506,7 +511,9 @@ answers each line with a headless `claude -p` run: permission mode `dontAsk`,
 tools limited to Bash (only `card.py`, `sessions.py`, `zoom_import.py`), Read
 (`~/.pika` only) and Write (`~/.pika/advisor-work`), plus any read-only
 connector tools listed in `~/.pika/advisor-tools.json` `{"allow": [...]}`. Its
-state is in `~/.pika/advisor-auto.json` (`ok`, `signin`, `missing`, `error`).
+state is in `~/.pika/advisor-auto.json` (`ok`, `signin`, `account`, `missing`,
+`error`). `account` means Claude Code is signed in to an account that isn't a
+Percona workspace: PIKA sends it nothing until the user switches.
 It needs Claude Code signed in on this Mac (`claude`, then `/login`). When a
 Claude Code session runs the feed itself ("start PIKA"), the built-in advisor
 stands aside, so no card is written twice.

@@ -596,7 +596,7 @@ class Supervisor:
             if "them" not in wanted:
                 cmd.append("--no-system-audio")
             cmd += self.extra
-            if gate_hold_at_start():                 # customer call, Clari not seen yet: hear nothing until it is
+            if gate_hold_at_start():                 # customer or unidentified call: hear nothing until it's cleared
                 cmd.append("--paused")
                 GATE["held"] = True
             self.status = {s: {"state": "starting", "detail": ""} for s in wanted}
@@ -838,71 +838,96 @@ def meeting_ended(sup):
     print("[pika] call ended: stopped listening", file=sys.stderr, flush=True)
 
 
-# ---- customer calls follow Clari (see retention.py) ----
-# The calendar is a hint, not a lock: when it suggests a customer call and Clari isn't on, PIKA
-# stays paused and asks. Clari on the call always makes it a customer call. The person's answer
-# holds for this meeting only (MEETING["since"]) and is noted locally, without names.
-GATE = {"state": "", "title": "", "why": "", "held": False, "absent_since": None, "choice": None, "since": None}
+# ---- which calls PIKA may listen to (see retention.py) ----
+# Customer calls are off unless they're approved and switched on; then PIKA listens only while Clari's
+# notetaker is on. A call PIKA can't identify stays paused until the person says only colleagues are
+# on it. That answer holds for this call only and is noted locally, without names. Nothing undoes the
+# block for a customer who opted out of AI.
+GATE = {"state": "", "title": "", "why": "", "held": False, "absent_since": None, "choice": None, "since": None,
+        "hint": "", "optout": None}
 CLARI_GONE_GRACE = 20          # seconds Clari may vanish from the participant list before PIKA pauses
-CHOICES = ("customer", "internal", "consented")
+CHOICES = ("customer", "internal")
 GATE_CHOICES = ROOT / "gate-choices.jsonl"      # what the person answered, when (no names): their record
-LISTENING = ("", "ok", "consented")
+GATE_FILE = ROOT / "gate.json"                  # {"listen": bool}: the advisor leaves held calls alone
+LISTENING = ("", "ok")
 
 
-def gate_customer(refresh=False):
-    """The customer event under way now (outside guests on the invite), or None."""
+def gate_events(refresh=False, early_min=10):
+    """Calendar events under way (or about to start), or [] when the calendar can't say."""
     try:
         cal = calendar() if refresh else CAL
-        if cal.get("access") != "granted":
-            return None
-        return retention.customer_now(cal.get("events") or [])
+        return retention.events_now(cal.get("events") or [], early_min=early_min) if cal.get("access") == "granted" else []
     except Exception:                                # noqa: BLE001
-        return None
+        return []
 
 
-def gate_optout(refresh=False):
-    """A call under way with a customer who opted out of AI on the invite, or None. Without
-    refresh it runs inside the capture lock: cached calendar and cached gateway verdicts only."""
-    try:
-        cal = calendar() if refresh else CAL
-        return retention.optout_now(cal.get("events") or [], cached_only=not refresh) if cal.get("access") == "granted" else None
-    except Exception:                                # noqa: BLE001
-        return None
+def gate_key(events=None):
+    """What an answer belongs to: the detected call, or a customer event under way while PIKA was
+    started by hand (a call in an app PIKA doesn't detect). None: no call, so nothing to hold."""
+    if MEETING.get("on"):
+        return MEETING.get("since")
+    e = next((e for e in (gate_events(early_min=0) if events is None else events) if retention.external(e)), None)
+    return f"event:{e.get('id')}" if e else None
 
 
-def gate_decide(hint_customer, hint_optout, clari, choice, left=False):
-    """(state, why) for the current call. Listening states: "" (internal or unknown), "ok" (Clari
-    on), "consented" (outside guests, not a customer, the person confirmed everyone agreed).
-    Paused: "ask" (calendar suggests a customer call, no answer yet), "waiting" (customer call,
-    Clari not on), "blocked" (an opted-out customer on the invite: only "not that call" undoes it)."""
-    if hint_optout and choice != "internal":
+def gate_read(events, hint="", optout=None, cached_only=False):
+    """(hint, opted-out event id, event) from the calendar, given what this call was known as so far.
+    What a call is known as outlasts its calendar slot: calls run over."""
+    cust = next((e for e in events if retention.external(e)), None)
+    out = next((e for e in events if retention.opted_out(e, cached_only=cached_only)), None)
+    if out:
+        optout = out.get("id") or "?"
+    elif optout and any(e.get("id") == optout for e in events):
+        optout = None                                # still on, and now cleared: the check had failed before
+    if cust:
+        hint = "customer"
+    elif not hint and any(retention.kind_of(e) == "internal" for e in events):
+        hint = "internal"
+    return hint, optout, cust
+
+
+def gate_decide(hint, optout, clari, choice, allowed, left=False):
+    """(state, why) for the current call. Listening states: "" (colleagues only), "ok" (approved
+    customer call with Clari on). Paused: "blocked" (a customer who opted out of AI: nothing undoes it),
+    "off" (customer calls are off), "waiting" (Clari not on), "ask" (PIKA can't tell who's on it)."""
+    if optout:
         return "blocked", ""
     if clari:
-        return "ok", ""
+        return ("ok", "") if allowed else ("off", "clari")
     if choice == "internal":
         return "", ""
-    if choice == "consented":
-        return "consented", ""
-    if choice == "customer":
+    if hint == "customer" or choice == "customer":
+        if not allowed:
+            return "off", ""
         return "waiting", ("no-names" if clari is None else "left" if left else "")
-    if hint_customer:
-        return "ask", ""
-    return "", ""
+    return ("", "") if hint == "internal" else ("ask", "")
 
 
-def gate_choice():
-    """The person's answer for this meeting, or None (a new meeting starts with none)."""
-    return GATE["choice"] if GATE["since"] and GATE["since"] == MEETING.get("since") else None
+def gate_choice(key):
+    """The person's answer for this call, or None (a new call starts with none)."""
+    return GATE["choice"] if key and GATE["since"] == key else None
+
+
+def gate_note(listen):
+    """Tell the advisor (another process) whether this call may be looked at."""
+    try:
+        write_private(GATE_FILE, json.dumps({"listen": bool(listen)}))
+    except OSError:
+        pass
 
 
 def gate_hold_at_start():
     """Start capture paused? Runs inside the capture lock: cached calendar and verdicts only."""
-    if not MEETING.get("on"):
+    key = gate_key()
+    if not key:
+        gate_note(True)
         return False
-    state, _ = gate_decide(bool(gate_customer()), bool(gate_optout()),
-                           retention.clari_present(names._last_people[0]), gate_choice())
+    same = GATE["since"] == key
+    hint, out, _ = gate_read(gate_events(), GATE["hint"] if same else "", GATE["optout"] if same else None, cached_only=True)
+    state, _ = gate_decide(hint, out, retention.clari_present(names._last_people[0]), gate_choice(key), retention.customers_allowed())
     if state not in LISTENING:
         GATE["held"] = True                           # PIKA's pause, so an answer or Clari can lift it
+    gate_note(state in LISTENING)
     return state not in LISTENING
 
 
@@ -914,20 +939,20 @@ def gate_view():
         st = optout_gateway.STATUS
         gw = {"ok": st["ok"], "error": st["error"], "t": st["t"]}
     st = GATE["state"]
-    choices = {"ask": ["customer", "internal", "consented"], "waiting": ["internal", "consented"],
-               "blocked": ["internal"], "": ["customer"] if MEETING.get("on") else [], "consented": ["customer"]}.get(st, [])
+    allowed = retention.customers_allowed()
+    choices = {"ask": ["internal", "customer"], "waiting": ["internal"], "off": [] if GATE["why"] == "clari" else ["internal"],
+               "": ["customer"] if MEETING.get("on") else []}.get(st, [])
     return {"state": st, "title": GATE["title"], "why": GATE["why"], "choices": choices,
-            "days": retention.conf()["customer_days"],
+            "days": retention.conf()["customer_days"], "customers": allowed,
             "optout": {"n": len(o["domains"]) if o else 0, "updated": o["updated"] if o else None, "gateway": gw} if (o or gw) else None}
 
 
 def gate_set(sup, choice):
-    """The person answered for this meeting."""
-    if choice not in CHOICES or not MEETING.get("on"):
+    """The person answered for this call."""
+    key = gate_key()
+    if choice not in CHOICES or not key or GATE["state"] == "blocked":
         return False
-    if choice == "consented" and gate_optout():
-        return False                                  # never for a meeting with an opted-out customer on it
-    GATE.update(choice=choice, since=MEETING.get("since"))
+    GATE.update(choice=choice, since=key)
     append_private(GATE_CHOICES, {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                                   "session": sessions.load().get("current"), "meeting_since": MEETING.get("since"), "choice": choice})
     gate_tick(sup)
@@ -938,22 +963,29 @@ def gate_tick(sup):
     with sup.lock:
         running = sup.proc is not None and sup.proc.poll() is None
         paused = sup.paused
-    if not (running and MEETING.get("on")):
+    key = gate_key(gate_events(refresh=True, early_min=0)) if running else None
+    if not key and running and str(GATE["since"] or "").startswith("event:") and GATE.get("live"):
+        key = GATE["since"]                          # started by hand on a customer event: still that call when it runs over
+    if not key:
         if GATE["state"] or GATE["held"] or GATE.get("live"):
             if GATE["held"] and running and paused:   # no call any more: give the pause back
                 sup.pause(False)
             GATE.update(state="", title="", why="", held=False, absent_since=None, live=False)
+            gate_note(True)
             sup.broadcast(dict(gate_view(), type="gate"))
         return
-    if GATE["since"] != MEETING.get("since"):         # a new meeting: ask afresh, nothing carried over
-        GATE.update(choice=None, since=MEETING.get("since"), state="", why="", absent_since=None)
-    e = gate_customer(refresh=True)
-    optout_e = gate_optout(refresh=True)
+    if GATE["since"] != key:                          # a new call: ask afresh, nothing carried over
+        GATE.update(choice=None, since=key, state="", why="", absent_since=None, hint="", optout=None)
+    # a call already known as internal isn't the customer meeting that's about to start
+    early = 0 if GATE["hint"] == "internal" or GATE["choice"] == "internal" else 10
+    hint, out, e = gate_read(gate_events(refresh=True, early_min=early), GATE["hint"], GATE["optout"])
+    GATE.update(hint=hint, optout=out)
     present = retention.clari_present(names._last_people[0])
     if present and GATE["choice"] is None:
         GATE["choice"] = "customer"                    # Clari is on: a customer call, so if it leaves, PIKA pauses
+    allowed = retention.customers_allowed()
     left = False
-    if not present and GATE["state"] == "ok":          # Clari was on: allow a moment for the list to settle
+    if not present and GATE["state"] == "ok" and allowed and not out:   # Clari was on: let the list settle
         GATE["absent_since"] = GATE["absent_since"] or time.monotonic()
         if time.monotonic() - GATE["absent_since"] < CLARI_GONE_GRACE:
             return
@@ -962,12 +994,14 @@ def gate_tick(sup):
         GATE["absent_since"] = None
     if not present and GATE["why"] == "left":
         left = True
-    state, why = gate_decide(bool(e), bool(optout_e), present, GATE["choice"], left)
+    state, why = gate_decide(hint, out, present, GATE["choice"], allowed, left)
     cur = sessions.load().get("current")
-    if cur and state in ("ok", "waiting", "consented"):
+    if cur and (state in ("ok", "waiting") or present):
         retention.mark_customer(cur)                   # outside guests: the transcript gets the customer period
     if cur and state == "blocked":
         retention.mark_optout(cur)
+    if cur and why != "left":
+        retention.mark_off(cur, state not in LISTENING)
     if state in LISTENING:
         if paused and GATE["held"]:                    # never undo the person's own pause
             sup.pause(False)
@@ -979,6 +1013,7 @@ def gate_tick(sup):
     title = "" if state == "blocked" else str((e or {}).get("title") or "")[:120]
     if (state, why, title, True) != (GATE["state"], GATE["why"], GATE["title"], GATE.get("live")):
         GATE.update(state=state, why=why, title=title, live=True)
+        gate_note(state in LISTENING)
         print(f"[pika] call check: {state or 'internal'}{' (' + why + ')' if why else ''}", file=sys.stderr, flush=True)
         sup.broadcast(dict(gate_view(), type="gate"))
 
@@ -1345,7 +1380,7 @@ def watch_calendar(sup):
                 for e in calendar()["events"]:
                     st = sessions.parse(e.get("start"))
                     if (st and -OFFER_LATE <= (st - now).total_seconds() <= OFFER_LEAD
-                            and is_meeting(e) and e["id"] not in seen and not retention.opted_out(e)):
+                            and is_meeting(e) and e["id"] not in seen and not retention.off_limits(e)):
                         _mark_seen(e["id"])
                         OFFER["event"] = e
                         sup.broadcast({"type": "brief", **brief_state(), "new": True})
@@ -1770,6 +1805,8 @@ class Handler(BaseHTTPRequestHandler):
                         if prev.get(k) and k not in ask and not body.get("session"):
                             ask[k] = prev[k]
             if body.get("screen"):                     # one still picture of Zoom's window, for this question only
+                if GATE["state"] not in LISTENING:     # the picture goes to Claude: not of a call PIKA is off for
+                    return self._send(409, json.dumps({"error": "PIKA is off for this call, so it won't take a picture of it."}).encode(), "application/json")
                 ok, err = zoom_shot(ask["id"])
                 if not ok:                         # hidden: the page counts down so the user can switch to the share
                     out = {"error": err, "hidden": err.startswith("The share is full screen on another desktop")}
@@ -1903,7 +1940,10 @@ class Handler(BaseHTTPRequestHandler):
                  next((x for x in calendar(refresh=True)["events"] if x.get("id") == eid), None) if eid else next_meeting())
             if not e:
                 return self._send(404, json.dumps({"error": "No upcoming meeting found in your calendar."}).encode(), "application/json")
-            if retention.opted_out(e):                 # the invite goes to Claude for a brief: not for these
+            why = retention.off_limits(e)              # the invite goes to Claude for a brief: not for these
+            if why == "customer":
+                return self._send(409, json.dumps({"error": "This meeting has guests from outside Percona, so PIKA won't write a brief for it."}).encode(), "application/json")
+            if why:
                 return self._send(409, json.dumps({"error": "A customer on this meeting opted out of AI, so PIKA won't write a brief for it."}).encode(), "application/json")
             return self._send(200, json.dumps(request_brief(e)).encode(), "application/json")
         if u.path == "/brief/dismiss":
@@ -1954,6 +1994,8 @@ class Handler(BaseHTTPRequestHandler):
             subprocess.Popen(["/usr/bin/open", str(d)])
             return self._send(200, b'{"ok":true}', "application/json")
         if u.path == "/zoom/request":
+            if retention.session_optout(str(body.get("session", ""))):
+                return self._send(409, json.dumps({"error": "PIKA was off for this call, so it won't fetch its transcript."}).encode(), "application/json")
             req = zoom_request(str(body.get("session", "")))
             if not req:
                 return self._send(404, b"no such session", "text/plain")
@@ -2065,13 +2107,15 @@ class Handler(BaseHTTPRequestHandler):
             search.set_semantic(bool(body.get("semantic")))
             threading.Thread(target=reindex, daemon=True).start()   # build or drop vectors
             return self._send(200, json.dumps(search.stats()).encode(), "application/json")
-        if u.path == "/gate":                      # {"choice": "customer" | "internal" | "consented"}
+        if u.path == "/gate":                      # {"choice": "customer" | "internal"}
             if not gate_set(SUP, str(body.get("choice") or "")):
                 return self._send(409, json.dumps({"error": "That choice isn't available for this call."}).encode(), "application/json")
             return self._send(200, json.dumps(gate_view()).encode(), "application/json")
         if u.path == "/pause":
-            if not body.get("on") and GATE["state"] in ("blocked", "waiting", "ask"):
+            if not body.get("on") and GATE["state"] not in LISTENING:
                 msg = ("A customer on this call opted out of AI: PIKA won't transcribe it." if GATE["state"] == "blocked"
+                       else "PIKA can't tell who's on this call: say if only Percona people are on it." if GATE["state"] == "ask"
+                       else "Customer calls are off in PIKA." if GATE["state"] == "off"
                        else "Customer call: PIKA listens only while Clari's notetaker is on it.")
                 return self._send(409, json.dumps({"error": msg}).encode(), "application/json")
             if not SUP.pause(bool(body.get("on"))):
